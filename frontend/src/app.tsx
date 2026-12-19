@@ -118,7 +118,6 @@ export function boardView(
   return {
     visible: select(),
     statusEntries: select({ statuses: null }),
-    base: select({ project: '', attention: false }),
     sidebar: select({ project: '' }),
     attention: select({ attention: true }),
   };
@@ -435,9 +434,9 @@ export function BoardApp() {
     drag.cancel();
     change();
   };
-  const chooseProject = (key = '') =>
+  const chooseProject = (key: string) =>
     changeFilters(() => {
-      setSelectedProject(key);
+      setSelectedProject((current) => (current === key ? '' : key));
       setAttentionOnly(false);
       navigation.close();
     });
@@ -762,60 +761,6 @@ export function BoardApp() {
             </span>
             jab.
           </a>
-          <nav aria-label="Task views">
-            <button
-              className={
-                'nav-item' +
-                (!shown.filters.project && !shown.filters.attention
-                  ? ' active'
-                  : '')
-              }
-              id="all-projects"
-              aria-label="All tasks"
-              title="All tasks"
-              aria-current={
-                !shown.filters.project && !shown.filters.attention
-                  ? 'page'
-                  : undefined
-              }
-              onClick={() => chooseProject()}
-            >
-              <Icon name="board" />
-              All tasks
-              <span className="count" id="all-count">
-                {result.base.length}
-              </span>
-            </button>
-            <button
-              className={
-                'nav-item' +
-                (!shown.filters.project && shown.filters.attention
-                  ? ' active'
-                  : '')
-              }
-              id="nav-attention"
-              aria-label="Needs attention"
-              title="Needs attention"
-              aria-current={
-                !shown.filters.project && shown.filters.attention
-                  ? 'page'
-                  : undefined
-              }
-              onClick={() =>
-                changeFilters(() => {
-                  setSelectedProject('');
-                  setAttentionOnly(true);
-                  navigation.close();
-                })
-              }
-            >
-              <Icon name="attention" />
-              Needs attention
-              <span className="count" id="nav-attention-count">
-                {result.base.filter((entry) => entry.status.attention).length}
-              </span>
-            </button>
-          </nav>
           <button
             className="nav-item go-to-project"
             id="go-to-project"
@@ -1020,7 +965,9 @@ export function BoardApp() {
                       className="attention-btn"
                       id="attention-filter"
                       aria-pressed={shown.filters.attention}
-                      hidden={!result.attention.length}
+                      hidden={
+                        !shown.filters.attention && !result.attention.length
+                      }
                       onClick={() =>
                         changeFilters(() => setAttentionOnly((value) => !value))
                       }

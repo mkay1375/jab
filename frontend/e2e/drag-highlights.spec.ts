@@ -28,7 +28,7 @@ for (const input of ['keyboard', 'pointer'] as const) {
       request,
     }) => {
       await page.goto('/');
-      await expect(page.locator('#all-count')).toHaveText('5');
+      await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
       if (timing === 'before pickup') {
         await completeTurn(request);
         await expect(cardFor(page)).toHaveClass(/task-highlight-complete/);

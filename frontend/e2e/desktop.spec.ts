@@ -89,7 +89,7 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
     });
   }, snapshot);
   await page.goto('/');
-  await expect(page.locator('#all-count')).toHaveText('5');
+  await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
   await expect(
     page.getByRole('button', { name: /^(Add task|Outbox|Send to Codex)/ }),
   ).toHaveCount(0);

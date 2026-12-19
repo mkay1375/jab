@@ -207,7 +207,7 @@ export function useNavigation(
       rail.setAttribute('aria-modal', 'true');
       if (!previous.current.mobile || !previous.current.open)
         (
-          rail.querySelector<HTMLElement>('#all-projects') ||
+          rail.querySelector<HTMLElement>('#go-to-project') ||
           rail.querySelector<HTMLElement>('button, a')
         )?.focus();
     } else {

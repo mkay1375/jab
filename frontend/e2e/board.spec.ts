@@ -10,7 +10,7 @@ test.beforeEach(async ({ request }) => {
 
 async function openBoard(page: Page) {
   await page.goto('/');
-  await expect(page.locator('#all-count')).toHaveText('5');
+  await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
 }
 
 async function cardAction(page: Page, id: string, action: string) {
@@ -29,7 +29,18 @@ test('preserves the board layout, list view, and search shortcut', async ({
   await expect(page.getByRole('link', { name: 'JAB', exact: true })).toHaveText(
     'jab.',
   );
-  await expect(page.locator('#home-link + nav #all-projects')).toBeVisible();
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  await expect(page.locator('#home-link + #go-to-project')).toBeVisible();
+  await expect(
+    page
+      .locator('#rail')
+      .getByRole('button', { name: /^(All tasks|Needs attention)$/ }),
+  ).toHaveCount(0);
+  const project = page.locator('.project-select').first();
+  await project.click();
+  await expect(project).toHaveAttribute('aria-current', 'page');
+  await project.click();
+  await expect(page.locator('#breadcrumb')).toHaveText('All tasks');
   await expect(page.locator('#lane-open .task-card')).toHaveCount(3);
   await expect(page.locator('#lane-later')).toHaveClass(/column-collapsed/);
   await expect(page.locator('#lane-resolved')).toHaveClass(/column-collapsed/);
@@ -43,6 +54,20 @@ test('preserves the board layout, list view, and search shortcut', async ({
   await expect(page.locator('#list-view .list-entry')).toHaveCount(5);
   await page.locator('#board-view-button').click();
   await expect(page.locator('#board')).toBeVisible();
+});
+
+test('can turn off the attention filter after search hides all matches', async ({
+  page,
+}) => {
+  await openBoard(page);
+  const attention = page.locator('#attention-filter');
+  await attention.click();
+  await page.locator('#search').fill('keyboard');
+  await expect(page.locator('#task-total')).toHaveText(/^0 tasks/);
+  await expect(attention).toHaveAttribute('aria-pressed', 'true');
+  await attention.click();
+  await expect(taskCard(page, 'demo-running')).toBeVisible();
+  await expect(attention).toBeHidden();
 });
 
 test('persists status choices, handles no selection, and restores all statuses', async ({
@@ -211,7 +236,7 @@ test('persists column layout and width on the server', async ({ page }) => {
   await page.locator('#column-width').click();
   await expect(page.locator('#board')).toHaveClass(/limited-width/);
   await page.reload();
-  await expect(page.locator('#all-count')).toHaveText('5');
+  await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
   await expect(page.locator('.column-collapsed')).toHaveCount(0);
   await expect(page.locator('#board')).toHaveClass(/limited-width/);
 });
@@ -337,7 +362,7 @@ test('keeps the mobile navigation accessible and the board usable', async ({
   await openBoard(page);
   await page.locator('#mobile-menu').click();
   await expect(page.locator('#rail')).toHaveAttribute('aria-modal', 'true');
-  await expect(page.locator('#all-projects')).toBeFocused();
+  await expect(page.locator('#go-to-project')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#mobile-menu')).toBeFocused();
   await expect(page.locator('#rail')).not.toHaveClass(/open/);
@@ -696,7 +721,7 @@ test('imports legacy browser preferences once without writing them and preserves
     await page.evaluate(() => Object.fromEntries(Object.entries(localStorage))),
   ).toEqual(legacy);
   await page.reload();
-  await expect(page.locator('#all-count')).toHaveText('5');
+  await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'system');
   await expect(
     taskCard(page, 'demo-running').locator('a.task-title-open'),
@@ -761,7 +786,7 @@ test('keeps failed durable preference selections editable and retries them befor
     await page.evaluate(() => localStorage.getItem('jab-theme')),
   ).toBeNull();
   await page.reload();
-  await expect(page.locator('#all-count')).toHaveText('5');
+  await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(
     taskCard(page, 'demo-running').locator('button.task-title-open'),
@@ -1026,7 +1051,7 @@ test('shows attached chats in a count popover on the parent card and list row', 
   });
   await page.goto('/');
   const badge = page.getByRole('button', { name: '1 child thread · Running' });
-  await expect(page.locator('#all-count')).toHaveText('4');
+  await expect(page.locator('#task-total')).toHaveText(/^4 tasks/);
   await expect(taskCard(page, 'demo-running')).toHaveCount(0);
   await badge.click();
   const link = page.locator('.thread-row');
@@ -1052,16 +1077,16 @@ test('hides orphan tasks until enabled and attaches them when their parent appea
     });
   await attach('missing');
   await page.goto('/');
-  const count = page.locator('#all-count');
-  await expect(count).toHaveText('4');
+  const count = page.locator('#task-total');
+  await expect(count).toHaveText(/^4 tasks/);
   await page.locator('#status-trigger').click();
   await page.getByLabel('Orphan Tasks').check();
-  await expect(count).toHaveText('5');
+  await expect(count).toHaveText(/^5 tasks/);
   await page.locator('#reset-all-filters').click();
-  await expect(count).toHaveText('4');
+  await expect(count).toHaveText(/^4 tasks/);
   await page.getByLabel('Orphan Tasks').check();
   await page.locator('#done-status').click();
   await attach('demo-waiting');
-  await expect(count).toHaveText('4');
+  await expect(count).toHaveText(/^4 tasks/);
   await expect(page.locator('.thread-badge:visible')).toBeVisible();
 });
