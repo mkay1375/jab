@@ -12,9 +12,8 @@ python3 - "$exe" <<'PY'
 import os, pathlib, sqlite3, subprocess, sys, tempfile, time
 with tempfile.TemporaryDirectory(prefix='board-smoke-') as home:
     root = pathlib.Path(home)
-    for folder in ['data', 'gh', '.codex', '.chatgpt-business/codex', 'bin', 'tmp']:
+    for folder in ['gh', '.codex', '.chatgpt-business/codex', 'bin', 'tmp']:
         (root / folder).mkdir(mode=0o700, parents=True)
-    (root / 'data/.start-empty').touch()
     env = dict(HOME=home, CFFIXED_USER_HOME=home, TMPDIR=home+'/tmp/',
                JAB_DATA_DIR=home+'/data', GH_CONFIG_DIR=home+'/gh', PATH=home+'/bin')
     exe = os.path.abspath(sys.argv[1])

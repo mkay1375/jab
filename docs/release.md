@@ -35,9 +35,9 @@ On a disposable Mac account with no real chats, credentials or other running boa
 scripts/smoke-desktop.sh '/Applications/JAB.app'
 ```
 
-The harness starts the binary in a temporary home with an empty PATH, synthetic profile and isolated data. It skips the import dialog, checks WebView preference IPC, a second launch and a live synthetic title update, samples for backend children and TCP listeners, and terminates its own process. This does not disable networking or exercise the WebView controls.
+The harness starts the binary in a temporary home with an empty PATH, synthetic profile and isolated data. It starts without an existing data directory, checks WebView preference IPC, a second launch and a live synthetic title update, samples for backend children and TCP listeners, and terminates its own process. This does not disable networking or exercise the WebView controls.
 
-Also test on a clean Mac without build tools. Open the installed app from Finder, verify first-run onboarding and empty state, close and reopen from the tray, launch twice and quit. Exercise a cold import using only synthetic profiles. Check both profiles, notes, lane changes and settings after restart. Verify the active database has no Todo table and existing chat tasks remain intact. Confirm notifications are off by default, opt in from Board settings and verify that alerts omit private details. Verify no orphan process after quit. Record architecture, OS, bytes, effective profile, which packages launched and failures. Keep PR artifacts internal. Unsigned packages are for controlled development tests only.
+Also test on a clean Mac without build tools. Open the installed app from Finder, verify a new board opens without a setup prompt, close and reopen from the tray, launch twice and quit. Check both profiles, notes, lane changes and settings after restart. Verify the active database has no Todo table and existing chat tasks remain intact. Confirm notifications are off by default, opt in from Board settings and verify that alerts omit private details. Verify no orphan process after quit. Record architecture, OS, bytes, effective profile, which packages launched and failures. Keep PR artifacts internal. Unsigned packages are for controlled development tests only.
 
 ## Homebrew distribution
 

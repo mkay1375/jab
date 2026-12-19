@@ -39,7 +39,6 @@ def smoke(exe, root):
     data = root / "data"
     profile.mkdir()
     data.mkdir()
-    (data / ".start-empty").touch()
     env = {k: v for k, v in os.environ.items() if not k.startswith(("JAB_", "CODEX_", "GH_"))}
     env.update(HOME=str(root), JAB_DATA_DIR=str(data), JAB_CODEX_HOME=str(profile),
                GH_CONFIG_DIR=str(root / "gh"), WEBKIT_DISABLE_DMABUF_RENDERER="1")

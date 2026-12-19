@@ -14,11 +14,7 @@ use anyhow::{ensure, Context, Result};
 use board::{Board, Input};
 use engine::Engine;
 use serde::Serialize;
-use std::{
-    path::{Path, PathBuf},
-    process::Command,
-    sync::Arc,
-};
+use std::{path::PathBuf, process::Command, sync::Arc};
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem},
     tray::TrayIconBuilder,
@@ -182,37 +178,6 @@ fn alert(message: &str) {
         ])
         .status();
 }
-#[cfg(not(target_os = "macos"))]
-fn choose(dir: &Path) -> Result<Option<PathBuf>> {
-    if dir.join("board.sqlite").exists() {
-        return Ok(None);
-    }
-    let path = std::env::var_os("JAB_IMPORT_PATH").map(PathBuf::from);
-    ensure!(
-        path.as_ref().is_none_or(|p| p.is_absolute()),
-        "Use an absolute import path"
-    );
-    Ok(path)
-}
-#[cfg(target_os = "macos")]
-fn choose(dir: &Path) -> Result<Option<PathBuf>> {
-    if dir.join("board.sqlite").exists() || dir.join(".start-empty").exists() {
-        return Ok(None);
-    }
-    let prompt = r#"set choice to button returned of (display dialog "Start a new board or import a stopped board. Your original files stay in place. Closing hides the board. Quit from the menu bar." with title "JAB" buttons {"Import folder", "Import file", "Start empty"} default button "Start empty")
-if choice is "Import folder" then return POSIX path of (choose folder with prompt "Choose the stopped .board folder")
-if choice is "Import file" then return POSIX path of (choose file with prompt "Choose a stopped SQLite database or tasks JSON file")
-return "" "#;
-    let output = Command::new("/usr/bin/osascript")
-        .args(["-e", prompt])
-        .output()?;
-    ensure!(
-        output.status.success(),
-        "Setup cancelled. Reopen JAB to try again."
-    );
-    let path = String::from_utf8(output.stdout)?;
-    Ok((!path.trim_end().is_empty()).then(|| PathBuf::from(path.trim_end_matches('\n'))))
-}
 fn open_board(app: &AppHandle) -> Result<Board> {
     let dir = match std::env::var_os("JAB_DATA_DIR") {
         Some(path) => PathBuf::from(path),
@@ -224,18 +189,7 @@ fn open_board(app: &AppHandle) -> Result<Board> {
         matches!(dir.components().next(),Some(std::path::Component::Prefix(prefix)) if matches!(prefix.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))),
         "Use a local drive for board storage."
     );
-    let store = match choose(&dir)? {
-        None => storage::Store::open(&dir, None)?,
-        Some(path) => {
-            let profiles = platform::profiles(None)?;
-            let id = profiles
-                .first()
-                .and_then(|p| p["id"].as_str())
-                .context("Missing profile")?;
-            storage::Store::open_with_profile(&dir, Some(&path), id)?
-        }
-    };
-    Board::new(store)
+    Board::new(storage::Store::open(&dir, None)?)
 }
 const KEY: Option<&str> = option_env!("JAB_UPDATER_KEY");
 const FEED: Option<&str> = option_env!("JAB_UPDATER_URL");

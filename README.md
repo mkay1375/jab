@@ -18,13 +18,29 @@ A native macOS, Windows and Linux board for Codex chats and GitHub pull requests
 
 ## Getting started
 
-Pick x64 or ARM64 for your CPU. Windows uses a per-user NSIS installer and Linux offers AppImage, DEB and RPM packages. See [platform setup](docs/setup.md) for dependencies and WSL support.
+### Windows and Linux
 
-Use the DMG for your Mac's processor on macOS 13 or later. Drag JAB to Applications. Start empty or import a stopped installation. Local browsing uses an initialized Codex profile and works offline. Start conversations in Codex. The board discovers them automatically. GitHub is optional. Enable private desktop alerts in **Board settings**.
+Download the x64 or ARM64 package from [GitHub Releases](https://github.com/mkay1375/jab/releases/latest). Choose the setup executable on Windows or AppImage, DEB or RPM on Linux. See [platform setup](docs/setup.md) for dependencies and WSL support.
 
-This branch includes build instructions for unsigned development packages. Production signing and distribution require a protected release job.
+### macOS
 
-- [Setup, migration and recovery](docs/setup.md)
+1. **Download JAB** for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.1.2/JAB_0.1.2_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.1.2/JAB_0.1.2_x86_64.dmg).
+2. **Install JAB** by opening the DMG and dragging **JAB** to **Applications**.
+3. **Open JAB** from **Applications**. If macOS can’t verify the developer, follow [the Gatekeeper steps below](#if-gatekeeper-blocks-jab).
+
+### If Gatekeeper blocks JAB
+
+JAB 0.1.2 is ad hoc signed and lacks Apple Developer ID signing and notarization. Only proceed if you trust the download from this repository. **Stop if macOS says the app is damaged or will harm your Mac.**
+
+1. Try opening **JAB** from **Applications**, then dismiss the verification alert.
+2. Open **System Settings → Privacy & Security** and scroll to **Security**.
+3. Click **Open Anyway** next to JAB. Authenticate if prompted, then click **Open** to confirm.
+
+This creates an exception for JAB alone. If the button is missing, try opening JAB again. [Apple says the button is available for about an hour](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
+
+## Guides
+
+- [Setup and board data](docs/setup.md)
 - [Using the board](docs/usage.md)
 - [Configuration and private data](docs/configuration.md)
 - [Development and tests](docs/development.md)
