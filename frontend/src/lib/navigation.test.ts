@@ -92,7 +92,7 @@ it('cancels a pointer resize and restores the previous width on unmount', () => 
   ).toBe('');
 });
 
-it('focuses All tasks before an earlier brand link when mobile navigation opens', async () => {
+it('focuses Go to project before an earlier brand link when mobile navigation opens', async () => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   vi.stubGlobal('matchMedia', (query: string) => ({
     matches: query.includes('max-width'),
@@ -117,7 +117,7 @@ it('focuses All tasks before an earlier brand link when mobile navigation opens'
         'aside',
         { ref: rail },
         createElement('a', { id: 'brand', href: '/' }, 'JAB'),
-        createElement('button', { id: 'all-projects' }, 'All tasks'),
+        createElement('button', { id: 'go-to-project' }, 'Go to project'),
       ),
       createElement('div', { ref: content }),
       createElement('div', { ref: resize }),
@@ -132,7 +132,7 @@ it('focuses All tasks before an earlier brand link when mobile navigation opens'
       container.querySelector<HTMLButtonElement>('#mobile-menu')!.click(),
     );
     expect(document.activeElement).toBe(
-      container.querySelector('#all-projects'),
+      container.querySelector('#go-to-project'),
     );
   } finally {
     await act(() => root.unmount());
@@ -159,7 +159,7 @@ function ClosingHarness() {
     createElement(
       'aside',
       { ref: rail },
-      createElement('button', { id: 'all-projects' }, 'All tasks'),
+      createElement('button', { id: 'go-to-project' }, 'Go to project'),
       createElement(
         'button',
         {
@@ -227,7 +227,9 @@ async function mobileClosingFixture() {
   await act(() =>
     container.querySelector<HTMLButtonElement>('#mobile-menu')!.click(),
   );
-  expect(document.activeElement).toBe(container.querySelector('#all-projects'));
+  expect(document.activeElement).toBe(
+    container.querySelector('#go-to-project'),
+  );
   return {
     container,
     async cleanup() {
@@ -245,7 +247,7 @@ it.each(['Escape', 'backdrop'])(
     try {
       await act(() =>
         mode === 'Escape'
-          ? f.container.querySelector('#all-projects')!.dispatchEvent(
+          ? f.container.querySelector('#go-to-project')!.dispatchEvent(
               new KeyboardEvent('keydown', {
                 bubbles: true,
                 cancelable: true,

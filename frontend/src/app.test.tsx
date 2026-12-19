@@ -194,7 +194,7 @@ it('mounts the shell before data and waits for the server layout before seeding'
   expect(fetch).not.toHaveBeenCalled();
   data.board = snapshot();
   await render();
-  expect(el('#all-count').textContent).toBe('2');
+  expect(el('#task-total').textContent).toMatch(/^2 tasks/);
   expect(fetch).not.toHaveBeenCalled();
   expect(container.querySelector('#lane-todo')).toBeNull();
   expect(el('#lane-later').classList.contains('column-collapsed')).toBe(true);
@@ -260,14 +260,14 @@ it('distinguishes filter counts and clears every filter from the empty state', a
   const result = boardView(entries, filters);
   expect(result.visible).toHaveLength(1);
   expect(result.statusEntries).toHaveLength(1);
-  expect(result.base).toHaveLength(1);
+  expect(result.sidebar).toHaveLength(1);
   preferenceStorage.setItem('jab-status-filter', '[]');
   data.board = board;
   await render();
   expect(el('#status-no-results').hidden).toBe(false);
   await act(() => el('#clear-task-filters').click());
   expect(el<HTMLInputElement>('#today-only').checked).toBe(false);
-  expect(el('#all-count').textContent).toBe('2');
+  expect(el('#task-total').textContent).toMatch(/^2 tasks/);
   expect(document.activeElement).toBe(el('#search'));
 });
 it('plays one sweep per board update that moves existing tasks between lanes', async () => {
