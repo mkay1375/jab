@@ -4,9 +4,13 @@ use anyhow::{ensure, Context, Result};
 use fs2::FileExt;
 use rusqlite::{params, params_from_iter, Connection, OpenFlags, OptionalExtension};
 use serde_json::{json, Value};
+#[cfg(unix)]
 use std::{
-    fs::{self, File, OpenOptions, Permissions},
+    fs::Permissions,
     os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt},
+};
+use std::{
+    fs::{self, File, OpenOptions},
     path::Path,
 };
 use tempfile::NamedTempFile;
@@ -186,20 +190,23 @@ impl Store {
         Self::open_with_profile(dir, import, "local")
     }
     pub fn open_with_profile(dir: &Path, import: Option<&Path>, legacy_id: &str) -> Result<Self> {
-        fs::DirBuilder::new()
-            .recursive(true)
-            .mode(0o700)
-            .create(dir)?;
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        builder.mode(0o700);
+        builder.recursive(true).create(dir)?;
         ensure!(
             dir.symlink_metadata()?.is_dir(),
             "Invalid application data directory"
         );
+        #[cfg(unix)]
         fs::set_permissions(dir, Permissions::from_mode(0o700))?;
-        let lock = OpenOptions::new()
+        let mut options = OpenOptions::new();
+        #[cfg(unix)]
+        options.mode(0o600);
+        let lock = options
             .write(true)
             .create(true)
             .truncate(false)
-            .mode(0o600)
             .open(dir.join("board.lock"))?;
         lock.try_lock_exclusive()
             .context("Another app is using the board")?;
@@ -208,6 +215,7 @@ impl Store {
         let source = import.map(fs::canonicalize).transpose()?;
         if existing {
             ensure!(path.symlink_metadata()?.is_file(), "Invalid database path");
+            #[cfg(unix)]
             fs::set_permissions(&path, Permissions::from_mode(0o600))?;
             let db = connect(&path)?;
             let current = version(&db)?;
@@ -441,23 +449,29 @@ impl Store {
                 "Missing session identifier"
             );
             let id = identifier(row)?;
-            if let Some(owner) = self.task_id(profile, thread)? {
+            let environment = row["environmentId"].as_str().unwrap_or("local");
+            if let Some(owner) = self.task_id(environment, profile, thread)? {
                 ensure!(
                     owner == id,
                     "Session is already associated with another task"
                 );
             } else {
                 self.db.execute(
-                    "INSERT INTO task_sessions VALUES(?,'local','codex',?,?)",
-                    [id, profile, thread],
+                    "INSERT INTO task_sessions VALUES(?,?,'codex',?,?)",
+                    [id, environment, profile, thread],
                 )?;
             }
         }
         Ok(())
     }
 
-    pub fn task_id(&self, profile: &str, thread: &str) -> Result<Option<String>> {
-        Ok(self.db.query_row("SELECT task_id FROM task_sessions WHERE environment='local' AND harness='codex' AND profile=? AND native_id=?",[profile,thread],|r|r.get(0)).optional()?)
+    pub fn task_id(
+        &self,
+        environment: &str,
+        profile: &str,
+        thread: &str,
+    ) -> Result<Option<String>> {
+        Ok(self.db.query_row("SELECT task_id FROM task_sessions WHERE environment=? AND harness='codex' AND profile=? AND native_id=?",[environment,profile,thread],|r|r.get(0)).optional()?)
     }
 
     pub fn setting(&self, key: &str) -> Result<Value> {
@@ -660,6 +674,7 @@ mod tests {
         assert!(Store::open(dir.path(), Some(&old.path().join("todos.json"))).is_err());
         let s = Store::open_with_profile(dir.path(), Some(&custom), "demo")?;
         assert!(Store::open(dir.path(), None).is_err());
+        #[cfg(unix)]
         assert_eq!(
             fs::metadata(dir.path().join("board.sqlite"))?
                 .permissions()
@@ -667,7 +682,10 @@ mod tests {
                 & 0o777,
             0o600
         );
-        assert_eq!(s.task_id("demo", "chat")?.as_deref(), Some("demo-chat"));
+        assert_eq!(
+            s.task_id("local", "demo", "chat")?.as_deref(),
+            Some("demo-chat")
+        );
         assert_eq!(s.tasks()?[0]["note"], "Keep");
         assert_eq!(s.instances()?.unwrap()["demo"]["name"], "Demo");
         assert_eq!(s.setting("column-layout")?["revision"], 5);
@@ -707,7 +725,7 @@ mod tests {
         let s = Store::open(dir.path(), Some(old.path()))?;
         assert_eq!(before, fs::read(&path)?);
         assert_eq!(s.tasks()?[0]["pull"]["number"], 9);
-        assert_eq!(s.task_id("demo", "chat")?.unwrap(), "stable");
+        assert_eq!(s.task_id("local", "demo", "chat")?.unwrap(), "stable");
         assert_eq!(
             s.db.query_row("SELECT position FROM tasks", [], |r| r.get::<_, i64>(0))?,
             11
@@ -736,7 +754,10 @@ mod tests {
         )?;
         drop(db);
         let store = Store::open(dir.path(), None)?;
-        assert_eq!(store.task_id("demo", "chat")?.as_deref(), Some("stable"));
+        assert_eq!(
+            store.task_id("local", "demo", "chat")?.as_deref(),
+            Some("stable")
+        );
         let backup = fs::read_dir(dir.path())?
             .flatten()
             .find(|entry| entry.file_name().to_string_lossy().starts_with("backup-"))
@@ -775,7 +796,7 @@ mod tests {
             assert_eq!(version(&store.db)?, 3);
             assert!(!store.db.table_exists(None, "todos")?);
             assert_eq!(store.preferences()?["jab-collapsed-columns"], r#"["open"]"#);
-            assert_eq!(store.task_id("one", "chat")?.as_deref(), Some("a"));
+            assert_eq!(store.task_id("local", "one", "chat")?.as_deref(), Some("a"));
             assert_eq!(
                 store.tasks()?,
                 vec![
@@ -810,7 +831,7 @@ mod tests {
             .is_err());
         assert_eq!(s.tasks()?.len(), 1);
         s.db.execute("DELETE FROM tasks WHERE id='a'", [])?;
-        assert_eq!(s.task_id("first", "same")?, None);
+        assert_eq!(s.task_id("local", "first", "same")?, None);
         Ok(())
     }
 

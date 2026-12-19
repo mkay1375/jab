@@ -9,8 +9,10 @@ export function projectName(value = '') {
 
 export const isDone = task => Boolean(task.manualDone || task.autoResolve?.state === 'resolved' || (task.pullState === 'merged' && task.resolvePulls !== false && !task.reopened && task.autoResolve?.state !== 'pending'));
 export const taskAutoResolveEnabled = (task, settings) => typeof task.autoResolveOverride === 'boolean' ? task.autoResolveOverride : Boolean(settings?.enabled);
-export const projectKey = task => task.repository || task.projectFolder || task.cwd || task.project || 'Codex';
-export const projectLabel = task => projectName(task.project || (task.projectFolder || task.cwd || '').split('/').filter(Boolean).at(-1) || 'Codex');
+const environmentKey = (task, value) => task.environmentId && task.environmentId !== 'local'
+  ? JSON.stringify([task.environmentId, value]) : value;
+export const projectKey = task => environmentKey(task, task.repository || task.projectFolder || task.cwd || task.project || 'Codex');
+export const projectLabel = task => projectName(task.project || (task.projectFolder || task.cwd || '').split(/[\\/]/).filter(Boolean).at(-1) || 'Codex');
 
 export function projectTarget(entries) {
   return entries.map(({ task }) => task).filter(task => task.projectOpenUrl || task.mainProjectFolder || task.projectFolder || task.cwd)
@@ -117,10 +119,10 @@ function groupAttachedThreads(entries) {
 
 export function boardEntries(board) {
   const repositories = new Map((board.tasks || []).filter(task => task.repository && task.projectFolder)
-    .map(task => [task.projectFolder, task]));
+    .map(task => [environmentKey(task, task.projectFolder), task]));
   // New chats can sync before their Git metadata. Group them with existing chats in the same folder.
   const withProject = task => {
-    const project = repositories.get(task.projectFolder || task.cwd);
+    const project = repositories.get(environmentKey(task, task.projectFolder || task.cwd));
     return { ...task, repository: task.repository || project?.repository,
       repositoryUrl: task.repositoryUrl || (!task.repository || task.repository === project?.repository ? project?.repositoryUrl : undefined) };
   };

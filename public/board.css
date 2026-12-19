@@ -464,11 +464,12 @@ body { min-width:280px; }
 #link-form>label { display:block; font-size:14px; font-weight:500; margin:17px 0 7px; }
 #link-form>input { width:100%; max-width:none; font-size:14px; }
 .dialog-actions { display:flex; align-items:center; justify-content:flex-end; gap:9px; margin-top:23px; flex-wrap:wrap; }
-.dialog-actions button,#add-instance,.instance-row button { min-height:35px; border:1px solid var(--line); border-radius:7px; padding:8px 12px; background:var(--surface); font-size:14px; }
-.dialog-actions button:hover,#add-instance:hover,.instance-row button:hover { background:var(--hover); }
+.dialog-actions button,#add-instance,.instance-action,.instance-row button { min-height:35px; border:1px solid var(--line); border-radius:7px; padding:8px 12px; background:var(--surface); font-size:14px; }
+.dialog-actions button:hover,#add-instance:hover,.instance-action:hover,.instance-row button:hover { background:var(--hover); }
 .dialog-actions .primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:600; }
 .dialog-actions .primary:hover { background:var(--accent); filter:brightness(.96); }
 #auto-link { margin-right:auto; font-size:13px; border:0; color:var(--accent); }
+.instance-action { margin:0 6px 6px 0; }
 .instance-row { border:1px solid var(--line); border-radius:9px; margin:18px 0; padding:14px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; }
 .instance-row legend { padding:0 6px; font-weight:600; font-size:14px; }
 .instance-row label { display:block; font-size:13px; color:var(--muted); }

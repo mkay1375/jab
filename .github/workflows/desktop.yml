@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Package both targets without publishing
+        description: Package desktop targets without publishing
         type: choice
         options: [release, comparison, signed]
         default: release
@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   check:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
         with:
@@ -37,12 +37,15 @@ jobs:
       - run: npm run test:e2e
 
   package:
-    needs: check
-    runs-on: macos-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
-        target: [aarch64-apple-darwin, x86_64-apple-darwin]
+        include:
+          - runner: macos-latest
+            target: aarch64-apple-darwin
+          - runner: macos-15-intel
+            target: x86_64-apple-darwin
     steps:
       - uses: actions/checkout@v4
         with:
@@ -57,8 +60,8 @@ jobs:
           MODE: ${{ inputs.mode == 'comparison' && 'comparison' || 'release' }}
         run: scripts/package-desktop.sh ${{ matrix.target }} "$MODE"
       - name: Smoke test the native package
-        if: matrix.target == 'aarch64-apple-darwin' && runner.arch == 'ARM64'
         run: scripts/smoke-desktop.sh "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JAB.app"
+      - run: cd "src-tauri/target/${{ matrix.target }}/release/bundle/dmg" && shasum -a 256 ./*.dmg > SHA256SUMS
       - run: cargo tree --manifest-path src-tauri/Cargo.toml --locked --target ${{ matrix.target }} --duplicates
       - uses: actions/upload-artifact@v4
         with:
@@ -67,9 +70,110 @@ jobs:
           path: |
             src-tauri/target/sizes-*.tsv
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
+            src-tauri/target/${{ matrix.target }}/release/bundle/dmg/SHA256SUMS
+
+  wsl-helper:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            cpu: x86_64
+          - runner: ubuntu-22.04-arm
+            cpu: aarch64
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        working-directory: src-tauri/wsl-helper
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - run: rustup target add ${{ matrix.cpu }}-unknown-linux-musl
+      - run: cargo test --locked --target ${{ matrix.cpu }}-unknown-linux-musl
+      - run: cargo build --release --locked --target ${{ matrix.cpu }}-unknown-linux-musl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: helper-${{ matrix.cpu }}
+          if-no-files-found: error
+          path: src-tauri/wsl-helper/target/${{ matrix.cpu }}-unknown-linux-musl/release/jab-wsl
+
+  linux:
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+          - runner: ubuntu-22.04-arm
+            target: aarch64-unknown-linux-gnu
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      APPIMAGE_EXTRACT_AND_RUN: "1"
+      NO_STRIP: "true"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
+            librsvg2-dev libssl-dev patchelf libfuse2 rpm libarchive-tools xvfb xauth dbus-x11
+      - run: npm ci
+      - run: npm run build
+      - run: xvfb-run -a dbus-run-session -- cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - run: npx tauri build --ci --target ${{ matrix.target }} --bundles deb,rpm,appimage -- --locked
+      - run: xvfb-run -a dbus-run-session -- python3 scripts/smoke-packages.py ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ matrix.target }}
+          if-no-files-found: error
+          path: src-tauri/target/verified/
+
+  windows:
+    needs: wsl-helper
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-2025
+            cpu: x86_64
+          - runner: windows-11-arm
+            cpu: aarch64
+    env:
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      TARGET: ${{ matrix.cpu }}-pc-windows-msvc
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: helper-${{ matrix.cpu }}
+          path: src-tauri/target/wsl
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: rustup target add $env:TARGET
+      - run: npm ci
+      - run: npm run build
+      - run: cargo test --target $env:TARGET --locked --manifest-path src-tauri/Cargo.toml
+      - run: npx tauri build --ci --target $env:TARGET --bundles nsis --config src-tauri/tauri.wsl.json -- --locked
+      - run: python scripts/smoke-packages.py $env:TARGET
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned-${{ env.TARGET }}
+          if-no-files-found: error
+          path: src-tauri/target/verified/
 
   sign:
-    needs: package
+    needs: [check, package, windows, linux]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'signed'
     runs-on: macos-latest
     environment: desktop-release

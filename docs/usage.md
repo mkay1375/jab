@@ -1,14 +1,22 @@
 # User guide
 
-JAB runs locally on your Mac. Close the window to keep syncing in the background. Use the menu bar icon to reopen the board, quit or enable **Open at Login**.
+JAB keeps the board on this computer. On Mac and Windows, closing hides the window when the tray is available. Use the tray to reopen JAB, quit or enable **Open at Login**. On Linux or without a tray, closing quits. Open **Board settings → Codex instances** to check available integrations.
 
-To receive alerts, open **Board settings**, select **Show macOS notifications when tasks stop running** and save. Notifications are off by default. They omit conversation titles, paths and messages. If alerts do not appear, check System Settings → Notifications.
+### Windows Subsystem for Linux
+
+Select **List WSL distributions** and add a distribution. Leave Linux Codex home blank for the distro user's `~/.codex`, or enter an absolute Linux path. Save to start syncing. This can start a stopped distribution. Set up Codex and optional GitHub CLI credentials inside each distribution. Disable Sync to stop polling. If the cached data is stale, check the distro name, Linux permissions and profile path. Restore the bundled helper by reinstalling the matching package. JAB retries automatically. Keep the original instance to retain its task associations.
+
+![Synthetic Windows capabilities and WSL selection](images/windows-instances.png)
+
+On Windows and Linux, task clicks open details. Saved projects without a targeted desktop link open in a terminal, with Windows Terminal required for WSL. Project paths are checked against the selected profile before launch. Start chats in Codex itself.
+
+To receive alerts, open **Board settings**, select **Show desktop notifications when tasks stop running** and save. Notifications are off by default. They omit conversation titles, paths and messages. If alerts do not appear, check System Settings → Notifications.
 
 A chat appears in **Open** when the board discovers it. When GitHub confirms its linked PR was closed or merged, it shows a cancellable countdown before moving to **Resolved**. In **Board settings → Auto-resolve tasks**, turn off **Auto-resolve closed or merged PRs** to keep these tasks open. This option is on by default and covers both merged PRs and PRs closed without merging. Turning it off cancels pending PR countdowns and prevents quick-answer rules from resolving closed or merged PR tasks; tasks already marked or auto-resolved stay resolved. Completed answers that take less than two minutes get a 30-second progress bar by default before moving to **Resolved** automatically; use **Cancel** to keep one in **Open**. In **Board settings**, you can change the countdown (1–3600 seconds), set the short-task limit (1–86400 seconds, default 120), set the maximum user messages per session (0–1000000, default 3), or disable auto-resolve. Sessions with more than the configured message count stay open even when their latest answer is quick; closed or merged PRs still qualify regardless of message count when their option is enabled. Set the maximum to 0 to keep user conversations open. Lowering it cancels time-based countdowns that exceed the new limit. Existing saved countdown preferences are preserved. Settings persist across restarts. Delay changes apply to new countdowns; disabling cancels pending countdowns.
 
 ## Opening chats and projects
 
-Click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **When I click a task card** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
+On macOS, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **When I click a task card** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
 
 ![Board settings with Open in Codex selected and macOS notifications off](images/notification-settings.png)
 

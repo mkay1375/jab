@@ -1,6 +1,8 @@
 # Configuration and storage
 
-The application identifier is `com.mkay1375.jab`. State lives in `~/Library/Application Support/com.mkay1375.jab/board.sqlite`. Replacing the app bundle leaves the board intact. The directory uses mode 0700, the database 0600 and a separate lock enforces one writer. Protect backups as carefully as chats. Prompts, notes and paths can be sensitive. GitHub credentials remain with GitHub CLI.
+The application identifier is `com.mkay1375.jab`. Windows stores the board under `%LOCALAPPDATA%\com.mkay1375.jab` with inherited per-user ACLs. Linux uses `$XDG_DATA_HOME/com.mkay1375.jab` or `~/.local/share/com.mkay1375.jab`. Keep board and Codex databases on their owning local filesystems. Never use a network share or a WSL mount as a native Windows profile.
+
+On macOS state lives in `~/Library/Application Support/com.mkay1375.jab/board.sqlite`. Replacing the app bundle leaves the board intact. The directory uses mode 0700, the database 0600 and a separate lock enforces one writer. Protect backups as carefully as chats. Prompts, notes and paths can be sensitive. GitHub credentials remain with GitHub CLI.
 
 ## Profiles
 

@@ -878,7 +878,11 @@ export function BoardApp() {
                     <i
                       className={'online' + (value.enabled ? '' : ' paused')}
                     />
-                    <span>{value.name}</span>
+                    <span>
+                      {value.distro
+                        ? 'WSL · ' + value.distro + ' · ' + value.name
+                        : value.name}
+                    </span>
                     <span>{value.enabled ? 'Sync on' : 'Paused'}</span>
                   </div>
                 ))}

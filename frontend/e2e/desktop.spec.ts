@@ -52,6 +52,20 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
             case 'settings':
             case 'instances':
               return board();
+            case 'capabilities':
+              return {
+                os: 'windows',
+                terminal: 'PowerShell',
+                wslTerminal: true,
+                desktop: false,
+                wsl: true,
+                socket: false,
+                notifications: true,
+                tray: true,
+                login: true,
+              };
+            case 'wsl_distros':
+              return ['Debian', 'Ubuntu'];
             case 'notifications':
               if (args?.value && deny) {
                 deny = false;
@@ -126,6 +140,30 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
   await settings.click();
   await expect(alerts).toBeEnabled();
   await expect(alerts).not.toBeChecked();
+  await page.setViewportSize({ width: 1280, height: 1150 });
+  await page.locator('#instances-summary').click();
+  expect(calls.some((c) => c.name === 'wsl_distros')).toBe(false);
+  await page.getByRole('button', { name: 'List WSL distributions' }).click();
+  await page.getByRole('button', { name: 'Add Debian' }).click();
+  await expect(page.getByText('WSL · Debian')).toBeVisible();
+  await page.getByPlaceholder('~/.codex').fill('/home/demo/Codex profile');
+  if (process.env.JAB_CAPTURE_SETTINGS)
+    await page.locator('#settings-dialog').screenshot({
+      path: process.env.JAB_CAPTURE_SETTINGS,
+      animations: 'disabled',
+    });
+  await save.click();
+  await expect(page.locator('#settings-dialog')).not.toBeVisible();
+  expect(
+    calls.filter((c) => c.name === 'instances').at(-1)?.input,
+  ).toMatchObject({
+    body: expect.arrayContaining([
+      expect.objectContaining({
+        distro: 'Debian',
+        home: '/home/demo/Codex profile',
+      }),
+    ]),
+  });
   expect(
     calls
       .filter((c) => c.name === 'notifications' && typeof c.input === 'boolean')

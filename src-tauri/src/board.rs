@@ -23,6 +23,12 @@ pub fn profile<'a>(profiles: &'a [Value], id: &Value) -> Result<&'a Value> {
         .find(|p| p["id"] == *id && p["enabled"] == true)
         .context("Choose an enabled Codex instance.")
 }
+pub fn environment(profile: &Value) -> String {
+    profile["distro"]
+        .as_str()
+        .map(|d| format!("wsl:{d}"))
+        .unwrap_or_else(|| "local".into())
+}
 pub fn field(v: &Value, max: usize) -> Result<&str> {
     let value = v.as_str().context("Expected text")?;
     ensure!(
@@ -155,7 +161,7 @@ impl Board {
                 t["note"] = json!("");
             }
             if let Ok(p) = profile(&self.profiles, &t["instanceId"]) {
-                links(t, p)
+                links(t, p);
             }
             if !t["customTitle"].is_null() {
                 t["title"] = t["customTitle"].clone();
@@ -206,7 +212,10 @@ impl Board {
         for (i, p) in self.profiles.iter().enumerate() {
             let prefix = format!("{}-", text(&p["id"]));
             if let Some(thread) = id.strip_prefix(&prefix).or_else(|| (i == 0).then_some(id)) {
-                if let Some(local) = self.store.task_id(text(&p["id"]), thread)? {
+                if let Some(local) = self
+                    .store
+                    .task_id(&environment(p), text(&p["id"]), thread)?
+                {
                     if let Some(row) = self.store.row(&local)? {
                         return Ok(row);
                     }
@@ -237,11 +246,13 @@ impl Board {
             let thread = text(&row["threadId"]);
             let local = self
                 .store
-                .task_id(text(&p["id"]), thread)?
+                .task_id(&environment(p), text(&p["id"]), thread)?
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
             ids.insert(format!("{}-{thread}", text(&p["id"])), local);
         }
         for mut patch in incoming {
+            patch["instanceId"] = p["id"].clone();
+            patch["environmentId"] = json!(environment(p));
             let id = &ids[&format!("{}-{}", text(&p["id"]), text(&patch["threadId"]))];
             // Several sessions may refer to one local task. Only the latest session
             // supplies the display fields for this batch. Never drop manual fields.
@@ -266,7 +277,7 @@ impl Board {
                     let native = parent
                         .strip_prefix(&format!("{profile}-"))
                         .context("Invalid parent session")?;
-                    self.store.task_id(profile, native)?
+                    self.store.task_id(&environment(p), profile, native)?
                 };
                 if let Some(parent) = resolved {
                     patch["attachedParentId"] = json!(parent)

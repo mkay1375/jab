@@ -3,6 +3,7 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type CardClickPreference = 'codex' | 'details';
 
 export interface Instance {
+  distro?: string | null;
   id: string;
   name: string;
   enabled: boolean;

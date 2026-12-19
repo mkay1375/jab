@@ -9,19 +9,41 @@ use std::{
 };
 use uuid::Uuid;
 
+mod executable;
+pub use executable::executable;
+#[cfg(target_os = "macos")]
 mod desktop;
 mod projects;
 pub use projects::projects;
+#[cfg(unix)]
 mod transport;
+#[cfg(windows)]
+mod transport {
+    use super::*;
+    pub struct Rpc;
+    pub fn rpc(_: &Value) -> Result<Rpc> {
+        bail!("Unix socket transport is unavailable on native Windows. Select a Codex home.")
+    }
+    impl Rpc {
+        pub fn call(&mut self, _: &str, _: Value) -> Result<Value> {
+            bail!("Unix socket transport unavailable.")
+        }
+    }
+}
 pub use transport::rpc;
 
 fn absolute(path: &str) -> bool {
+    #[cfg(windows)]
+    if !matches!(Path::new(path).components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
+    {
+        return false;
+    }
     path.len() <= 4096 && Path::new(path).is_absolute() && !path.contains('\0')
 }
 fn directory(path: &str) -> Result<()> {
     ensure!(
         absolute(path) && Path::new(path).is_dir(),
-        "Choose an existing absolute folder on this Mac: {path}"
+        "Choose an existing absolute folder on this computer: {path}"
     );
     Ok(())
 }
@@ -29,6 +51,10 @@ fn home(profile: &Value) -> Result<&str> {
     ensure!(
         profile["enabled"] == true,
         "Enable this Codex instance in Settings."
+    );
+    ensure!(
+        profile["distro"].is_null(),
+        "Use the WSL bridge for Linux paths."
     );
     let path = profile["home"]
         .as_str()
@@ -41,13 +67,17 @@ fn variable(key: &str) -> Option<String> {
 }
 
 pub fn profiles(saved: Option<Value>) -> Result<Vec<Value>> {
-    let root = PathBuf::from(env::var_os("HOME").context("Missing user home.")?);
+    let root = env::home_dir().context("Missing user home.")?;
     let personal = root.join(".codex");
     let business = root.join(".chatgpt-business/codex");
     let saved = saved.unwrap_or(json!({}));
     let mut all = vec![];
     let override_home = variable("JAB_CODEX_HOME").or_else(|| variable("CODEX_HOME"));
-    let socket = variable("JAB_CODEX_SOCKET");
+    let socket = if cfg!(unix) {
+        variable("JAB_CODEX_SOCKET")
+    } else {
+        None
+    };
     if override_home.is_some() || socket.is_some() {
         all.push(json!({"id":"local","name":"Codex","enabled":true,"home":override_home.map(PathBuf::from).unwrap_or(personal),"socket":socket}));
     } else {
@@ -77,6 +107,25 @@ pub fn profiles(saved: Option<Value>) -> Result<Vec<Value>> {
             all.push(profile);
         }
     }
+    // Never monitor a UNC path (including a link to a WSL share) from Windows.
+    // Keep the profile visible when its override is invalid, without falling
+    // back to another account or preventing access to the local board.
+    #[cfg(windows)]
+    for p in all.iter_mut().filter(|p| p["distro"].is_null()) {
+        if let Some(path) = p["home"].as_str() {
+            if !absolute(path)
+                || Path::new(path)
+                    .canonicalize()
+                    .is_ok_and(|target| !absolute(&target.to_string_lossy()))
+            {
+                if p["custom"] == true {
+                    p["enabled"] = json!(false);
+                } else {
+                    p["home"] = Value::Null;
+                }
+            }
+        }
+    }
     validate_profiles(&all, &json!(all))?;
     Ok(all)
 }
@@ -98,12 +147,39 @@ pub fn validate_profiles(previous: &[Value], input: &Value) -> Result<Value> {
                 .iter()
                 .find(|p| p["id"] == id)
                 .context("Unknown profile.")?;
+            ensure!(
+                old["distro"] == row["distro"],
+                "Create a separate profile to change environments."
+            );
             (id.to_owned(), old["custom"] == true)
         };
         ensure!(seen.insert(id.clone()), "Duplicate profile.");
         let mut entry = json!({"name":name.trim(),"enabled":row["enabled"]});
         if custom {
             entry["custom"] = json!(true);
+            if !row["distro"].is_null() {
+                let distro = row["distro"]
+                    .as_str()
+                    .context("Choose a WSL distribution.")?;
+                ensure!(
+                    crate::wsl::valid_distro(distro),
+                    "Invalid WSL distribution."
+                );
+                let home = if row["home"].is_null() {
+                    ""
+                } else {
+                    row["home"].as_str().context("Expected a Linux path.")?
+                };
+                ensure!(
+                    home.is_empty()
+                        || (home.starts_with('/') && home.len() <= 4096 && !home.contains('\0')),
+                    "Use an absolute Linux path or leave it empty for the default WSL home."
+                );
+                entry["distro"] = json!(distro);
+                entry["home"] = json!((!home.is_empty()).then_some(home));
+                saved[id] = entry;
+                continue;
+            }
             for key in ["home", "profile", "socket"] {
                 let path = if row[key].is_null() {
                     ""
@@ -134,10 +210,13 @@ pub fn validate_profiles(previous: &[Value], input: &Value) -> Result<Value> {
 }
 
 pub fn public_profiles(profiles: &[Value]) -> Value {
-    Value::Array(profiles.iter().map(|p|json!({"id":p["id"],"name":p["name"],"enabled":p["enabled"],"home":p["home"],"profile":p["profile"],"socket":p["socket"],"custom":p["custom"]==true})).collect())
+    Value::Array(profiles.iter().map(|p|json!({"id":p["id"],"name":p["name"],"enabled":p["enabled"],"home":p["home"],"distro":p["distro"],"profile":p["profile"],"socket":p["socket"],"custom":p["custom"]==true})).collect())
 }
 
 fn base(p: &Value) -> Option<String> {
+    if !cfg!(target_os = "macos") || !p["distro"].is_null() {
+        return None;
+    }
     let id = p["id"].as_str()?;
     if p["enabled"] != true || (p["custom"] == true && p["profile"].is_null()) {
         return None;
@@ -152,7 +231,7 @@ pub fn chat_link(profile: &Value, thread: &str) -> Value {
     json!(base(profile).map(|b| format!("{b}threads/{thread}")))
 }
 pub fn project_link(profile: &Value, cwd: &str) -> Value {
-    if !absolute(cwd) {
+    if !profile["distro"].is_null() || !absolute(cwd) {
         return Value::Null;
     }
     let mut path = String::new();
@@ -166,6 +245,7 @@ pub fn project_link(profile: &Value, cwd: &str) -> Value {
     json!(base(profile).map(|b| format!("{b}new?path={path}")))
 }
 
+#[cfg(target_os = "macos")]
 fn target<'a>(profiles: &'a [Value], url: &str) -> Result<(&'a Value, String)> {
     for p in profiles {
         let Some(prefix) = base(p) else { continue };
@@ -191,6 +271,12 @@ fn target<'a>(profiles: &'a [Value], url: &str) -> Result<(&'a Value, String)> {
     bail!("Enable this Codex instance and configure its desktop profile to open links.")
 }
 
+#[cfg(not(target_os = "macos"))]
+pub fn open(_: &[Value], _: &str) -> Result<Value> {
+    bail!("Cannot verify the desktop profile. Open this chat in the selected Codex account.")
+}
+
+#[cfg(target_os = "macos")]
 pub fn open(profiles: &[Value], url: &str) -> Result<Value> {
     let (profile, link) = target(profiles, url)?;
     desktop::launch(profile, &link)?;
@@ -201,11 +287,69 @@ pub fn terminal(profile: &Value, cwd: &str) -> Result<Value> {
         profile["enabled"] == true,
         "Enable this Codex instance in Settings."
     );
+    ensure!(
+        profile["distro"].is_null(),
+        "Use the WSL bridge for Linux paths."
+    );
     directory(cwd)?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let (name, binary) =
+            terminal_program(executable).context("No supported terminal is installed.")?;
+        let mut command = Command::new(binary);
+        command.current_dir(cwd);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.args(["-NoProfile", "-NoExit"]).creation_flags(0x10); // CREATE_NEW_CONSOLE
+        }
+        #[cfg(target_os = "linux")]
+        {
+            match name {
+                "gnome-terminal" => {
+                    command.arg("--working-directory").arg(cwd);
+                }
+                "konsole" => {
+                    command.arg("--workdir").arg(cwd);
+                }
+                _ => {}
+            }
+        }
+        let mut child = command
+            .spawn()
+            .with_context(|| format!("Cannot open {name}. Check permissions."))?;
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+    #[cfg(target_os = "macos")]
     desktop::run(&mut terminal_command(cwd)).context("macOS could not open Terminal.")?;
     Ok(json!({"requested":true}))
 }
 
+#[cfg(not(target_os = "macos"))]
+fn terminal_program(find: impl Fn(&str) -> Option<PathBuf>) -> Option<(&'static str, PathBuf)> {
+    #[cfg(target_os = "linux")]
+    let names = ["gnome-terminal", "konsole", "xterm"];
+    #[cfg(windows)]
+    let names = ["powershell"];
+    names
+        .into_iter()
+        .find_map(|name| find(name).map(|path| (name, path)))
+}
+
+pub fn capabilities() -> Value {
+    #[cfg(target_os = "macos")]
+    let (terminal, desktop) = (
+        Path::new("/usr/bin/open").is_file().then_some("Terminal"),
+        desktop::bundle().is_ok(),
+    );
+    #[cfg(not(target_os = "macos"))]
+    let (terminal, desktop) = (terminal_program(executable).map(|t| t.0), false);
+    json!({"terminal":terminal,"desktop":desktop,"notifications":crate::notifications::available(),"wsl":cfg!(windows) && executable("wsl").is_some(),"wslTerminal":cfg!(windows) && executable("wt").is_some(),"os":env::consts::OS,"socket":cfg!(unix)})
+}
+
+#[cfg(target_os = "macos")]
 fn terminal_command(cwd: &str) -> Command {
     let mut command = Command::new("/usr/bin/open");
     command.args(["-b", "com.apple.Terminal", cwd]);

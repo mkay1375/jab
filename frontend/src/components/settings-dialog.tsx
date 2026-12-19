@@ -232,6 +232,17 @@ type AutoResolveDraft = Omit<
   maxUserMessages: number | string;
 };
 
+interface Capabilities {
+  os: string;
+  terminal: string | null;
+  desktop: boolean;
+  wsl: boolean;
+  wslTerminal: boolean;
+  socket: boolean;
+  notifications: boolean;
+  tray: boolean;
+  login: boolean;
+}
 interface InstanceDraft extends Instance {
   key: string;
 }
@@ -253,6 +264,9 @@ export function SettingsDialog({
   notify,
 }: SettingsDialogProps) {
   const [auto, setAuto] = useState<AutoResolveDraft>(defaults);
+  const [capabilities, setCapabilities] = useState<Capabilities>();
+  const [distros, setDistros] = useState<string[]>();
+  const [listing, setListing] = useState(false);
   const [instances, setInstances] = useState<InstanceDraft[]>([]);
   const [click, setClick] = useState(cardClick);
   const [appearance, setAppearance] = useState(theme);
@@ -278,6 +292,15 @@ export function SettingsDialog({
     setError('');
     if (!desktop) return;
     let cancelled = false;
+    setDistros(undefined);
+    void invoke<Capabilities>('capabilities').then(
+      (result) => {
+        if (!cancelled) setCapabilities(result);
+      },
+      () => {
+        if (!cancelled) setError('Could not check desktop integrations.');
+      },
+    );
     setNotifications(null);
     initialNotifications.current = null;
     void invoke<boolean>('notifications').then(
@@ -328,6 +351,7 @@ export function SettingsDialog({
             ...(instance.custom
               ? {
                   home: instance.home,
+                  distro: instance.distro ?? undefined,
                   profile: instance.profile,
                   socket: instance.socket,
                 }
@@ -385,7 +409,7 @@ export function SettingsDialog({
         type="text"
         name={name}
         placeholder={placeholder}
-        required={name === 'name' || name === 'home'}
+        required={name === 'name' || (name === 'home' && !instance.distro)}
         maxLength={name === 'name' ? 80 : 4096}
         value={instance[name] || ''}
         disabled={saving}
@@ -481,14 +505,19 @@ export function SettingsDialog({
                   id="notifications-enabled"
                   type="checkbox"
                   checked={notifications === true}
-                  disabled={saving || notifications === null}
+                  disabled={
+                    saving ||
+                    notifications === null ||
+                    capabilities?.notifications === false
+                  }
                   onChange={(event) => setNotifications(event.target.checked)}
                 />
-                Show macOS notifications when tasks stop running
+                Show desktop notifications when tasks stop running
               </label>
               <p className="settings-help">
-                Alerts hide task titles and messages. macOS may ask for
-                permission when you save.
+                {capabilities?.notifications === false
+                  ? 'Desktop notifications are unavailable on this system.'
+                  : 'Alerts hide task titles and messages. You may be asked for permission when you save.'}
               </p>
             </>
           )}
@@ -629,6 +658,96 @@ export function SettingsDialog({
               }
             >
               <p className="settings-help">Choose which instances to sync.</p>
+              {capabilities && (
+                <>
+                  <p className="settings-help">
+                    {capabilities.terminal
+                      ? 'Terminal opens in ' + capabilities.terminal + '. '
+                      : 'No supported terminal found. '}
+                    {!capabilities.desktop &&
+                      'Account-specific Codex links are unavailable. You can still monitor local chats. '}
+                    {!capabilities.socket &&
+                      'App Server sockets are unavailable. '}
+                    {capabilities.os === 'linux' || !capabilities.tray
+                      ? 'Closing the window quits JAB.'
+                      : 'Closing hides JAB. Use the tray menu to quit.'}
+                    {capabilities.tray &&
+                      capabilities.login &&
+                      ' Open at Login is in the tray menu.'}
+                  </p>
+                  {capabilities.os === 'windows' &&
+                    (capabilities.wsl ? (
+                      <>
+                        <button
+                          type="button"
+                          className="instance-action"
+                          disabled={saving || listing}
+                          onClick={async () => {
+                            setListing(true);
+                            setError('');
+                            try {
+                              setDistros(await invoke<string[]>('wsl_distros'));
+                            } catch (e) {
+                              setError(String(e));
+                            } finally {
+                              setListing(false);
+                            }
+                          }}
+                        >
+                          {listing ? 'Checking WSL…' : 'List WSL distributions'}
+                        </button>
+                        {!capabilities.wslTerminal && (
+                          <p className="settings-help">
+                            Install Windows Terminal to open WSL folders in a
+                            terminal.
+                          </p>
+                        )}
+                        {distros && (
+                          <p className="settings-help">
+                            {distros.length
+                              ? 'Choose a distribution to sync when you save. Sync can start the distribution.'
+                              : 'No installed WSL distributions found.'}
+                          </p>
+                        )}
+                        {distros?.map((distro) => (
+                          <button
+                            className="instance-action"
+                            type="button"
+                            key={distro}
+                            disabled={
+                              saving ||
+                              instances.some((i) => i.distro === distro)
+                            }
+                            onClick={() => {
+                              const key = 'added-' + ++nextInstance.current;
+                              setInstances((previous) => [
+                                ...previous,
+                                {
+                                  key,
+                                  id: '',
+                                  name: 'Codex',
+                                  enabled: true,
+                                  custom: true,
+                                  distro,
+                                },
+                              ]);
+                            }}
+                          >
+                            {instances.some((i) => i.distro === distro)
+                              ? 'Added '
+                              : 'Add '}
+                            {distro}
+                          </button>
+                        ))}
+                      </>
+                    ) : (
+                      <p className="settings-help">
+                        WSL is unavailable. Native Windows profiles can still
+                        sync.
+                      </p>
+                    ))}
+                </>
+              )}
               <div id="instances">
                 {instances.map((instance) => (
                   <fieldset
@@ -637,7 +756,11 @@ export function SettingsDialog({
                     key={instance.key}
                   >
                     <legend>
-                      {instance.custom ? 'Additional instance' : instance.name}
+                      {instance.distro
+                        ? 'WSL · ' + instance.distro
+                        : instance.custom
+                          ? 'Additional instance'
+                          : instance.name}
                     </legend>
                     {field(instance, 'name', 'Display name')}
                     <label className="instance-toggle">
@@ -660,21 +783,31 @@ export function SettingsDialog({
                         {field(
                           instance,
                           'home',
-                          'Codex home',
-                          '/path/to/codex-home',
+                          instance.distro
+                            ? 'Linux Codex home (optional)'
+                            : 'Codex home',
+                          instance.distro
+                            ? '~/.codex'
+                            : capabilities?.os === 'windows'
+                              ? 'C:\\Users\\Demo\\.codex'
+                              : '/path/to/codex-home',
                         )}
-                        {field(
-                          instance,
-                          'profile',
-                          'Desktop profile folder (optional)',
-                          '/path/to/desktop-profile',
-                        )}
-                        {field(
-                          instance,
-                          'socket',
-                          'App Server socket (optional)',
-                          '/path/to/app-server.sock',
-                        )}
+                        {!instance.distro &&
+                          capabilities?.desktop !== false &&
+                          field(
+                            instance,
+                            'profile',
+                            'Desktop profile folder (optional)',
+                            '/path/to/desktop-profile',
+                          )}
+                        {!instance.distro &&
+                          capabilities?.socket !== false &&
+                          field(
+                            instance,
+                            'socket',
+                            'App Server socket (optional)',
+                            '/path/to/app-server.sock',
+                          )}
                         <button
                           type="button"
                           disabled={saving}

@@ -1,0 +1,5 @@
+{
+  "bundle": {
+    "resources": { "target/wsl/jab-wsl": "jab-wsl" }
+  }
+}

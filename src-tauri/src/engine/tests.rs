@@ -100,3 +100,45 @@ fn webview_note_contract() -> Result<()> {
     assert_eq!(input.body["note"], "Keep the same appearance.");
     Ok(())
 }
+
+#[test]
+fn same_session_in_three_environments_survives_reconnect() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profiles = vec![
+        json!({"id":"native","enabled":true}),
+        json!({"id":"first","distro":"Debian","enabled":true}),
+        json!({"id":"second","distro":"Ubuntu","enabled":true}),
+    ];
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = profiles.clone();
+    let mut ids = vec![];
+    for p in &profiles {
+        let cwd = if p["distro"].is_null() {
+            r"C:\Users\Zoë\Demo project"
+        } else {
+            "/home/zoë/Demo project"
+        };
+        b.merge(
+            p,
+            vec![json!({"threadId":"shared","projectFolder":cwd,"updatedAt":now()/1000})],
+            &HashMap::new(),
+        )?;
+        let task = b.find(&format!("{}-shared", text(&p["id"])))?;
+        assert_eq!(task["environmentId"], environment(p));
+        assert_eq!(task["projectFolder"], cwd);
+        ids.push(task["id"].clone());
+    }
+    drop(b);
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = profiles;
+    let p = &b.profiles[1];
+    b.merge(
+        p,
+        vec![json!({"threadId":"shared","updatedAt":now()/1000,"title":"Reconnected"})],
+        &index(b.visible()?),
+    )?;
+    assert_eq!(b.find("first-shared")?["id"], ids[1]);
+    assert_eq!(b.store.tasks()?.len(), 3);
+    assert_eq!(b.store.task_id("local", "first", "shared")?, None);
+    Ok(())
+}

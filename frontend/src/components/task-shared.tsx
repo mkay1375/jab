@@ -40,9 +40,13 @@ import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
 
 export const entryKey = (entry: TaskEntry) => entry.kind + ':' + entry.task.id;
-export const instanceName = (board: BoardSnapshot, task: Task) =>
-  board.instances.find((instance) => instance.id === task.instanceId)?.name ||
-  'Removed instance';
+export const instanceName = (board: BoardSnapshot, task: Task) => {
+  const instance = board.instances.find((row) => row.id === task.instanceId);
+  if (!instance) return 'Removed instance';
+  return instance.distro
+    ? `WSL · ${instance.distro} · ${instance.name}`
+    : instance.name;
+};
 export const taskIsDone = (task: Task) => isDone(task);
 const codexPending = new Set<string>();
 

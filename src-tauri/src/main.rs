@@ -1,3 +1,4 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![recursion_limit = "256"]
 mod board;
 mod discovery;
@@ -7,6 +8,7 @@ mod lifecycle;
 mod notifications;
 mod platform;
 mod storage;
+mod wsl;
 
 use anyhow::{ensure, Context, Result};
 use board::{Board, Input};
@@ -59,7 +61,7 @@ macro_rules! commands {
             }
         )*
         fn builder() -> tauri::Builder<tauri::Wry> {
-            tauri::Builder::default().invoke_handler(tauri::generate_handler![$($name,)*external_link, notifications::notifications])
+            tauri::Builder::default().invoke_handler(tauri::generate_handler![$($name,)*external_link, capabilities, wsl_distros, notifications::notifications])
         }
     }
 }
@@ -72,6 +74,7 @@ commands!(
     settings(ipc::Configure) -> board::Snapshot,
     instances(Vec<ipc::Fields>) -> ipc::Instances,
     open_codex(ipc::Url) -> ipc::Requested,
+    project_terminal(ipc::ProjectPath) -> ipc::Requested,
     projects(()) -> Vec<ipc::Project>,
     history_more(Option<ipc::Fields>) -> board::Snapshot,
     refresh(Option<ipc::Fields>) -> ipc::Refreshing,
@@ -87,6 +90,24 @@ commands!(
 );
 
 #[tauri::command]
+async fn wsl_distros() -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(wsl::distros)
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())
+}
+
+struct TrayAvailable(bool);
+
+#[tauri::command]
+fn capabilities(app: AppHandle) -> serde_json::Value {
+    let mut state = platform::capabilities();
+    state["tray"] = serde_json::json!(app.try_state::<TrayAvailable>().is_some_and(|t| t.0));
+    state["login"] = serde_json::json!(app.autolaunch().is_enabled().is_ok());
+    state
+}
+
+#[tauri::command]
 async fn external_link(url: String) -> Result<(), String> {
     let link = url::Url::parse(&url).map_err(|e| e.to_string())?;
     if !matches!(link.scheme(), "https" | "http")
@@ -97,7 +118,17 @@ async fn external_link(url: String) -> Result<(), String> {
         return Err("Invalid external link".into());
     }
     tauri::async_runtime::spawn_blocking(move || {
-        Command::new("/usr/bin/open").arg(link.as_str()).status()
+        #[cfg(target_os = "macos")]
+        let command = PathBuf::from("/usr/bin/open");
+        #[cfg(target_os = "linux")]
+        let command = platform::executable("xdg-open").ok_or("Install xdg-utils to open links.")?;
+        #[cfg(windows)]
+        let command =
+            platform::executable("rundll32").ok_or("Windows link handler unavailable.")?;
+        let mut open = Command::new(command);
+        #[cfg(windows)]
+        open.arg("url.dll,FileProtocolHandler");
+        open.arg(link.as_str()).status().map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -114,6 +145,29 @@ fn show(app: &AppHandle) {
         let _ = w.set_focus();
     }
 }
+#[cfg(not(target_os = "macos"))]
+fn alert(message: &str) {
+    eprintln!("{message}");
+    #[cfg(target_os = "linux")]
+    if let Some(dialog) = platform::executable("zenity") {
+        let _ = Command::new(dialog)
+            .args(["--error", "--no-markup", "--title=JAB", "--text", message])
+            .status();
+    }
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(hwnd: isize, text: *const u16, title: *const u16, flags: u32) -> i32;
+        }
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<_>>();
+        // Both NUL-terminated buffers live until the synchronous call returns.
+        unsafe {
+            MessageBoxW(0, wide(message).as_ptr(), wide("JAB").as_ptr(), 0x10);
+        }
+    }
+}
+#[cfg(target_os = "macos")]
 fn alert(message: &str) {
     let _ = Command::new("/usr/bin/osascript")
         .args([
@@ -127,9 +181,14 @@ fn alert(message: &str) {
 fn open_board(app: &AppHandle) -> Result<Board> {
     let dir = match std::env::var_os("JAB_DATA_DIR") {
         Some(path) => PathBuf::from(path),
-        None => app.path().app_data_dir()?,
+        None => app.path().app_local_data_dir()?,
     };
     ensure!(dir.is_absolute(), "Use an absolute board data directory");
+    #[cfg(windows)]
+    ensure!(
+        matches!(dir.components().next(),Some(std::path::Component::Prefix(prefix)) if matches!(prefix.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))),
+        "Use a local drive for board storage."
+    );
     Board::new(storage::Store::open(&dir, None)?)
 }
 const KEY: Option<&str> = option_env!("JAB_UPDATER_KEY");
@@ -169,6 +228,14 @@ fn setup(app: &mut tauri::App) -> Result<()> {
         },
     );
     app.manage(engine);
+    let tray = install_tray(app);
+    if let Err(e) = &tray {
+        eprintln!("Tray unavailable: {e}");
+    }
+    app.manage(TrayAvailable(tray.is_ok()));
+    Ok(())
+}
+fn install_tray(app: &mut tauri::App) -> Result<()> {
     let open = MenuItem::with_id(app, "show", "Show JAB", true, None::<&str>)?;
     let login = CheckMenuItem::with_id(
         app,
@@ -236,7 +303,11 @@ fn main() {
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("navigation")
                 .on_navigation(|_, url| {
-                    url.scheme() == "tauri" && url.host_str() == Some("localhost")
+                    (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
+                        || (cfg!(windows)
+                            && url.scheme() == "http"
+                            && url.host_str() == Some("tauri.localhost")
+                            && url.port().is_none())
                 })
                 .build(),
         )
@@ -252,15 +323,22 @@ fn main() {
         })
         .on_window_event(|w, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                // A Linux desktop can accept a tray registration with no visible indicator.
+                if cfg!(target_os = "linux") || !w.try_state::<TrayAvailable>().is_some_and(|t| t.0)
+                {
+                    w.app_handle().exit(0);
+                    return;
+                }
                 api.prevent_close();
                 let _ = w.hide();
             }
         })
         .build(tauri::generate_context!());
     match result {
-        Ok(app) => app.run(|app, event| {
-            if matches!(event, tauri::RunEvent::Reopen { .. }) {
-                show(app)
+        Ok(app) => app.run(|_app, _event| {
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                show(_app)
             }
         }),
         Err(error) => {

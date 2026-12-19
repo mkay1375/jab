@@ -1,6 +1,6 @@
 [package]
 name = "jab"
-version = "0.1.2"
+version = "0.2.0"
 edition = "2021"
 
 [build-dependencies]
@@ -22,9 +22,17 @@ tempfile = "3"
 url = "2"
 regex = "1"
 wait-timeout = "0.2"
+notify = { version = "8", default-features = false }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["UI_Notifications", "Data_Xml_Dom"] }
+
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
-notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 tungstenite = "0.28"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+notify = { version = "8", default-features = false, features = ["macos_fsevent"] }
 objc2-app-kit = { version="0.3", default-features=false, features= ["NSRunningApplication", "NSWorkspace", "libc"] }
 objc2-foundation = { version="0.3", default-features=false, features= ["NSAppleEventDescriptor", "NSString", "NSArray", "NSURL", "NSError", "objc2-core-services", "NSDate", "libc"] }
 objc2-user-notifications = "0.3"

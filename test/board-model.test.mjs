@@ -279,3 +279,13 @@ test('attached chats follow the loaded parent across lanes and search with optio
   assert.deepEqual(entries[0].children.map(entry => entry.task.id), ['child', 'nested']);
   assert.deepEqual(filterEntries(entries, { today: false, search: 'dates' }), [entries[0]]);
 });
+
+test('folder metadata and project keys stay inside their environment', () => {
+  const shared = { projectFolder: '/workspace/demo', repository: 'example/demo' };
+  const linux = { ...shared, id: 'one', environmentId: 'wsl:Debian' };
+  const other = { id: 'two', environmentId: 'wsl:Ubuntu', projectFolder: shared.projectFolder };
+  const entries = boardEntries({ tasks: [linux, other] });
+  assert.equal(entries.find(entry => entry.task.id === 'two').task.repository, undefined);
+  assert.notEqual(projectKey(linux), projectKey({ ...shared, environmentId: 'wsl:Ubuntu' }));
+  assert.equal(projectLabel({ projectFolder: 'C:\\Users\\Zoë\\demo-project' }), 'Demo Project');
+});

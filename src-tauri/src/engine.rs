@@ -1,5 +1,5 @@
 mod watches;
-use crate::{board::*, discovery, lifecycle::*, platform};
+use crate::{board::*, discovery, lifecycle::*, platform, wsl};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
@@ -9,6 +9,13 @@ use std::{
     time::Duration,
 };
 
+fn refresh_pull(p: &Value, row: &Value) -> Result<Value> {
+    if p["distro"].is_string() {
+        wsl::refresh_pull(p, row)
+    } else {
+        discovery::refresh_pull(row)
+    }
+}
 pub struct Engine {
     state: Mutex<Board>,
     change: Box<dyn Fn(u64) + Send + Sync>,
@@ -121,7 +128,14 @@ impl Engine {
                 for &p in batch {
                     let send = send.clone();
                     scope.spawn(move || {
-                        let _ = send.send((p, discovery::discover(p, since)));
+                        let _ = send.send((
+                            p,
+                            if p["distro"].is_string() {
+                                wsl::discover(p, since)
+                            } else {
+                                discovery::discover(p, since)
+                            },
+                        ));
                     });
                 }
                 drop(send);
@@ -160,12 +174,19 @@ impl Engine {
         Ok(())
     }
     fn github(&self) -> Result<()> {
-        let rows = {
+        let (rows, profiles) = {
             let mut b = self.lock();
             b.github = true;
-            b.visible()?
+            (b.visible()?, b.profiles.clone())
         };
-        let key = |t: &Value| format!("{}:{}", discovery::repo_key(&t["repo"]), text(&t["branch"]));
+        let key = |t: &Value| {
+            format!(
+                "{}:{}:{}",
+                t["environmentId"].as_str().unwrap_or("local"),
+                discovery::repo_key(&t["repo"]),
+                text(&t["branch"])
+            )
+        };
         let mut counts = HashMap::new();
         for t in &rows {
             *counts.entry(key(t)).or_insert(0) += 1;
@@ -180,7 +201,10 @@ impl Engine {
             {
                 continue;
             }
-            let patch = discovery::refresh_pull(&old).unwrap_or_else(|e| {
+            let Ok(p) = profile(&profiles, &old["instanceId"]) else {
+                continue;
+            };
+            let patch = refresh_pull(p, &old).unwrap_or_else(|e| {
                 error = json!(format!("GitHub sync failed. Check gh auth status. {e}"));
                 json!({"githubError":true})
             });
@@ -239,21 +263,51 @@ impl Engine {
                 drop(b);
                 return platform::open(&profiles, field(&v["url"], 32768)?);
             }
-            "projects" => {
+            "projects" | "project_terminal" => {
                 let instance = input
                     .instance_id
                     .map(Value::String)
                     .context("Choose a Codex instance.")?;
                 let p = profile(&b.profiles, &instance)?.clone();
                 drop(b);
-                return platform::projects(&p);
+                let mut projects = if p["distro"].is_string() {
+                    wsl::projects(&p)?
+                } else {
+                    platform::projects(&p)?
+                };
+                if action == "project_terminal" {
+                    let path = field(&v["path"], 4096)?;
+                    ensure!(
+                        projects
+                            .as_array()
+                            .is_some_and(|items| items.iter().any(|item| item["path"] == path)),
+                        "Refresh saved projects and choose an existing folder."
+                    );
+                    return if p["distro"].is_string() {
+                        wsl::terminal(&p, path)
+                    } else {
+                        platform::terminal(&p, path)
+                    };
+                }
+                for item in projects.as_array_mut().context("Invalid projects")? {
+                    item["environmentId"] = json!(environment(&p));
+                    if p["distro"].is_string() {
+                        item["projectOpenUrl"] = Value::Null;
+                    }
+                }
+                return Ok(projects);
             }
             "conversation" | "open_terminal" => {
                 let row = b.find(id)?;
                 let p = profile(&b.profiles, &row["instanceId"])?.clone();
                 drop(b);
                 if action == "open_terminal" {
-                    return platform::terminal(
+                    let terminal = if p["distro"].is_string() {
+                        wsl::terminal
+                    } else {
+                        platform::terminal
+                    };
+                    return terminal(
                         &p,
                         row["cwd"]
                             .as_str()
@@ -268,7 +322,12 @@ impl Engine {
                     input.before.as_ref().is_none_or(|s| s.len() <= 2048),
                     "Invalid cursor"
                 );
-                let mut value = discovery::conversation(&p, thread, input.before.as_deref())?;
+                let conversation = if p["distro"].is_string() {
+                    wsl::conversation
+                } else {
+                    discovery::conversation
+                };
+                let mut value = conversation(&p, thread, input.before.as_deref())?;
                 extend(
                     &mut value,
                     json!({"title":row["customTitle"].as_str().or(row["title"].as_str()),"project":row["project"],"instance":p["name"],"openUrl":platform::chat_link(&p,thread)}),
@@ -331,8 +390,9 @@ impl Engine {
                         } else {
                             let pull = discovery::parse_pull(field(url, 4096)?)
                                 .context("Enter a GitHub pull request URL.")?;
+                            let p = profile(&b.profiles, &old["instanceId"])?.clone();
                             drop(b);
-                            let patch = discovery::refresh_pull(&json!({"pull":pull})).context(
+                            let patch = refresh_pull(&p, &json!({"pull":pull})).context(
                                 "Could not verify the PR. Check the link and GitHub access.",
                             )?;
                             b = self.lock();
@@ -371,7 +431,10 @@ impl Engine {
 
 fn fingerprint(profiles: &[Value]) -> Vec<(std::path::PathBuf, std::time::SystemTime)> {
     let mut files = vec![];
-    for p in profiles.iter().filter(|p| p["enabled"] == true) {
+    for p in profiles
+        .iter()
+        .filter(|p| p["enabled"] == true && p["distro"].is_null())
+    {
         if let Ok(entries) = std::fs::read_dir(text(&p["home"])) {
             for file in entries.flatten() {
                 let name = file.file_name();

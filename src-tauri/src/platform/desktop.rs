@@ -7,7 +7,7 @@ use std::{process::Stdio, thread, time::Duration};
 use wait_timeout::ChildExt;
 
 const BUNDLE: &str = "com.openai.codex";
-fn bundle() -> Result<PathBuf> {
+pub(super) fn bundle() -> Result<PathBuf> {
     let app = NSWorkspace::sharedWorkspace()
         .URLForApplicationWithBundleIdentifier(&NSString::from_str(BUNDLE))
         .context("Install ChatGPT to use desktop links.")?;

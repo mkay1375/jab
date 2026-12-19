@@ -9,6 +9,7 @@ interface SavedProject {
   name: string;
   path: string;
   projectOpenUrl: string;
+  terminal: boolean;
   instanceId: string;
   instanceName: string;
 }
@@ -25,6 +26,8 @@ export function ProjectFinder({
   onClose,
   notify,
 }: ProjectFinderProps) {
+  const label = (row: Instance) =>
+    row.distro ? 'WSL · ' + row.distro + ' · ' + row.name : row.name;
   const dialog = useNativeDialog(open, onClose);
   const input = useRef<HTMLInputElement>(null);
   const cache = useRef(
@@ -81,14 +84,22 @@ export function ProjectFinder({
           const controller = new AbortController();
           controllers.current.push(controller);
           const catalog = await request<
-            Array<{ name: string; path: string; projectOpenUrl?: string }>
+            Array<{
+              name: string;
+              path: string;
+              projectOpenUrl?: string;
+              environmentId?: string;
+            }>
           >(`/api/projects?instanceId=${encodeURIComponent(instance.id)}`, {
             signal: controller.signal,
           });
           const seen = new Set<string>();
           const values = catalog
             .filter((project) => {
-              if (!project.projectOpenUrl || seen.has(project.path))
+              if (
+                (!project.projectOpenUrl && !project.environmentId) ||
+                seen.has(project.path)
+              )
                 return false;
               seen.add(project.path);
               return true;
@@ -96,9 +107,12 @@ export function ProjectFinder({
             .map((project) => ({
               name: project.name,
               path: project.path,
-              projectOpenUrl: project.projectOpenUrl!,
+              projectOpenUrl:
+                project.projectOpenUrl ||
+                JSON.stringify([instance.id, project.path]),
+              terminal: !project.projectOpenUrl,
               instanceId: instance.id,
-              instanceName: instance.name,
+              instanceName: label(instance),
             }));
           entry = { projects: values, time: Date.now() };
           if (run === sequence.current && current.current.open)
@@ -123,13 +137,19 @@ export function ProjectFinder({
         ),
     );
     const failed = settled.flatMap((result, index) =>
-      result.status === 'rejected' ? [choices[index].name] : [],
+      result.status === 'rejected' ? [label(choices[index])] : [],
     );
     setStatus(
       failed.length
         ? `Could not refresh ${failed.join(', ')}. Showing available projects. Try Refresh.`
         : choices.length
-          ? 'Click a project to start a new conversation in Codex.'
+          ? settled.some(
+              (result) =>
+                result.status === 'fulfilled' &&
+                result.value.some((p) => p.terminal),
+            )
+            ? 'Projects without a Codex link open in a terminal in their own environment.'
+            : 'Click a project to start a new conversation in Codex.'
           : 'Enable a Codex instance in Board settings to find its projects.',
     );
     setSelected(0);
@@ -173,7 +193,14 @@ export function ProjectFinder({
     opening.current.add(project.projectOpenUrl);
     setBusy(project.projectOpenUrl);
     try {
-      await request('/api/open-codex', post({ url: project.projectOpenUrl }));
+      if (project.terminal)
+        await request(
+          '/api/project-terminal?instanceId=' +
+            encodeURIComponent(project.instanceId),
+          post({ path: project.path }),
+        );
+      else
+        await request('/api/open-codex', post({ url: project.projectOpenUrl }));
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Could not open Codex.';
@@ -258,7 +285,7 @@ export function ProjectFinder({
             <option value="">All instances</option>
             {enabled.map((instance) => (
               <option value={instance.id} key={instance.id}>
-                {instance.name}
+                {label(instance)}
               </option>
             ))}
           </select>
@@ -282,10 +309,18 @@ export function ProjectFinder({
             className={`saved-project${index === active ? ' selected' : ''}`}
             role="option"
             aria-selected={index === active}
-            href={`/open-codex#${new URLSearchParams({ chat: project.projectOpenUrl })}`}
+            href={
+              project.terminal
+                ? undefined
+                : `/open-codex#${new URLSearchParams({ chat: project.projectOpenUrl })}`
+            }
             target="_blank"
             rel="noopener noreferrer"
-            title={`New conversation in ${project.name} · ${project.instanceName} · ${project.path}`}
+            title={
+              project.terminal
+                ? 'Open terminal in ' + project.path
+                : `New conversation in ${project.name} · ${project.instanceName} · ${project.path}`
+            }
             aria-busy={busy === project.projectOpenUrl || undefined}
             onClick={(event) => void openProject(event, project)}
           >
@@ -309,7 +344,7 @@ export function ProjectFinder({
         )}
       </div>
       <div className="project-finder-footer">
-        ↑ ↓ Select · Enter Open in Codex · Esc Close
+        ↑ ↓ Select · Enter Open · Esc Close
       </div>
     </dialog>
   );

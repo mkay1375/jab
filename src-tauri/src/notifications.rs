@@ -1,17 +1,96 @@
 use crate::{engine::Engine, storage::Store};
-use anyhow::{ensure, Context, Result};
+#[cfg(target_os = "macos")]
+use anyhow::Context;
+use anyhow::{ensure, Result};
+#[cfg(target_os = "macos")]
 use block2::RcBlock;
+#[cfg(target_os = "macos")]
 use objc2::runtime::Bool;
+#[cfg(target_os = "macos")]
 use objc2_foundation::{NSError, NSString};
+#[cfg(target_os = "macos")]
 use objc2_user_notifications::{
     UNAuthorizationOptions, UNMutableNotificationContent, UNNotificationRequest,
     UNUserNotificationCenter,
 };
 use serde_json::Value;
+#[cfg(target_os = "macos")]
 use std::{
     sync::{mpsc, Arc},
     time::Duration,
 };
+
+#[cfg(not(target_os = "macos"))]
+use std::sync::Arc;
+
+pub fn available() -> bool {
+    #[cfg(windows)]
+    {
+        notifier()
+            .and_then(|n| n.Setting())
+            .is_ok_and(|s| s == windows::UI::Notifications::NotificationSetting::Enabled)
+    }
+    #[cfg(target_os = "linux")]
+    {
+        crate::platform::executable("notify-send").is_some()
+            && std::env::var_os("DBUS_SESSION_BUS_ADDRESS").is_some()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        true
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn authorize() -> Result<()> {
+    ensure!(
+        available(),
+        "Desktop notifications unavailable. Check the notification service and permissions."
+    );
+    Ok(())
+}
+
+#[cfg(windows)]
+fn notifier() -> windows::core::Result<windows::UI::Notifications::ToastNotifier> {
+    windows::UI::Notifications::ToastNotificationManager::CreateToastNotifierWithId(
+        &"com.mkay1375.jab".into(),
+    )
+}
+
+#[cfg(windows)]
+pub fn send() {
+    use windows::{Data::Xml::Dom::XmlDocument, UI::Notifications::ToastNotification};
+    let show = || -> windows::core::Result<()> {
+        let xml = XmlDocument::new()?;
+        xml.LoadXml(&r#"<toast><visual><binding template="ToastGeneric"><text>JAB</text><text>Task activity changed.</text></binding></visual></toast>"#.into())?;
+        notifier()?.Show(&ToastNotification::CreateToastNotification(&xml)?)
+    };
+    if show().is_err() {
+        eprintln!("Windows could not deliver the task notification.");
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub fn send() {
+    use wait_timeout::ChildExt;
+    let Some(exe) = crate::platform::executable("notify-send") else {
+        return;
+    };
+    if let Ok(mut child) = std::process::Command::new(exe)
+        .args(["JAB", "Task activity changed."])
+        .spawn()
+    {
+        std::thread::spawn(move || {
+            if !matches!(
+                child.wait_timeout(std::time::Duration::from_secs(5)),
+                Ok(Some(_))
+            ) {
+                let _ = child.kill();
+                let _ = child.wait();
+            }
+        });
+    }
+}
 
 const KEY: &str = "notifications";
 
@@ -19,6 +98,7 @@ pub fn enabled(store: &Store) -> bool {
     matches!(store.setting(KEY), Ok(Value::Bool(true)))
 }
 
+#[cfg(target_os = "macos")]
 fn authorize() -> Result<()> {
     let (tx, rx) = mpsc::channel();
     let callback = RcBlock::new(move |allowed: Bool, error: *mut NSError| {
@@ -62,6 +142,7 @@ pub async fn notifications(
     .map_err(|e| e.to_string())
 }
 
+#[cfg(target_os = "macos")]
 pub fn send() {
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str("JAB"));

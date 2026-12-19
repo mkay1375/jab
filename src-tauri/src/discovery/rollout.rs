@@ -3,7 +3,6 @@ use std::{
     collections::HashSet,
     fs::File,
     io::{BufRead, BufReader, Read},
-    os::unix::fs::MetadataExt,
     path::PathBuf,
 };
 
@@ -128,6 +127,9 @@ impl Parser {
     }
 }
 
+#[cfg(windows)]
+type Version = (u64, std::time::SystemTime, std::time::SystemTime);
+#[cfg(unix)]
 type Version = (u64, u64, i64, i64, i64, i64);
 type Cache = Mutex<HashMap<PathBuf, (Version, Scan)>>;
 pub(super) fn scan(home: &Path, path: &Path) -> Option<Scan> {
@@ -138,6 +140,11 @@ pub(super) fn scan(home: &Path, path: &Path) -> Option<Scan> {
     }
     let file = File::open(&path).ok()?;
     let meta = file.metadata().ok()?;
+    #[cfg(windows)]
+    let version = (meta.len(), meta.modified().ok()?, meta.created().ok()?);
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    #[cfg(unix)]
     let version = (
         meta.ino(),
         meta.len(),

@@ -82,24 +82,20 @@ pub fn pull_url(p: &Value) -> String {
 
 fn run(binary: &str, args: &[&str], seconds: u64) -> Result<String> {
     let mut file = tempfile::tempfile()?;
-    let executable = match binary {
-        "gh" => ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
-            .into_iter()
-            .find(|path| Path::new(path).is_file())
-            .context("Install GitHub CLI and run gh auth login to sync pull requests.")?,
-        "git" => [
-            "/opt/homebrew/bin/git",
-            "/usr/local/bin/git",
-            "/Library/Developer/CommandLineTools/usr/bin/git",
-            "/Applications/Xcode.app/Contents/Developer/usr/bin/git",
-        ]
-        .into_iter()
-        .find(|path| Path::new(path).is_file())
-        .context("Install Git to identify local worktrees.")?,
-        _ => anyhow::bail!("Unknown integration"),
-    };
-    let mut child = Command::new(executable)
-        .env("PATH", "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin")
+    anyhow::ensure!(matches!(binary, "git" | "gh"), "Unknown integration");
+    let executable = crate::platform::executable(binary).with_context(|| match binary {
+        "gh" => "Install GitHub CLI and run gh auth login to sync pull requests.",
+        _ => "Install Git to identify local worktrees.",
+    })?;
+    let mut command = Command::new(executable);
+    #[cfg(target_os = "macos")]
+    command.env("PATH", "/usr/bin:/bin:/opt/homebrew/bin:/usr/local/bin");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    }
+    let mut child = command
         .args(args)
         .env("GH_PROMPT_DISABLED", "1")
         .env("GH_NO_UPDATE_NOTIFIER", "1")
@@ -136,7 +132,7 @@ pub(super) fn checkout(cwd: &str) -> (Option<String>, Option<Value>) {
     .and_then(|out| {
         let block = out.split("\0\0").next()?;
         let first = block.split('\0').next()?.strip_prefix("worktree ")?;
-        (first.starts_with('/') && !block.split('\0').any(|f| f == "bare"))
+        (Path::new(first).is_absolute() && !block.split('\0').any(|f| f == "bare"))
             .then(|| first.to_owned())
     });
     let origin = run(

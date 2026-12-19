@@ -30,7 +30,9 @@ record!(Layout {
     column_layout: Value
 });
 record!(Transcript {messages:Vec<Value>,next_cursor:Option<String>,title:Value,project:Value,instance:Value,open_url:Value});
+record!(ProjectPath { path: String });
 record!(Project {
+    environment_id: String,
     name: String,
     path: String,
     project_open_url: Value

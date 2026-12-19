@@ -8,9 +8,13 @@ use std::{
     sync::{LazyLock, Mutex},
     time::Instant,
 };
+#[path = "discovery/evidence.rs"]
 mod evidence;
+#[path = "discovery/github.rs"]
 mod github;
+#[path = "discovery/rollout.rs"]
 mod rollout;
+#[path = "discovery/socket.rs"]
 mod socket;
 pub use github::{parse_pull, pull_url, refresh_pull, repo_key};
 fn s(v: &Value) -> &str {
@@ -25,9 +29,25 @@ fn timestamp(v: &Value) -> Option<i64> {
         .map(|t| t.timestamp_millis())
 }
 
+#[cfg(windows)]
+fn local_drive(path: &Path) -> bool {
+    use std::path::{Component, Prefix};
+    matches!(path.components().next(),Some(Component::Prefix(p))
+        if matches!(p.kind(),Prefix::Disk(_) | Prefix::VerbatimDisk(_)))
+}
+
 fn db(profile: &Value, prefix: &str) -> Result<Option<Connection>> {
     let dir = Path::new(s(&profile["home"]));
     anyhow::ensure!(dir.is_absolute(), "Set an absolute Codex home in Settings.");
+    #[cfg(windows)]
+    anyhow::ensure!(
+        local_drive(dir)
+            && local_drive(
+                &dir.canonicalize()
+                    .context("Check the Codex home and read permissions.")?
+            ),
+        "Choose a local Windows profile or select its WSL distro."
+    );
     let latest = dir
         .read_dir()
         .context("Check the Codex home path and read permissions.")?
@@ -260,6 +280,10 @@ fn link(task: &mut Value, attached: &[Value], created: &[Value], messages: &[Str
 }
 type Checkout = (Option<String>, Option<Value>);
 fn checkout(cwd: &str) -> Checkout {
+    #[cfg(windows)]
+    if !local_drive(Path::new(cwd)) {
+        return (None, None);
+    }
     static CACHE: LazyLock<Mutex<HashMap<String, (Instant, Checkout)>>> =
         LazyLock::new(Default::default);
     if let Some((at, pair)) = CACHE.lock().unwrap().get(cwd) {
@@ -352,4 +376,5 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
     Ok(tasks)
 }
 #[cfg(test)]
+#[path = "discovery/tests.rs"]
 mod tests;

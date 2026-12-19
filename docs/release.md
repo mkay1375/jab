@@ -78,3 +78,49 @@ Both comparisons favored z with full LTO, one codegen unit and symbol stripping.
 - Rust tests exercised import and rollback, profile-specific links, Terminal arguments, duplicate session ownership, auto-resolution, conversation history and PR evidence. A loopback updater test accepted signed test data and rejected modified bytes.
 - Browser checks covered both synthetic web requests and an injected desktop bridge. They exercised search, drag and undo, settings, note editing, history, task composition and retry confirmation.
 - No physical Intel Mac, clean OS without developer tools installed, live ChatGPT session, Apple Events authorization, live GitHub changes, login registration, notification delivery, signing, notarization or production update was tested. Privileged actions used synthetic data. The local packages are development builds.
+
+## Windows and Linux packages
+
+Desktop runs separate x64 and ARM64 jobs for each OS. The unsigned macOS jobs use Apple Silicon and Intel runners. Windows jobs use Windows Server 2025 and Windows 11 ARM. Linux jobs use Ubuntu 22.04 on each architecture. Use the same CPU for development builds, especially for [AppImage](https://v2.tauri.app/distribute/appimage/). The platform config files keep the identifier and embedded frontend shared across targets.
+
+- Windows 11 requires the Evergreen WebView2 Runtime. Install it before offline setup. The per-user NSIS installer can bootstrap it online if missing. Install the matching CPU package with JAB closed. Keep the bundled Linux executable beside the app, even when WSL is disabled.
+- Linux targets Ubuntu 22.04 or newer with GTK 3 and WebKitGTK 4.1. Use the DEB on Ubuntu, or mark the AppImage executable and run it with FUSE 2 available. The RPM targets compatible Fedora systems with WebKitGTK 4.1 and glibc 2.35 or newer. Validate dependency resolution on the target distribution before release. The CI extraction test alone does not establish Fedora or Debian support.
+- Download the matching unsigned artifact from the Desktop run. Verify the checksums in the package directory with `sha256sum -c SHA256SUMS`, `shasum -a 256 -c SHA256SUMS` on macOS or compare `Get-FileHash -Algorithm SHA256 .\<installer>.exe` with SHA256SUMS on Windows. Checksums distributed alongside downloads detect corruption. Verify the workflow, repository and commit separately.
+- These are internal test builds. Public distribution requires Authenticode signing and timestamping Windows binaries and installer, signing Linux packages or repository metadata, and publishing authenticated checksums for the final bytes. The signed dispatch only signs macOS. No Windows or Linux update feed is configured. Quit and rerun the installer, upgrade with the package manager or replace the AppImage. Keep the same application data directory. Back up the stopped board before testing upgrades.
+
+### Reproduce packaging
+
+Use Node 24, stable Rust and the target's native toolchain. Run `npm ci` in the checkout. For Linux install the apt dependencies from the workflow and run the following on each CPU.
+
+```sh
+target="$(uname -m)-unknown-linux-gnu"
+NO_STRIP=true APPIMAGE_EXTRACT_AND_RUN=1 npx tauri build --ci --target "$target" --bundles deb,rpm,appimage -- --locked
+xvfb-run -a dbus-run-session -- python3 scripts/smoke-packages.py "$target"
+```
+
+For Windows build the WSL resource on Linux from the exact same commit. Install musl-tools, then run the following.
+
+```sh
+target="$(uname -m)-unknown-linux-musl"
+rustup target add "$target"
+cd src-tauri/wsl-helper
+cargo test --locked --target "$target"
+cargo build --release --locked --target "$target"
+```
+
+Transfer `target/<target>/release/jab-wsl` from that crate to `src-tauri/target/wsl/jab-wsl` in the Windows checkout. Use Visual Studio C++ build tools, the Windows SDK, Python 3.10+ and PowerShell. Select `aarch64-pc-windows-msvc` for ARM64.
+
+```powershell
+$target = 'x86_64-pc-windows-msvc'
+rustup target add $target
+npx tauri build --ci --target $target --bundles nsis --config src-tauri/tauri.wsl.json -- --locked
+python scripts/smoke-packages.py $target
+```
+
+### Verification and release record
+
+Use a fresh disposable runner for each package job. The Windows smoke test installs NSIS silently and checks the installed helper bytes. Linux extracts each DEB, RPM and AppImage into its own temporary directory and starts the packaged executable or AppRun under Xvfb and D-Bus. Both check CPU headers, WebView preference initialization, empty startup, second launch, a synthetic Unicode profile, running-to-completed activity and stable identity after process termination and restart. The WSL tests run in Linux. Windows CI does not provision or launch a WSL distro.
+
+Save the new `src-tauri/target/verified/sizes.tsv` and SHA256SUMS with each build. Compare each row against the preceding build for the same target and packaging format. Report changes to executable, installed regular files and compressed bytes. The first Windows and Linux builds establish baselines. Windows includes one additional static Rust helper. AppImages include shared libraries omitted from distro packages. Investigate unexpected growth by comparing extracted file lists and the Cargo dependency tree. Use a clean output directory for each verification run.
+
+Before distributing, record OS, CPU, commit and results on each target. On Windows and Linux install through the normal native UI or package manager, verify empty onboarding, add synthetic profiles with spaces and Unicode paths, open the expected terminal, disconnect optional services, change notes and settings, close, relaunch, quit, upgrade and verify the same tasks and preferences. Exercise tray availability and notification denial. On Windows test native and two opt-in WSL distros sharing a synthetic thread ID. Check separate tasks, independent folder targeting, a stopped distro, a missing or incompatible helper and recovery after restoring the matching package. Check that no real user credentials or chats are present on test machines.

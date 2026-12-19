@@ -1,11 +1,14 @@
 use super::*;
+#[cfg(unix)]
 use std::{os::unix::net::UnixListener, time::Duration};
+#[cfg(unix)]
 use tungstenite::{
     handshake::server::{Request, Response},
     Message,
 };
 
 #[test]
+#[cfg(target_os = "macos")]
 fn validate_links_and_profile_removal() {
     let previous = [json!({"id":"personal","name":"Personal","enabled":true})];
     let mut list = json!([previous[0],{"name":"Other","enabled":true,"home":"/workspace/home","profile":"/workspace/profile"}]);
@@ -34,8 +37,9 @@ fn validate_links_and_profile_removal() {
 }
 
 #[test]
+#[cfg(unix)]
 fn explicit_socket_only_accepts_read_operations() {
-    let dir = tempfile::tempdir_in("/private/tmp").unwrap();
+    let dir = tempfile::tempdir_in("/tmp").unwrap();
     let path = dir.path().join("rpc.sock");
     let listener = UnixListener::bind(&path).unwrap();
     let server = std::thread::spawn(move || {
@@ -72,6 +76,7 @@ fn explicit_socket_only_accepts_read_operations() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn terminal_uses_one_directory_argument() {
     let cwd = "/workspace/demo project + sample";
     let command = terminal_command(cwd);
@@ -83,6 +88,7 @@ fn terminal_uses_one_directory_argument() {
 }
 
 #[test]
+#[cfg(target_os = "macos")]
 fn same_thread_targets_selected_profile() {
     let profiles = [
         json!({"id":"personal","enabled":true}),
@@ -102,9 +108,57 @@ fn saved_projects_survive_missing_socket() {
     let dir = tempfile::tempdir().unwrap();
     fs::write(
         dir.path().join(".codex-global-state.json"),
-        json!({"local-projects":{"a":{"name":"Demo","rootPaths":["/workspace/demo"]}}}).to_string(),
+        json!({"local-projects":{"a":{"name":"Demo","rootPaths":[dir.path().join("Demo 雪")]}}})
+            .to_string(),
     )
     .unwrap();
     let profile = json!({"id":"personal","home":dir.path(),"enabled":true,"socket":dir.path().join("missing")});
     assert_eq!(projects(&profile).unwrap()[0]["name"], "Demo");
+}
+
+#[test]
+fn preserves_linux_paths_without_native_access() {
+    let row = json!({"name":"WSL","enabled":true,"distro":"Ubuntu","home":"/home/雪 Lab/.codex"});
+    let saved = validate_profiles(&[], &json!([row])).unwrap();
+    let profile = saved.as_object().unwrap().values().next().unwrap();
+    assert_eq!(profile["home"], row["home"]);
+    assert_eq!(profile["distro"], row["distro"]);
+    assert!(home(profile).is_err());
+    assert!(chat_link(profile, "abc").is_null());
+    assert!(terminal(profile, "/").is_err());
+    for bad in ["relative", r"C:\Projects"] {
+        let mut invalid = row.clone();
+        invalid["home"] = json!(bad);
+        assert!(validate_profiles(&[], &json!([invalid])).is_err());
+    }
+}
+
+#[test]
+fn accepts_native_profile_with_unicode_and_spaces() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("雪 Example");
+    fs::create_dir(&path).unwrap();
+    let row = json!({"name":"Demo","home":path,"enabled":true});
+    assert!(validate_profiles(&[], &json!([row])).is_ok());
+    assert!(home(&row).is_ok());
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn missing_terminal_and_unverified_links_fail_closed() {
+    assert!(terminal_program(|_| None).is_none());
+    let profile = json!({"id":"personal","enabled":true});
+    assert!(chat_link(&profile, "abc").is_null());
+    assert!(open(&[profile], "codex://threads/abc").is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn accept_drive_paths_but_reject_foreign_sqlite_homes() {
+    assert!(absolute(r"D:\Users\Démo Lab\.codex"));
+    assert!(absolute("D:/Users/Démo Lab/.codex"));
+    assert!(!absolute(r"\\wsl.localhost\Ubuntu\home\demo\.codex"));
+    assert!(!absolute(r"\\?\UNC\wsl$\Ubuntu\home"));
+    assert!(!absolute("/home/demo/.codex"));
+    assert!(!absolute(r"D:relative"));
 }
