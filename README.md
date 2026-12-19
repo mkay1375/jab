@@ -18,13 +18,13 @@ A native macOS board for Codex chats and GitHub pull requests. Track active work
 
 ## Getting started
 
-1. **Download JAB** for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.1.1/JAB_0.1.1_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.1.1/JAB_0.1.1_x86_64.dmg).
+1. **Download JAB** for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.1.2/JAB_0.1.2_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.1.2/JAB_0.1.2_x86_64.dmg).
 2. **Install JAB** by opening the DMG and dragging **JAB** to **Applications**.
 3. **Open JAB** from **Applications**. If macOS can’t verify the developer, follow [the Gatekeeper steps below](#if-gatekeeper-blocks-jab).
 
 ### If Gatekeeper blocks JAB
 
-JAB 0.1.1 is ad hoc signed and lacks Apple Developer ID signing and notarization. Only proceed if you trust the download from this repository. **Stop if macOS says the app is damaged or will harm your Mac.**
+JAB 0.1.2 is ad hoc signed and lacks Apple Developer ID signing and notarization. Only proceed if you trust the download from this repository. **Stop if macOS says the app is damaged or will harm your Mac.**
 
 1. Try opening **JAB** from **Applications**, then dismiss the verification alert.
 2. Open **System Settings → Privacy & Security** and scroll to **Security**.

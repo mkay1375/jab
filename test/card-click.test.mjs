@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import config from '../src-tauri/tauri.conf.json' with { type: 'json' };
 import { createCardClickPreference, taskClickActions } from '../public/card-click.js';
 
 function storage(value = null) {
@@ -10,6 +11,11 @@ function storage(value = null) {
   };
 }
 const linked = { kind: 'chat', task: { openUrl: 'codex://threads/demo-thread' } };
+
+test('the main macOS window forwards the activating click to the board', () => {
+  const main = config.app.windows.find((window) => window.label === 'main');
+  assert.equal(main.acceptFirstMouse, true);
+});
 
 test('card clicks default to Codex, restore the saved choice, and replace invalid stored values with the default', () => {
   for (const value of [null, '', 'unknown', 'null', '{}']) {
