@@ -34,6 +34,10 @@ Click a project name in a board lane, the selected project heading, or task deta
 
 The board automatically links explicit PR attachments, confirmed PR creation results from the chat, or a unique feature branch from Codex’s Git metadata. Ordinary PR links in final replies appear as suggestions in task details; select **Link PR** to confirm ownership. Where the chat has a known GitHub repository, suggested reply URLs must match that repository. Existing associations inferred only from reply text are moved back to suggestions on upgrade, and any automatic resolution caused by those associations is cancelled; manual resolutions and manual PR links are preserved. Use **Link PR** or **Change PR** to handle missing or ambiguous links. Your choice and the last confirmed state are saved in Application Support. Creation discovery scans session logs in bounded chunks and caches unchanged logs. It recognizes static approval-prefix arrays, mixed command-result batches, and a quoted PR-body heredoc followed by creation. Mentions, inspections, failed creations, dynamic wrappers, and ambiguous results do not prove ownership; unsupported command forms may still require a manual link.
 
+After a card changes status, JAB waits two seconds for further changes to that card before checking GitHub. The regular one-minute check still catches merges made outside the board. A merged PR shows **PR merged** and a merge icon beside its number, even when auto-resolve is off.
+
+![Open and merged pull requests on synthetic task cards](images/pr-status.png)
+
 ![PR suggestion controls in a synthetic dark-mode fixture](images/pr-suggestions-dark.jpg)
 
 [View the synthetic light-mode preview](images/pr-suggestions-light.jpg). These previews use fictitious task and repository data.
@@ -58,6 +62,8 @@ Attached chats appear in a **Child threads** count badge on the parent card and 
 
 If the parent is missing from loaded history, the child stays hidden by default. Turn on **Filters → Orphan Tasks** to include these chats with the other results. Resetting filters or reloading turns this option off. Once the parent loads, the child moves into its badge automatically.
 
+In the Open lane, **Completed** groups finished turns and merged PRs together. Each card keeps its own status label and filter.
+
 Within each project, cards are ordered by latest status change, newest first, within each status group. Use **Display → Sort by** to switch to creation date (newest first); the board remembers the choice across reloads and app restarts. Status-change times persist across restarts; chats without a recorded change fall back to creation time. Routine syncs, messages with unchanged status, and renames do not affect this order. Hover over a status icon to see its meaning. Use **Mark resolved** to finish a chat manually and **Move to Open** to reopen any completed chat, including one with a merged PR. New chat activity also moves completed chats back to Open automatically; they stay there until marked resolved again.
 
 ## Filters, views, and history
@@ -68,7 +74,7 @@ The board title and Board/List switch share a row with **Display**, **Filters**,
 
 [View the filters in dark appearance](images/toolbar-filters-dark.jpg).
 
-Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **Merged**, **Resolved**, and **Other activity**. Changes apply immediately in both Board and List. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **Merged** identifies a linked merged PR, including in the Resolved lane; **Resolved** covers other tasks in that lane. Reopened tasks show their current activity. A completed turn with a **PR open** activity badge is included under **PR open**.
+Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in both Board and List. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
 
 Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears its status, instance, and Today only selections. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
 

@@ -935,11 +935,28 @@ test('groups sort in Display and combines instance, today, and status in Filters
   await expect(page.locator('#task-sort')).toHaveValue('created');
 });
 
-test('shows merged PRs as Merged in cards, list, and status filters', async ({
+test('shows PR merged in cards, list, and status filters', async ({
   page,
   request,
 }) => {
   await openBoard(page);
+  const openCard = taskCard(page, 'demo-complete');
+  await expect(openCard.locator('.status-label')).toHaveText('PR open');
+  await expect(openCard.locator('.pr-number use')).toHaveAttribute(
+    'href',
+    '#i-pr',
+  );
+  const green = await openCard
+    .locator('.status')
+    .evaluate((el) => getComputedStyle(el).color);
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: {
+      task: { id: 'demo-complete', pullState: 'merged', reopened: true },
+    },
+  });
+  await expect(openCard.locator('.status-label')).toHaveText('PR merged');
+  await expect(openCard.locator('.status')).toHaveCSS('color', green);
+  await expect(openCard.locator('.pr-number .lucide-git-merge')).toBeVisible();
   await request.post(`${fixtureUrl}/__fixture/update`, {
     data: {
       task: {
@@ -951,7 +968,7 @@ test('shows merged PRs as Merged in cards, list, and status filters', async ({
   });
   await page.locator('#lane-resolved .column-toggle').click();
   const card = taskCard(page, 'demo-complete');
-  await expect(card.locator('.status-label')).toHaveText('Merged');
+  await expect(card.locator('.status-label')).toHaveText('PR merged');
   await expect(card.locator('.pr-number .lucide-git-merge')).toBeVisible();
   await page.locator('#status-trigger').click();
   await page.locator('#all-statuses').uncheck();
@@ -960,7 +977,9 @@ test('shows merged PRs as Merged in cards, list, and status filters', async ({
   await page.locator('#done-status').click();
   await page.locator('#list-view-button').click();
   await expect(page.locator('#list-view .list-entry')).toHaveCount(1);
-  await expect(page.locator('#list-view .status-label')).toHaveText('Merged');
+  await expect(page.locator('#list-view .status-label')).toHaveText(
+    'PR merged',
+  );
 });
 
 test('shows fresh syncs as Synced now and older syncs with their time', async ({

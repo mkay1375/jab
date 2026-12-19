@@ -204,8 +204,7 @@ html[data-theme="dark"]{--runtime-a:#93afcf;--runtime-b:#c6b28c;--runtime-c:#c69
 
 .status.running{color:var(--blue)}
 .status.waiting{color:var(--amber)}
-.status.merged,.status.complete{color:var(--green)}
-.status.open{color:var(--purple)}
+.status.open,.status.merged,.status.complete{color:var(--green)}
 .status.closed{color:var(--amber)}
 .status-dot{height:5px;width:5px;background:currentColor;border-radius:50%}
 .pr-number{display:flex;align-items:center;gap:3px;font-size:12px;color:var(--muted)}
@@ -878,8 +877,7 @@ body { min-width:280px; }
 .status-mark .icon{width:14px;height:14px}
 .status-mark.running{color:var(--blue)}
 .status-mark.attention{color:var(--amber)}
-.status-mark.completed,.status-mark.resolved{color:var(--green)}
-.status-mark.pr{color:var(--purple)}
+.status-mark.pr,.status-mark.merged,.status-mark.completed,.status-mark.resolved{color:var(--green)}
 .status-panel-footer{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding:11px 16px;font-size:11px;color:var(--muted);gap:10px;background:color-mix(in srgb,var(--bg) 35%,var(--surface));flex-shrink:0}
 .status-panel-footer .btn{min-height:30px;font-size:12px;padding:5px 12px}
 .active-filters{display:flex;align-items:center;gap:9px;margin-top:12px;min-height:28px;flex-wrap:wrap;font-size:11px}
@@ -973,7 +971,6 @@ body { min-width:280px; }
 .status-option{font-size:12px;min-height:36px;padding:8px;gap:8px}
 .option-divider{margin:5px 8px}
 .status-panel-footer>span{margin-left:auto}
-.status-mark.merged{color:var(--green)}
 .task-card .card-footer{flex-wrap:wrap;gap:6px 8px}
 .task-card .card-footer>.status{flex:1 1 auto;max-width:100%}
 .task-card .card-actions{margin-left:auto;gap:2px}
