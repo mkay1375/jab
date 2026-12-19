@@ -235,6 +235,22 @@ fn setup(app: &mut tauri::App) -> Result<()> {
     app.manage(TrayAvailable(tray.is_ok()));
     Ok(())
 }
+#[cfg(target_os = "macos")]
+const TRAY_TEMPLATE: tauri::image::Image<'static> =
+    tauri::include_image!("icons/tray-template.png");
+
+#[cfg(all(test, target_os = "macos"))]
+#[test]
+fn tray_template_has_two_open_columns() {
+    // macOS uses only the alpha channel when tinting template images.
+    let width = TRAY_TEMPLATE.width() as usize;
+    let middle = TRAY_TEMPLATE.height() as usize / 2;
+    let alpha = |x: usize| TRAY_TEMPLATE.rgba()[(middle * width + x) * 4 + 3];
+    assert_eq!(alpha(width / 4), 0);
+    assert_eq!(alpha(width / 2), 255);
+    assert_eq!(alpha(3 * width / 4), 0);
+}
+
 fn install_tray(app: &mut tauri::App) -> Result<()> {
     let open = MenuItem::with_id(app, "show", "Show JAB", true, None::<&str>)?;
     let login = CheckMenuItem::with_id(
@@ -260,9 +276,12 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
     )?;
     let quit = MenuItem::with_id(app, "quit", "Quit JAB", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &login, &updates, &quit])?;
-    TrayIconBuilder::new()
-        .icon(app.default_window_icon().context("Missing icon")?.clone())
-        .menu(&menu)
+    #[cfg(target_os = "macos")]
+    let tray = TrayIconBuilder::new().icon_templated(TRAY_TEMPLATE);
+    #[cfg(not(target_os = "macos"))]
+    let tray =
+        TrayIconBuilder::new().icon(app.default_window_icon().context("Missing icon")?.clone());
+    tray.menu(&menu)
         .on_menu_event(move |app, event| {
             let result = (|| -> Result<()> {
                 match event.id.as_ref() {

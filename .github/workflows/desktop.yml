@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: desktop-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: macos-15-intel
@@ -37,6 +41,7 @@ jobs:
       - run: npm run test:e2e
 
   package:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -73,6 +78,7 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/SHA256SUMS
 
   wsl-helper:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -100,6 +106,7 @@ jobs:
           path: src-tauri/wsl-helper/target/${{ matrix.cpu }}-unknown-linux-musl/release/jab-wsl
 
   linux:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -136,6 +143,7 @@ jobs:
           path: src-tauri/target/verified/
 
   windows:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: wsl-helper
     runs-on: ${{ matrix.runner }}
     strategy:
