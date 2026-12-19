@@ -3,7 +3,10 @@ use anyhow::{ensure, Context, Result};
 use chrono::{Days, Local, TimeZone};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::{
+    collections::{HashMap, HashSet},
+    time::{Duration, Instant},
+};
 use uuid::Uuid;
 
 pub fn text(v: &Value) -> &str {
@@ -37,6 +40,12 @@ pub fn field(v: &Value, max: usize) -> Result<&str> {
     );
     Ok(value)
 }
+#[derive(Default)]
+pub struct MergeResult {
+    pub notify: bool,
+    pub checks: Vec<String>,
+}
+
 pub struct Board {
     pub store: Store,
     pub profiles: Vec<Value>,
@@ -47,6 +56,7 @@ pub struct Board {
     pub sources: Value,
     pub syncing: bool,
     pub github: bool,
+    pull_checks: HashMap<String, Instant>,
 }
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -131,6 +141,7 @@ impl Board {
             sources: json!({}),
             syncing: false,
             github: false,
+            pull_checks: HashMap::new(),
         })
     }
     pub fn since(&self) -> i64 {
@@ -224,22 +235,39 @@ impl Board {
         }
         anyhow::bail!("Task was not found.")
     }
-    pub fn write(&self, old: &Value, mut t: Value) -> Result<()> {
-        if old == &t {
-            return Ok(());
+    pub fn schedule_pull(&mut self, id: String, at: Instant) {
+        self.pull_checks.insert(id, at + Duration::from_secs(2));
+    }
+    pub fn take_pull_checks(&mut self, at: Instant, full: bool) -> HashSet<String> {
+        if full {
+            self.pull_checks.clear();
+            return HashSet::new();
         }
-        if !old.is_null() && status(old) != status(&t) {
+        self.pull_checks
+            .extract_if(|_, deadline| *deadline <= at)
+            .map(|(id, _)| id)
+            .collect()
+    }
+    pub fn write(&self, old: &Value, mut t: Value) -> Result<bool> {
+        if old == &t {
+            return Ok(false);
+        }
+        let changed = !old.is_null() && status(old) != status(&t);
+        if changed {
             t["statusChangedAt"] = json!(now() as f64 / 1000.)
         }
-        self.store.put(&t)
+        self.store.put(&t)?;
+        Ok(t["pullState"] != "merged"
+            && (changed || old["pull"] != t["pull"])
+            && (!t["pull"].is_null() || (!t["repo"].is_null() && !t["branch"].is_null())))
     }
     pub fn merge(
         &self,
         p: &Value,
         incoming: Vec<Value>,
         before: &HashMap<String, Value>,
-    ) -> Result<bool> {
-        let mut notify = false;
+    ) -> Result<MergeResult> {
+        let mut result = MergeResult::default();
         let tx = self.store.db.unchecked_transaction()?;
         let mut ids = HashMap::new();
         for row in &incoming {
@@ -305,12 +333,14 @@ impl Board {
             if unchanged {
                 reconcile(&mut t, &old, &self.settings, now())
             }
-            notify |= active(&old) && !active(&t);
+            result.notify |= active(&old) && !active(&t);
 
-            self.write(&old, t)?;
+            if self.write(&old, t)? {
+                result.checks.push(id.clone());
+            }
         }
         tx.commit()?;
-        Ok(notify)
+        Ok(result)
     }
     pub fn layout(&self, input: &Value) -> Result<Value> {
         let mut columns = vec![];

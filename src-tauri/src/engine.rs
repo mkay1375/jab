@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     sync::{mpsc, Arc, Mutex, MutexGuard},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 fn refresh_pull(p: &Value, row: &Value) -> Result<Value> {
@@ -46,12 +46,9 @@ impl Engine {
                 let mut watches = watches::Watches::default();
                 let mut previous = vec![];
                 let mut tick = 0;
+                let mut next_poll = Instant::now() + Duration::from_secs(60);
                 loop {
-                    let forced = match queue.recv_timeout(Duration::from_secs(if remote {
-                        60
-                    } else {
-                        1
-                    })) {
+                    let forced = match queue.recv_timeout(Duration::from_secs(1)) {
                         Err(mpsc::RecvTimeoutError::Disconnected) => break,
                         Err(_) => false,
                         Ok(_) => true,
@@ -60,7 +57,12 @@ impl Engine {
                     let run =
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<()> {
                             if remote {
-                                return engine.github();
+                                let full = forced || Instant::now() >= next_poll;
+                                let result = engine.github(full);
+                                if full {
+                                    next_poll = Instant::now() + Duration::from_secs(60);
+                                }
+                                return result;
                             }
                             tick += 1;
                             let profiles = engine.lock().profiles.clone();
@@ -146,11 +148,14 @@ impl Engine {
                     }
                     match result {
                         Ok(rows) => {
-                            let notify = b.merge(p, rows, &before)?;
+                            let result = b.merge(p, rows, &before)?;
+                            for id in result.checks {
+                                b.schedule_pull(id, Instant::now());
+                            }
                             b.last_sync = json!(chrono::Utc::now().to_rfc3339());
                             self.publish(&mut b);
                             drop(b);
-                            if notify {
+                            if result.notify {
                                 (self.notify)()
                             }
                         }
@@ -173,11 +178,15 @@ impl Engine {
         self.publish(&mut b);
         Ok(())
     }
-    fn github(&self) -> Result<()> {
-        let (rows, profiles) = {
+    fn github(&self, full: bool) -> Result<()> {
+        let (rows, profiles, due) = {
             let mut b = self.lock();
+            let due = b.take_pull_checks(Instant::now(), full);
+            if !full && due.is_empty() {
+                return Ok(());
+            }
             b.github = true;
-            (b.visible()?, b.profiles.clone())
+            (b.visible()?, b.profiles.clone(), due)
         };
         let key = |t: &Value| {
             format!(
@@ -193,7 +202,8 @@ impl Engine {
         }
         let mut error = Value::Null;
         for old in rows {
-            if old["pullState"] == "merged"
+            if (!full && !due.contains(text(&old["id"])))
+                || old["pullState"] == "merged"
                 || (old["pull"].is_null()
                     && (old["repo"].is_null()
                         || old["branch"].is_null()
@@ -227,7 +237,9 @@ impl Engine {
         }
         let mut b = self.lock();
         b.github = false;
-        b.sources["github"] = error;
+        if full || !error.is_null() {
+            b.sources["github"] = error;
+        }
         self.publish(&mut b);
         Ok(())
     }
@@ -418,7 +430,9 @@ impl Engine {
                     .as_u64()
                     .unwrap_or_default()
                     .saturating_add(1));
-                b.write(&old, t)?;
+                if b.write(&old, t)? && action != "pull" {
+                    b.schedule_pull(text(&old["id"]).to_owned(), Instant::now());
+                }
             }
         }
         self.publish(&mut b);

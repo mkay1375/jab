@@ -178,14 +178,16 @@ mod tests {
         let board = Board::new(open()?)?;
         assert!(enabled(&board.store));
         let merge = |status: &str| {
-            board.merge(
-                &json!({"id":"demo"}),
-                vec![json!({
-                    "instanceId":"demo","threadId":"thread","title":"Private title",
-                    "codexStatus":status,"updatedAt":1
-                })],
-                &Default::default(),
-            )
+            board
+                .merge(
+                    &json!({"id":"demo"}),
+                    vec![json!({
+                        "instanceId":"demo","threadId":"thread","title":"Private title",
+                        "codexStatus":status,"updatedAt":1
+                    })],
+                    &Default::default(),
+                )
+                .map(|result| result.notify)
         };
         assert!(!merge("Codex running")?);
         assert!(merge("Idle")?);

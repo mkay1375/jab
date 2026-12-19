@@ -23,11 +23,11 @@ export function projectTarget(entries) {
 }
 
 export function taskStatus(task) {
-  const merged = task.pullState === 'merged' && !task.reopened;
-  const mergedStatus = { kind: 'complete', label: 'Merged', icon: 'merge' };
+  const merged = task.pullState === 'merged';
+  const mergedStatus = { kind: 'complete', label: 'PR merged', icon: 'merge' };
   if (task.autoResolve?.state === 'resolved') return merged ? mergedStatus : { kind: 'complete', label: 'Auto-resolved', icon: 'check' };
   if (task.manualDone) return merged ? mergedStatus : { kind: 'complete', label: 'Marked resolved', icon: 'check' };
-  if (merged && task.resolvePulls !== false) return mergedStatus;
+  if (merged && !task.reopened && task.resolvePulls !== false) return mergedStatus;
   if (/in progress|Codex running/.test(task.codexStatus || '')) return { kind: 'progress', label: 'Codex running', icon: 'clock' };
   if (/Waiting for (approval|input)/.test(task.codexStatus || '')) return { kind: 'warning', label: task.codexStatus, icon: 'clock', attention: true };
   let warning = task.githubError ? 'GitHub check failed'
@@ -35,7 +35,8 @@ export function taskStatus(task) {
     : task.match || (/failed|interrupted|error/.test(task.codexStatus || '') && task.codexStatus);
   if (warning) return { kind: 'warning', label: warning, icon: 'attention', attention: true };
   if (task.pullState === 'open') return { kind: 'open', label: 'PR open', icon: 'pr' };
-  if (task.codexStatus === 'Last turn completed') return merged ? mergedStatus : { kind: 'complete', label: 'Turn completed', icon: 'check' };
+  if (merged) return mergedStatus;
+  if (task.codexStatus === 'Last turn completed') return { kind: 'complete', label: 'Turn completed', icon: 'check' };
   return { kind: 'unknown', label: task.codexStatus || 'Activity unavailable', icon: 'clock' };
 }
 
@@ -134,7 +135,7 @@ export const taskStatusFilters = [
   { id: 'completed', label: 'Turn completed', icon: 'check' },
   { id: 'running', label: 'Running', icon: 'clock' },
   { id: 'pr', label: 'PR open', icon: 'pr' },
-  { id: 'merged', label: 'Merged', icon: 'merge' },
+  { id: 'merged', label: 'PR merged', icon: 'merge' },
   { id: 'resolved', label: 'Resolved', icon: 'check-all' },
   { id: 'other', label: 'Other activity', icon: 'clock' },
 ];
@@ -187,7 +188,7 @@ export function groupOpenStatuses(entries) {
   const groups = [
     { key: 'attention', name: 'Needs attention', entries: [] },
     { key: 'complete', name: 'Turn completed', entries: [] },
-    { key: 'merged', name: 'Merged', entries: [] },
+    { key: 'merged', name: 'PR merged', entries: [] },
     { key: 'running', name: 'Running', entries: [] },
     { key: 'other', name: 'Other activity', entries: [] },
   ];

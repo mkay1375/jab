@@ -471,7 +471,15 @@ function TaskDetailContent({
                 disabled={Boolean(pending)}
                 onClick={() => link()}
               >
-                <Icon name={task.pull ? 'pr' : 'link'} />
+                <Icon
+                  name={
+                    !task.pull
+                      ? 'link'
+                      : task.pullState === 'merged'
+                        ? 'merge'
+                        : 'pr'
+                  }
+                />
                 {task.pull
                   ? '#' + task.pull.number + ' · Change PR'
                   : 'Link a pull request'}
