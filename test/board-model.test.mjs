@@ -129,6 +129,7 @@ test('open status groups prioritize attention, completed turns, and running with
   const entries = boardEntries({ tasks: [
     { id: 'running', project: 'alpha', codexStatus: 'Codex running' },
     { id: 'completed-pr', project: 'alpha', codexStatus: 'Last turn completed', pullState: 'open' },
+    { id: 'merged', project: 'alpha', pullState: 'merged', reopened: true },
     { id: 'unknown', project: 'alpha' },
     { id: 'waiting', project: 'alpha', codexStatus: 'Waiting for input' },
     { id: 'completed', project: 'alpha', codexStatus: 'Last turn completed' },
@@ -139,7 +140,7 @@ test('open status groups prioritize attention, completed turns, and running with
   const projects = groupProjects(entries.filter(entry => entry.lane === 'open'));
   assert.deepEqual(groupOpenStatuses(projects[0].entries).map(group => [group.name, group.entries.map(entry => entry.task.id)]), [
     ['Needs attention', ['waiting', 'failed-check']],
-    ['Turn completed', ['completed-pr', 'completed']],
+    ['Completed', ['completed-pr', 'merged', 'completed']],
     ['Running', ['running']],
     ['Other activity', ['unknown']],
   ]);
@@ -255,7 +256,7 @@ test('merged PRs have a distinct status and filter without changing lane resolut
     assert.equal(entry.lane, change.resolvePulls === false ? 'open' : 'resolved');
     assert.equal(filterEntries([entry], { today: false, statuses: ['merged'] }).length, 1);
     assert.equal(filterEntries([entry], { today: false, statuses: ['completed'] }).length, 0);
-    if (entry.lane === 'open') assert.equal(groupOpenStatuses([entry])[0].name, 'PR merged');
+    if (entry.lane === 'open') assert.equal(groupOpenStatuses([entry])[0].name, 'Completed');
   }
   assert.equal(taskStatus({ ...task, reopened: true }).label, 'PR merged');
   assert.equal(taskStatus({ ...task, reopened: true, codexStatus: 'Codex running' }).label, 'Codex running');

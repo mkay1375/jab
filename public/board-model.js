@@ -187,16 +187,14 @@ export function groupProjects(entries) {
 export function groupOpenStatuses(entries) {
   const groups = [
     { key: 'attention', name: 'Needs attention', entries: [] },
-    { key: 'complete', name: 'Turn completed', entries: [] },
-    { key: 'merged', name: 'PR merged', entries: [] },
+    { key: 'complete', name: 'Completed', entries: [] },
     { key: 'running', name: 'Running', entries: [] },
     { key: 'other', name: 'Other activity', entries: [] },
   ];
   for (const entry of entries) {
     const index = entry.status.attention ? 0
-      : entry.status.icon === 'merge' ? 2
-      : entry.task.codexStatus === 'Last turn completed' ? 1
-      : entry.status.kind === 'progress' ? 3 : 4;
+      : entry.status.kind === 'complete' || entry.task.codexStatus === 'Last turn completed' ? 1
+      : entry.status.kind === 'progress' ? 2 : 3;
     groups[index].entries.push(entry);
   }
   return groups.filter(group => group.entries.length);

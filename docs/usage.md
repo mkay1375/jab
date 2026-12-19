@@ -62,6 +62,8 @@ Attached chats appear in a **Child threads** count badge on the parent card and 
 
 If the parent is missing from loaded history, the child stays hidden by default. Turn on **Filters → Orphan Tasks** to include these chats with the other results. Resetting filters or reloading turns this option off. Once the parent loads, the child moves into its badge automatically.
 
+In the Open lane, **Completed** groups finished turns and merged PRs together. Each card keeps its own status label and filter.
+
 Within each project, cards are ordered by latest status change, newest first, within each status group. Use **Display → Sort by** to switch to creation date (newest first); the board remembers the choice across reloads and app restarts. Status-change times persist across restarts; chats without a recorded change fall back to creation time. Routine syncs, messages with unchanged status, and renames do not affect this order. Hover over a status icon to see its meaning. Use **Mark resolved** to finish a chat manually and **Move to Open** to reopen any completed chat, including one with a merged PR. New chat activity also moves completed chats back to Open automatically; they stay there until marked resolved again.
 
 ## Filters, views, and history

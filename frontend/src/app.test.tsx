@@ -222,7 +222,7 @@ it('keeps task grouping stable during editing and applies live changes after edi
   await act(() => el('[data-task-id="first"] .cancel').click());
   expect(
     el('[data-task-id="first"]').closest('.status-group')?.textContent,
-  ).toContain('Turn completed');
+  ).toContain('Completed');
 });
 it('does not open project search over an existing dialog and toggles it with Cmd+K', async () => {
   data.board = snapshot();
