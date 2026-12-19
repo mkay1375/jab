@@ -47,11 +47,17 @@ version and resume from verified state. Never bump again just because installati
 
 ## Publish from verified packages
 
-1. Locate the successful Desktop push run for that SHA or dispatch
-   `gh workflow run desktop.yml --ref main -f mode=release` (mode=signed for
-   protected builds). Match event, branch, head SHA and mode, watch the run
-   through completion and download its artifacts by run ID into separate clean
-   directories. Resolve failures before publishing. Desktop does not publish.
+1. Pull requests and main pushes run checks only. Dispatch packaging with
+   `gh workflow run desktop.yml --ref main -f mode=release` (use `mode=signed`
+   for protected builds). Record the run ID. For retries, reuse a matching
+   dispatch if its artifacts are still available. Verify the Desktop run has
+   event `workflow_dispatch`, branch `main`, the recorded full head SHA and
+   title `Desktop packages (release)` or `Desktop packages (signed)` matching
+   the requested mode. If main advanced before dispatch, stop and review the
+   new commit before retrying. Require `gh run watch RUN_ID --exit-status`
+   to succeed and verify all expected package jobs passed. Download artifacts
+   by that run ID into separate clean directories. Continue through GitHub
+   release creation and publication below. Desktop only builds the packages.
 2. Verify package versions, architectures, smoke results and per-target checksums.
    Expect two DMGs, two Windows setup EXEs and two each of AppImage, DEB and RPM
    for x64 and ARM64. Select signed DMGs for signed releases. Keep helper binaries,

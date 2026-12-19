@@ -1,4 +1,5 @@
 name: Desktop
+run-name: ${{ github.event_name == 'workflow_dispatch' && format('Desktop packages ({0})', inputs.mode) || github.event.pull_request.title || github.event.head_commit.message }}
 
 on:
   pull_request:
@@ -21,8 +22,8 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
-    runs-on: macos-15-intel
+  frontend:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,18 +31,50 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
-      - run: rustup component add clippy rustfmt
+          cache: npm
       - run: npm ci
-      - run: npm run build
       - run: npm run format:check
-      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
-      - run: npm test
-      - run: npx playwright install chromium
+      - run: node --test test/*.test.mjs
+      - run: npm run test:frontend
+      - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
 
+  native:
+    runs-on: macos-15-intel
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: rustup component add clippy rustfmt
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: src-tauri
+          key: ${{ runner.os }}-${{ runner.arch }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      - run: npm ci
+      # Tauri embeds frontend/dist during native compilation.
+      - run: npm run build
+      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+      - run: npm run test:desktop
+
+  # Preserve the required status and the protected signing dependency.
+  check:
+    needs: [frontend, native]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - run: test "${{ needs.frontend.result }}" = success && test "${{ needs.native.result }}" = success
+
   package:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -78,7 +111,7 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/SHA256SUMS
 
   wsl-helper:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     strategy:
       fail-fast: false
       matrix:
@@ -106,7 +139,7 @@ jobs:
           path: src-tauri/wsl-helper/target/${{ matrix.cpu }}-unknown-linux-musl/release/jab-wsl
 
   linux:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -132,9 +165,9 @@ jobs:
           sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev \
             librsvg2-dev libssl-dev patchelf libfuse2 rpm libarchive-tools xvfb xauth dbus-x11
       - run: npm ci
-      - run: npm run build
-      - run: xvfb-run -a dbus-run-session -- cargo test --locked --manifest-path src-tauri/Cargo.toml
+      # Tauri runs the frontend build before compiling the app.
       - run: npx tauri build --ci --target ${{ matrix.target }} --bundles deb,rpm,appimage -- --locked
+      - run: xvfb-run -a dbus-run-session -- cargo test --locked --manifest-path src-tauri/Cargo.toml
       - run: xvfb-run -a dbus-run-session -- python3 scripts/smoke-packages.py ${{ matrix.target }}
       - uses: actions/upload-artifact@v4
         with:
@@ -143,7 +176,7 @@ jobs:
           path: src-tauri/target/verified/
 
   windows:
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     needs: wsl-helper
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -170,9 +203,9 @@ jobs:
           node-version: 24
       - run: rustup target add $env:TARGET
       - run: npm ci
-      - run: npm run build
-      - run: cargo test --target $env:TARGET --locked --manifest-path src-tauri/Cargo.toml
+      # Tauri runs the frontend build before compiling the app.
       - run: npx tauri build --ci --target $env:TARGET --bundles nsis --config src-tauri/tauri.wsl.json -- --locked
+      - run: cargo test --target $env:TARGET --locked --manifest-path src-tauri/Cargo.toml
       - run: python scripts/smoke-packages.py $env:TARGET
       - uses: actions/upload-artifact@v4
         with:
