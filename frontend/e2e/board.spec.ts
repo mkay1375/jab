@@ -56,6 +56,20 @@ test('preserves the board layout, list view, and search shortcut', async ({
   await expect(page.locator('#board')).toBeVisible();
 });
 
+test('can turn off the attention filter after search hides all matches', async ({
+  page,
+}) => {
+  await openBoard(page);
+  const attention = page.locator('#attention-filter');
+  await attention.click();
+  await page.locator('#search').fill('keyboard');
+  await expect(page.locator('#task-total')).toHaveText(/^0 tasks/);
+  await expect(attention).toHaveAttribute('aria-pressed', 'true');
+  await attention.click();
+  await expect(taskCard(page, 'demo-running')).toBeVisible();
+  await expect(attention).toBeHidden();
+});
+
 test('persists status choices, handles no selection, and restores all statuses', async ({
   page,
 }) => {

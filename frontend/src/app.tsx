@@ -965,7 +965,9 @@ export function BoardApp() {
                       className="attention-btn"
                       id="attention-filter"
                       aria-pressed={shown.filters.attention}
-                      hidden={!result.attention.length}
+                      hidden={
+                        !shown.filters.attention && !result.attention.length
+                      }
                       onClick={() =>
                         changeFilters(() => setAttentionOnly((value) => !value))
                       }
