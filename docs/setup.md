@@ -16,7 +16,7 @@ Choose x64 or ARM64 for your processor. Download the matching package from [GitH
 
 ### If Gatekeeper blocks JAB
 
-JAB 0.2.0 is ad hoc signed and lacks Apple Developer ID signing and notarization. Only proceed if you trust the download from this repository. **Stop if macOS says the app is damaged or will harm your Mac.**
+JAB 0.2.1 is ad hoc signed and lacks Apple Developer ID signing and notarization. Only proceed if you trust the download from this repository. **Stop if macOS says the app is damaged or will harm your Mac.**
 
 1. Try opening **JAB** from **Applications**, then dismiss the verification alert.
 2. Open **System Settings → Privacy & Security** and scroll to **Security**.
