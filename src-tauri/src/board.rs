@@ -93,15 +93,13 @@ fn links(t: &mut Value, p: &Value) {
         .map(|path| platform::project_link(p, path))
         .unwrap_or_default();
 }
-fn status(t: &Value) -> Value {
+fn activity_status(t: &Value) -> Value {
     json!([
         t["codexStatus"],
         t["pullState"],
         t["later"] == true,
         t["manualDone"] == true,
-        t["autoResolve"]["state"] == "resolved",
-        t["githubError"] == true,
-        t["match"]
+        t["autoResolve"]["state"] == "resolved"
     ])
 }
 impl Board {
@@ -252,13 +250,17 @@ impl Board {
         if old == &t {
             return Ok(false);
         }
-        let changed = !old.is_null() && status(old) != status(&t);
-        if changed {
+        let activity_changed = !old.is_null() && activity_status(old) != activity_status(&t);
+        // Discovery can clear a GitHub warning on every scan. That changes the
+        // displayed status, but should not trigger another check by itself.
+        let warning_changed = old["match"] != t["match"]
+            || (old["githubError"] == true) != (t["githubError"] == true);
+        if !old.is_null() && (activity_changed || warning_changed) {
             t["statusChangedAt"] = json!(now() as f64 / 1000.)
         }
         self.store.put(&t)?;
         Ok(t["pullState"] != "merged"
-            && (changed || old["pull"] != t["pull"])
+            && (activity_changed || old["pull"] != t["pull"])
             && (!t["pull"].is_null() || (!t["repo"].is_null() && !t["branch"].is_null())))
     }
     pub fn merge(

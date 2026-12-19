@@ -180,3 +180,31 @@ fn pull_checks_follow_status_changes_and_debounce_per_card() -> Result<()> {
     assert!(board.take_pull_checks(start + 7 * second, false).is_empty());
     Ok(())
 }
+
+#[test]
+fn clearing_a_branch_warning_does_not_repeat_the_github_check() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut board = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true});
+    board.profiles = vec![p.clone()];
+    let mut row = json!({
+        "threadId":"sample","updatedAt":now()/1000,"codexStatus":"Codex running",
+        "repo":{"host":"github.com","owner":"demo","name":"project"},
+        "branch":"feature","match":null
+    });
+    board.merge(&p, vec![row.clone()], &HashMap::new())?;
+    let update = |row| -> Result<_> {
+        let old = board.find("demo-sample")?;
+        let mut warning = old.clone();
+        warning["match"] = json!("Multiple PRs match this branch");
+        board.write(&old, warning)?;
+        board.merge(&p, vec![row], &index(board.visible()?))
+    };
+    assert!(update(row.clone())?.checks.is_empty());
+    row["codexStatus"] = json!("Last turn completed");
+    assert_eq!(
+        update(row)?.checks,
+        [text(&board.find("demo-sample")?["id"])]
+    );
+    Ok(())
+}
