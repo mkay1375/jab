@@ -277,9 +277,7 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit JAB", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &login, &updates, &quit])?;
     #[cfg(target_os = "macos")]
-    let tray = TrayIconBuilder::new()
-        .icon(TRAY_TEMPLATE)
-        .icon_as_template(true);
+    let tray = TrayIconBuilder::new().icon_templated(TRAY_TEMPLATE);
     #[cfg(not(target_os = "macos"))]
     let tray =
         TrayIconBuilder::new().icon(app.default_window_icon().context("Missing icon")?.clone());
