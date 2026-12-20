@@ -25,7 +25,7 @@ function storage(initial: string | null = null) {
 }
 
 describe('shared column layout', () => {
-  it('seeds a null server layout once from the browser and supports undo', async () => {
+  it('seeds the layout once and saves column changes without toasts', async () => {
     const local = storage('[]');
     const persist = vi.fn(
       async (columns: string[], widthMode: 'full' | 'limited') => ({
@@ -48,10 +48,20 @@ describe('shared column layout', () => {
     expect(persist).toHaveBeenCalledWith([], 'full');
     controller.toggle('later');
     expect(controller.getSnapshot().collapsed.has('later')).toBe(true);
-    const undo = notify.mock.lastCall?.[1];
-    undo?.();
+    controller.toggle('later');
+    expect(controller.getSnapshot().collapsed.size).toBe(0);
+    controller.focusOpen();
+    controller.expandAll();
     expect(controller.getSnapshot().collapsed.size).toBe(0);
     await controller.whenSaved();
+    expect(persist.mock.calls.map(([columns]) => columns)).toEqual([
+      [],
+      ['later'],
+      [],
+      ['later', 'resolved'],
+      [],
+    ]);
+    expect(notify).not.toHaveBeenCalled();
   });
   it('orders rapid saves and ignores older acknowledgements and pushes', async () => {
     const first = deferred<ColumnLayout>();

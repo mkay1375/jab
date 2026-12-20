@@ -12,7 +12,7 @@ import type { ColumnLayout } from './types.ts';
 
 export const boardLanes = ['open', 'later', 'resolved'] as const;
 export type BoardLane = (typeof boardLanes)[number];
-export type Notify = (message: string, undo?: () => void) => void;
+export type Notify = (message: string) => void;
 type WidthMode = 'full' | 'limited';
 type StorageAccess = () => Pick<Storage, 'getItem' | 'setItem'>;
 interface LayoutState {
@@ -27,7 +27,6 @@ interface LayoutOptions {
 const collapseKey = 'jab-collapsed-columns';
 const projectKey = 'jab-collapsed-projects';
 const statusKey = 'jab-status-filter';
-const laneNames = { open: 'Open', later: 'On Hold', resolved: 'Resolved' };
 const validLane = (lane: string): lane is BoardLane =>
   boardLanes.includes(lane as BoardLane);
 
@@ -113,16 +112,10 @@ export function createColumnLayoutController({
       }
     });
   }
-  function change(next: Set<string>, message: string) {
-    const previous = collapsed;
+  function setCollapsed(next: Set<string>) {
     collapsed = next;
     save();
     update();
-    notify(message, () => {
-      collapsed = previous;
-      save();
-      update();
-    });
   }
   return {
     getSnapshot: () => state,
@@ -137,19 +130,13 @@ export function createColumnLayoutController({
       if (!validLane(lane)) return;
       const next = new Set(collapsed);
       if (!next.delete(lane)) next.add(lane);
-      change(
-        next,
-        `${laneNames[lane]} ${next.has(lane) ? 'collapsed' : 'expanded'}.`,
-      );
+      setCollapsed(next);
     },
     focusOpen() {
-      change(
-        new Set(['later', 'resolved']),
-        'Open focused. Other columns collapsed.',
-      );
+      setCollapsed(new Set(['later', 'resolved']));
     },
     expandAll() {
-      change(new Set(), 'All columns expanded.');
+      setCollapsed(new Set());
     },
     toggleWidth() {
       widthMode = widthMode === 'full' ? 'limited' : 'full';
@@ -168,7 +155,7 @@ export function useColumnLayout(
   notifyRef.current = notify;
   const [controller] = useState(() =>
     createColumnLayoutController({
-      notify: (message, undo) => notifyRef.current(message, undo),
+      notify: (message) => notifyRef.current(message),
       persist: (collapsedColumns, widthMode) =>
         request<{ columnLayout: ColumnLayout }>(
           '/api/column-layout',
