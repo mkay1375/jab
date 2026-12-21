@@ -1,4 +1,4 @@
-import { TaskColumnSelect } from './task-column.tsx';
+import { TaskColumnSelect, TaskMoveButton } from './task-column.tsx';
 import { CardTags, TagPicker } from './task-tags.tsx';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -588,18 +588,12 @@ function TaskDetailContent({
         />
         <>
           {!taskIsDone(task) && (
-            <button
-              type="button"
-              id="detail-later"
-              className="btn quiet"
-              disabled={Boolean(pending)}
-              onClick={() => {
-                void actions.moveTask(task, task.later ? 'open' : 'later');
-              }}
-            >
-              <Icon name={task.later ? 'undo' : 'clock'} />
-              {task.later ? 'Move to Open' : 'Move to On Hold'}
-            </button>
+            <TaskMoveButton
+              entry={entry}
+              board={board}
+              actions={actions}
+              container={footer}
+            />
           )}
           <button
             type="button"

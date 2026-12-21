@@ -1,4 +1,9 @@
-import { ColumnMarker, TaskGrip, TaskColumnSelect } from './task-column.tsx';
+import {
+  ColumnMarker,
+  TaskGrip,
+  TaskColumnSelect,
+  TaskMoveButton,
+} from './task-column.tsx';
 import { getColumns } from '../lib/columns.ts';
 import './task-column.css';
 import { CardTags, TagPicker } from './task-tags.tsx';
@@ -335,29 +340,7 @@ export function TaskCard({
           )}
           <span className="card-action-separator" aria-hidden="true" />
           {!taskIsDone(task) && (
-            <button
-              type="button"
-              className="icon-btn"
-              data-later={task.id}
-              data-task-focus-key={key}
-              data-task-focus-role="later"
-              data-task-focus-action="later"
-              disabled={Boolean(pending)}
-              title={task.later ? 'Move to Open' : 'Move to On Hold'}
-              aria-label={
-                (task.later ? 'Move to Open: ' : 'Move to On Hold: ') +
-                task.title
-              }
-              onClick={() => {
-                void actions.moveTask(
-                  task,
-                  task.later ? 'open' : 'later',
-                  'later',
-                );
-              }}
-            >
-              <Icon name={task.later ? 'undo' : 'clock'} />
-            </button>
+            <TaskMoveButton entry={entry} board={board} actions={actions} />
           )}
           <button
             type="button"

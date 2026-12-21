@@ -74,3 +74,33 @@
   max-width: 50%;
   border-color: var(--line);
 }
+.card-actions .icon-btn.task-move-trigger {
+  width: 39px;
+  gap: 2px;
+}
+.task-move-trigger .icon:last-child {
+  width: 12px;
+  height: 12px;
+  transform: rotate(90deg);
+}
+.task-move-trigger[aria-expanded='true'] .icon:last-child {
+  transform: rotate(-90deg);
+}
+.card-actions .task-move-trigger[aria-expanded='true'],
+.drawer-actions .task-move-trigger:is(:hover, [aria-expanded='true']) {
+  color: var(--accent);
+  background: var(--tint);
+}
+.task-column-menu button[aria-current='true'] {
+  opacity: 1;
+  cursor: default;
+}
+@media (pointer: coarse) {
+  .task-column-menu button {
+    min-height: 44px;
+  }
+}
+/* The footer hosts the popover inside the native dialog, above the sticky tabs. */
+#detail-dialog .drawer-actions {
+  z-index: 2;
+}

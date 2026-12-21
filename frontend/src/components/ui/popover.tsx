@@ -6,14 +6,16 @@ export const PopoverTrigger = Primitive.Trigger;
 export const PopoverClose = Primitive.Close;
 
 export function PopoverContent({
+  container,
   className,
   sideOffset = 6,
   align = 'start',
   ...props
 }: Primitive.Popup.Props &
+  Pick<Primitive.Portal.Props, 'container'> &
   Pick<Primitive.Positioner.Props, 'sideOffset' | 'align'>) {
   return (
-    <Primitive.Portal>
+    <Primitive.Portal container={container}>
       <Primitive.Positioner
         className="z-50"
         sideOffset={sideOffset}

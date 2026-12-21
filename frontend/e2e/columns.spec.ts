@@ -83,3 +83,51 @@ test('insert to the right, move by card grip and return from List', async ({
   await page.locator('#add-column').click();
   await expect(dialog).toBeInViewport();
 });
+
+test('task move buttons switch from direct moves to column choices on cards and in details', async ({
+  page,
+}) => {
+  const first = page.locator('#lane-open .task-card').first();
+  const menu = page.locator('.task-column-menu');
+  await expect(first.locator('[data-later]')).toHaveAttribute(
+    'title',
+    'Move to On Hold',
+  );
+  await page.locator('#lane-open .column-drag-handle').click();
+  await page.getByText('Add column to the right').click();
+  await page.locator('.column-dialog input[required]').fill('In review');
+  await page.locator('.column-dialog button[type=submit]').click();
+  const custom = page.locator('.lane[id^="lane-custom-"]');
+  await first.locator('.task-move-trigger').click();
+  await expect(menu.locator('button')).toHaveText([
+    'Open',
+    'In review',
+    'On Hold',
+    'Resolved',
+    'Add column',
+  ]);
+  await expect(menu.locator('[aria-current=true]')).toBeDisabled();
+  await menu.getByText('In review').click();
+  await expect(custom.locator('.task-card')).toHaveCount(1);
+  await custom.locator('.open-details-button').click();
+  const detail = page.locator('#detail-dialog');
+  await detail.locator('#detail-later').click();
+  await expect(menu.locator('[aria-current=true]')).toHaveText('In review');
+  await expect(menu.locator('[aria-current=true]')).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(detail).toBeVisible();
+  await detail.locator('#detail-later').click();
+  await menu.getByText('On Hold').click();
+  await expect(detail.locator('.task-column-select option:checked')).toHaveText(
+    'On Hold',
+  );
+  await page.keyboard.press('Escape');
+  await custom.locator('.column-menu').click();
+  await page.getByText('Delete column', { exact: true }).click();
+  await page.locator('.column-dialog button[type=submit]').click();
+  await expect(first.locator('[data-later]')).toHaveAttribute(
+    'title',
+    'Move to On Hold',
+  );
+});
