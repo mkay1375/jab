@@ -83,6 +83,10 @@ pub struct Snapshot {
     tags: Vec<crate::tags::SnapshotTag>,
     tasks: Vec<Value>,
 }
+fn repository_name(task: &Value) -> Option<String> {
+    let repo = task["repo"].as_object()?;
+    Some(format!("{}/{}", text(&repo["owner"]), text(&repo["name"])))
+}
 fn public_pull(p: &Value) -> Value {
     if p.is_null() {
         return Value::Null;
@@ -193,9 +197,8 @@ impl Board {
             }
             t["resolvePulls"] = json!(self.settings.resolve_pulls);
             t["autoResolveEnabled"] = json!(self.settings.enabled_for(t));
-            if let Some(repo) = t["repo"].as_object() {
-                let name = format!("{}/{}", text(&repo["owner"]), text(&repo["name"]));
-                let url = format!("https://{}/{}", text(&repo["host"]), name);
+            if let Some(name) = repository_name(t) {
+                let url = format!("https://{}/{}", text(&t["repo"]["host"]), name);
                 t["repository"] = json!(name);
                 t["repositoryUrl"] = json!(url);
             }
@@ -372,10 +375,9 @@ impl Board {
                 }
             }
             patch["pullSuggestions"] = json!(suggestions);
-            if t["briefingSource"].is_null() {
-                if let Some(source) = briefing::source_key(p) {
-                    t["briefingSource"] = source;
-                }
+            // Only a fresh discovery, never an instance edit, proves the source.
+            if let Some(source) = briefing::source_key(p) {
+                t["briefingSource"] = source;
             }
             extend(&mut t, patch);
             if unchanged {

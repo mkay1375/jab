@@ -46,27 +46,26 @@ pub(crate) struct BriefingInput {
 
 // Mirrors projectKey() in public/board-model.js. The key can contain a local
 // path and is only used for filtering, never as the project name in a prompt.
-fn project_key(task: &Value) -> String {
-    let key = if task["repo"].is_object() {
-        let repo = &task["repo"];
-        format!(
-            "{}/{}/{}",
-            text(&repo["host"]),
-            text(&repo["owner"]),
-            text(&repo["name"])
-        )
-    } else {
-        ["projectFolder", "cwd", "project"]
-            .iter()
-            .map(|k| text(&task[*k]))
-            .find(|s| !s.is_empty())
-            .unwrap_or("Codex")
-            .to_owned()
-    };
+fn environment_key(task: &Value, key: &str) -> String {
     match text(&task["environmentId"]) {
-        "" | "local" => key,
+        "" | "local" => key.to_owned(),
         env => json!([env, key]).to_string(),
     }
+}
+fn project_key(task: &Value, repositories: &HashMap<String, String>) -> String {
+    if let Some(repo) = repository_name(task) {
+        return environment_key(task, &repo);
+    }
+    let folder = ["projectFolder", "cwd"]
+        .iter()
+        .map(|k| text(&task[*k]))
+        .find(|s| !s.is_empty());
+    if let Some(folder) = folder {
+        let key = environment_key(task, folder);
+        return repositories.get(&key).cloned().unwrap_or(key);
+    }
+    let name = text(&task["project"]);
+    environment_key(task, if name.is_empty() { "Codex" } else { name })
 }
 
 fn clipped(value: &Value, size: usize) -> String {
@@ -116,13 +115,27 @@ impl Board {
         {
             warnings.push("Sync is incomplete. Some tasks may be out of date.".into());
         }
+        // Match the visible board's folder fallback for chats that haven't
+        // received Git metadata yet. Scope checks still precede inclusion.
+        let mut repositories = HashMap::new();
+        if !project.is_empty() {
+            for row in self.visible()? {
+                if let (Some(repo), Some(folder)) = (
+                    repository_name(&row),
+                    row["projectFolder"].as_str().filter(|s| !s.is_empty()),
+                ) {
+                    repositories
+                        .insert(environment_key(&row, folder), environment_key(&row, &repo));
+                }
+            }
+        }
         let mut unverified = false;
         for task in self.store.tasks()? {
             let Ok(source) = profile(&self.profiles, &task["instanceId"]) else {
                 continue;
             };
             if (!settings.other && task["instanceId"] != settings.instance_id)
-                || (!project.is_empty() && project_key(&task) != project)
+                || (!project.is_empty() && project_key(&task, &repositories) != project)
             {
                 continue;
             }
@@ -379,6 +392,37 @@ mod tests {
     }
 
     #[test]
+    fn repository_scope_matches_board_and_pending_git_metadata() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        for (id, env) in [
+            ("repo", "local"),
+            ("pending", "local"),
+            ("remote", "wsl:demo"),
+        ] {
+            let mut task = json!({"id":id,"instanceId":"work","projectFolder":"/workspace/demo","environmentId":env,"updatedAt":now()/1000});
+            if id != "pending" {
+                task["repo"] = json!({"host":"github.com","owner":"sample","name":"demo"});
+            }
+            b.store.put(&task)?;
+        }
+        let snapshot = b.snapshot()?;
+        let key = text(&snapshot["tasks"][0]["repository"]);
+        assert_eq!(key, "sample/demo");
+        assert_eq!(
+            b.briefing(&settings, key)?.finish()["tasks"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+        let remote = b
+            .briefing(&settings, r#"["wsl:demo","sample/demo"]"#)?
+            .finish();
+        assert_eq!(remote["tasks"][0]["id"], "remote");
+        Ok(())
+    }
+
+    #[test]
     fn changing_custom_home_does_not_share_the_previous_cache() -> Result<()> {
         let (_dir, mut b, mut settings) = fixture()?;
         settings.chats = true;
@@ -394,6 +438,12 @@ mod tests {
         let input = b.briefing(&settings, "")?;
         assert!(input.chats.is_empty());
         assert_eq!(input.finish()["tasks"], json!([]));
+        b.merge(
+            &b.profiles[0],
+            vec![json!({"threadId":"demo","title":"Rediscovered","updatedAt":now()/1000})],
+            &HashMap::new(),
+        )?;
+        assert_eq!(b.briefing(&settings, "")?.chats.len(), 1);
         Ok(())
     }
 }
