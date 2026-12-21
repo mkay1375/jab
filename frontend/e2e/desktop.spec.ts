@@ -141,7 +141,7 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
   await expect(alerts).toBeEnabled();
   await expect(alerts).not.toBeChecked();
   await page.setViewportSize({ width: 1280, height: 1150 });
-  await page.locator('#instances-summary').click();
+  await page.locator('#tab-instances').click();
   expect(calls.some((c) => c.name === 'wsl_distros')).toBe(false);
   await page.getByRole('button', { name: 'List WSL distributions' }).click();
   await page.getByRole('button', { name: 'Add Debian' }).click();
