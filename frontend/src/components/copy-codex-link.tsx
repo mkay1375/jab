@@ -46,6 +46,7 @@ export function CopyCodexLink({
     field.current?.select();
     const dialog = field.current?.closest('dialog');
     const escape = (event: Event) => {
+      if (event.target !== dialog) return;
       event.preventDefault();
       event.stopImmediatePropagation();
       dismiss();

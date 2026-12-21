@@ -1194,6 +1194,11 @@ test('offers a selected link when clipboard access fails', async ({
       el.value.slice(el.selectionStart, el.selectionEnd),
     ),
   ).toBe(native);
+  await page.locator('#detail-link-pr').click();
+  await expect(page.locator('#link-dialog')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#link-dialog')).toBeHidden();
+  await expect(field).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(field).toHaveCount(0);
   await expect(copy).toBeFocused();
