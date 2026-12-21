@@ -10,17 +10,33 @@ JAB is a native macOS application for Codex chats and GitHub pull requests. The 
 - `npm run typecheck`: check the frontend TypeScript types.
 - `npm run test:frontend`: run Vitest component and state tests.
 - `npm run test:e2e`: run Playwright with isolated synthetic fixtures.
-- `npm test` runs the Rust suite, pure browser tests and Vitest.
+- `npm test` builds the frontend and runs Rust, pure browser and Vitest tests. Skip a separate `npm run build` when running it.
+- `npm run format:check` checks frontend formatting.
 - `npm run desktop` builds the app and DMG using stable Rust and Node 24.
-- Run Cargo fmt, Clippy and package checks from `docs/release.md` before submitting native changes.
 
-Run `npm run build`, `npm test`, and `npm run test:e2e` before submitting frontend changes. Vite build output and browser-test artifacts are ignored. `npm run format:check` checks frontend formatting.
+Vite build output and browser-test artifacts are ignored.
+
+## Local Validation
+Run targeted checks by default without waiting for a user request. Choose checks based on the behavior affected, combining them when a task spans multiple areas.
+
+- Documentation only — review the diff and run `git diff --check`. Skip application tests.
+- Visual changes — verify the affected views with synthetic fixtures. For styling alone, visual verification is sufficient.
+- TypeScript and React — run `npm run typecheck` and relevant tests with `npm run test:frontend -- <file>`. Check formatting where relevant.
+- Browser helpers — run `node --test test/<feature>.test.mjs`.
+- User workflows — run relevant Playwright cases with `npm run test:e2e -- -g "<pattern>"`. Avoid browser sessions for changes that do not affect the UI or browser behavior.
+- Rust — run `cargo test --locked --manifest-path src-tauri/Cargo.toml <filter>` and use Cargo fmt and Clippy from `docs/release.md` where relevant.
+- High-risk changes — run the full affected suites, including integration and upgrade tests for storage or migration changes. For broad refactors or unclear impact, run `npm test` and `npm run test:e2e`.
+
+Reuse installed dependencies and build caches when valid. Batch checks at task completion and rerun only those affected by later edits or needed to diagnose failures. Confirm filtered runs exercised the intended tests. Keep output to summaries and relevant failures. Report what ran and any validation gaps.
+
+## CI and Releases
+Rely on GitHub Actions for full frontend, native, formatting and Playwright checks on pull requests and pushes to `main`. Avoid duplicating the full CI suite locally for routine submissions. Reserve desktop packaging and installation smoke checks for release preparation or changes affecting packaging or installation. Follow `docs/release.md` for those checks.
 
 ## Coding Style & Naming Conventions
 Follow the existing two-space indentation, single-quoted JavaScript strings, and semicolons. Use ES module imports with explicit file extensions. Use rustfmt for backend modules. React components use `.tsx`, typed frontend helpers use `.ts`, and shared browser modules use `.js`. Use descriptive camelCase identifiers and lowercase, hyphen-separated filenames such as `board-stream.mjs`. Keep integration logic in dedicated modules and browser state helpers separate from DOM rendering.
 
 ## Testing Guidelines
-Use Rust tests with synthetic data for backend behavior. For pure browser helpers use `node:test` and `node:assert/strict`, naming files `test/<feature>.test.mjs`. Add regression coverage for changed behavior, especially task lifecycle, synchronization, persistence, profile-specific launch, and opt-in notifications. Keep Codex access read-only. Keep legacy Todos out of the active database and test that upgrades preserve existing chats and task notes. Existing integration tests use temporary directories and stub executables; follow that pattern and clean up fixtures and environment changes. Run `npm test` before submitting. No numeric coverage threshold is configured.
+Use Rust tests with synthetic data for backend behavior. For pure browser helpers use `node:test` and `node:assert/strict`, naming files `test/<feature>.test.mjs`. Add regression coverage for changed behavior, especially task lifecycle, synchronization, persistence, profile-specific launch, and opt-in notifications. Keep Codex access read-only. Keep legacy Todos out of the active database and test that upgrades preserve existing chats and task notes. Existing integration tests use temporary directories and stub executables; follow that pattern and clean up fixtures and environment changes. No numeric coverage threshold is configured.
 
 ## Commit & Pull Request Guidelines
 Recent commits use short, imperative subjects such as “Add persistent On Hold lane and sort tasks by latest activity”; follow that style. PRs should explain the behavior change, relevant issue links, and validation performed. Include screenshots for visual changes and document any upgrade steps.
