@@ -1,0 +1,702 @@
+/* Open the same manager from workspace navigation, filters or a task. */
+.manage-access,
+.tm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  min-height: 28px;
+  padding: 4px 6px;
+  border-radius: 5px;
+}
+.manage-access:hover,
+.tm-link:hover {
+  background: var(--tint);
+}
+.manage-access .icon,
+.tm-link .icon {
+  height: 14px;
+  width: 14px;
+}
+.tag-picker .status-panel-footer .manage-access {
+  margin-right: auto;
+  margin-left: -6px;
+  padding-inline: 4px;
+}
+.tag-picker .status-panel-footer {
+  gap: 7px;
+}
+.filter-panel-body:has(.manage-access) .filter-tags {
+  border-bottom: 0;
+  padding: 0;
+  margin: 0;
+}
+.filter-panel-body .manage-access {
+  margin: 4px 0 8px;
+  display: flex;
+}
+.filter-panel-body .manage-access + .today {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.tag-manager,
+.tm-confirm {
+  --tm-danger: light-dark(#b43648, #ff9f9e);
+  font-size: 13px;
+  overflow: hidden;
+}
+.tag-manager {
+  width: min(748px, calc(100vw - 32px));
+  height: min(594px, calc(100dvh - 40px));
+  max-width: none;
+}
+.tag-manager[open],
+.tm-confirm[open] {
+  display: flex;
+  flex-direction: column;
+}
+body:has(.tag-manager[open]) {
+  overflow: hidden;
+}
+.tag-manager .dialog-head,
+.tm-confirm .dialog-head {
+  flex: none;
+  padding: 17px 18px 17px 24px;
+  gap: 14px;
+}
+.tm-heading {
+  margin-right: auto;
+  min-width: 0;
+}
+.tm-heading p {
+  margin-top: 3px;
+}
+.tag-manager .dialog-head .icon-btn,
+.tm-confirm .dialog-head .icon-btn {
+  flex: none;
+}
+.tag-manager .btn,
+.tm-confirm .btn {
+  font-size: 13px;
+  min-height: 34px;
+  padding: 7px 12px;
+}
+.tm-back {
+  display: none;
+}
+.tm-layout {
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.tm-library {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 20px 16px 14px;
+  min-height: 0;
+  min-width: 0;
+  background: var(--rail);
+  border-right: 1px solid var(--line);
+}
+.tm-search {
+  width: 100%;
+  flex: none;
+}
+.tm-search input {
+  min-height: 36px;
+  font-size: 13px;
+  padding-right: 30px;
+}
+.tm-search .icon-btn {
+  position: absolute;
+  right: 4px;
+  width: 26px;
+  height: 26px;
+}
+.tm-search .icon-btn .icon {
+  width: 14px;
+  height: 14px;
+}
+.tm-search input:focus,
+.tm-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--tint);
+}
+.tm-library .view-tabs {
+  align-self: stretch;
+}
+.tm-library .view-tab {
+  flex: 1;
+  min-height: 27px;
+  font-size: 12px;
+  padding: 4px;
+  font-weight: 500;
+  gap: 7px;
+}
+.tm-library .view-tab:hover {
+  color: var(--ink);
+}
+.tm-library .view-tab span,
+.tm-usage,
+.tm-muted,
+.tm-field span {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.tm-list,
+.tm-scroll,
+.tm-confirm .dialog-body,
+.tm-targets {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+}
+.tm-list {
+  margin: 0 -8px;
+  padding: 0 4px;
+  scroll-padding: 6px;
+}
+.tm-list button[data-tag],
+.tm-targets button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  height: 41px;
+  padding: 7px 12px;
+  text-align: left;
+  border-radius: 7px;
+  min-width: 0;
+}
+.tm-list button[data-tag] + button {
+  margin-top: 2px;
+}
+.tm-list button[data-tag]:hover,
+.tm-targets button:hover {
+  background: var(--hover);
+}
+.tm-list button[data-tag][aria-pressed='true'],
+.tm-targets button[aria-pressed='true'] {
+  background: var(--tint);
+}
+.tm-list button[data-tag]:focus-visible,
+.tm-targets button:focus-visible {
+  outline-offset: -2px;
+}
+.tm-usage {
+  margin-left: auto;
+  font-size: 13px;
+}
+.tm-list button[aria-pressed='true'] .tm-usage {
+  color: var(--accent);
+  font-weight: 600;
+}
+.tm-list button[data-tag] svg {
+  display: none;
+}
+.tag-manager .tag-pill,
+.tm-confirm .tag-pill {
+  font-size: 12.5px;
+  min-height: 24px;
+  padding: 3px 9px;
+  gap: 7px;
+}
+.tm-list button[data-tag] .tag-pill {
+  max-width: calc(100% - 35px);
+}
+.tm-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+}
+.tm-scroll {
+  flex: 1;
+  padding: 20px 26px;
+}
+.tm-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 25px;
+}
+.tm-line label,
+.tm-line h3,
+.tag-manager legend {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tm-line h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tm-line .tm-link {
+  margin-right: -6px;
+}
+.tm-line .tag-pill {
+  max-width: 72%;
+}
+.tm-field {
+  display: flex;
+  position: relative;
+  align-items: center;
+  margin-top: 8px;
+}
+.tm-field input {
+  width: 100%;
+  padding-right: 60px;
+  font-size: 14px;
+  min-width: 0;
+}
+.tm-field span {
+  position: absolute;
+  right: 12px;
+  pointer-events: none;
+}
+.tm-field input[aria-invalid='true'] {
+  border-color: var(--tm-danger);
+  box-shadow: none;
+}
+#tm-error {
+  color: var(--tm-danger);
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.tag-manager .swatches {
+  margin: 19px 0 0;
+  justify-content: flex-start;
+  gap: clamp(7px, 1.52vw, 20px);
+}
+.tag-manager .swatches legend {
+  padding: 0;
+  margin: 0 0 10px;
+}
+.tag-manager .swatches legend span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-left: 5px;
+}
+.tag-manager .swatches .color-dot {
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+}
+.tag-manager .swatches label {
+  transition: transform 0.12s;
+}
+.tag-manager .swatches label:hover {
+  transform: scale(1.09);
+}
+.tag-manager .swatches input:checked + i {
+  outline-width: 2px;
+}
+.tm-tasks {
+  margin-top: 23px;
+  border-top: 1px solid var(--line);
+  padding-top: 16px;
+}
+.tm-tasks .tm-search {
+  margin: 9px 0 6px;
+}
+.tm-used {
+  list-style: none;
+  padding: 0;
+  margin: 5px 0 0;
+}
+.tm-task {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  min-height: 36px;
+  padding: 5px 1px;
+}
+.tm-marker {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+}
+.tm-task-title {
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tm-project {
+  max-width: 42%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.tm-task.status-option {
+  min-height: 36px;
+  padding: 5px 7px;
+  gap: 9px;
+  display: flex;
+  font-size: 13px;
+}
+.tm-task.status-option input {
+  flex-shrink: 0;
+}
+.tm-task.status-option .tm-marker {
+  display: none;
+}
+.tm-usage,
+.tm-project {
+  flex: none;
+}
+.tm-view {
+  margin: 6px 0 0 -6px;
+}
+.tag-manager .dialog-footer,
+.tm-confirm .dialog-footer {
+  gap: 8px;
+  padding: 16px 24px;
+  flex: none;
+}
+.tm-space {
+  flex: 1;
+}
+.tag-manager .btn.quiet {
+  padding-inline: 9px;
+}
+.tag-manager .btn.tm-red {
+  color: var(--tm-danger);
+  margin-left: -9px;
+}
+.tag-manager .btn.tm-red:hover {
+  background: color-mix(in srgb, var(--tm-danger) 9%, transparent);
+}
+.tag-manager .btn.primary:disabled,
+.tm-confirm .btn.primary:disabled {
+  opacity: 1;
+  color: var(--muted);
+  background: var(--hover);
+  border-color: var(--line);
+}
+.tm-saved {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  left: 50%;
+  bottom: 76px;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 13px;
+  padding: 9px 14px;
+  border-radius: 7px;
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  white-space: nowrap;
+  animation: tm-appear 0.16s ease both;
+}
+.tm-nothing,
+.tm-hint,
+.tm-blank {
+  font-size: 13px;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.55;
+}
+.tm-hint {
+  background: var(--bg);
+  border: 1px dashed var(--line);
+  border-radius: 8px;
+  padding: 23px 10px;
+  margin-top: 11px;
+}
+.tm-blank,
+.tm-nothing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 9px;
+  padding: 28px 16px;
+}
+.tm-blank {
+  gap: 15px;
+}
+.tm-blank .btn {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.tm-confirm {
+  width: min(418px, calc(100vw - 30px));
+}
+.tm-confirm::backdrop {
+  background: var(--backdrop);
+  backdrop-filter: blur(1px);
+}
+.tm-confirm .dialog-body {
+  padding: 21px 24px;
+}
+.tm-confirm .dialog-body p {
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 1.65;
+}
+.tm-confirm .dialog-body p:first-child {
+  margin: 0;
+}
+.tm-confirm .dialog-body strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.tm-confirm .tm-transfer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--muted);
+  margin-bottom: 18px;
+}
+.tm-transfer .tag-pill {
+  max-width: calc(50% - 20px);
+}
+.tm-targets {
+  margin: 8px -4px 0;
+  max-height: min(312px, 39dvh);
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 7px;
+}
+.tm-targets button {
+  height: 38px;
+  gap: 8px;
+  padding: 6px 9px;
+}
+.tm-targets button > span:nth-child(2) {
+  font-size: 12px;
+  color: var(--muted);
+  margin-left: auto;
+  white-space: nowrap;
+}
+.tm-targets button > svg {
+  color: var(--accent);
+  flex: none;
+}
+.tm-targets button[aria-pressed='false'] > svg {
+  visibility: hidden;
+}
+.tm-confirm .btn.delete:hover {
+  filter: brightness(0.93);
+}
+.tm-targets button:focus-visible {
+  outline-offset: -2px;
+}
+@keyframes tm-appear {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 6px);
+  }
+}
+@media (min-width: 661px) and (max-width: 760px) {
+  .tm-layout {
+    grid-template-columns: 232px minmax(0, 1fr);
+  }
+  .tm-scroll {
+    padding: 18px;
+  }
+  .tag-manager .dialog-footer {
+    padding: 14px 18px;
+  }
+}
+@media (max-width: 660px) {
+  .tag-manager {
+    width: calc(100vw - 24px);
+    max-height: calc(100dvh - 28px);
+    height: min(650px, calc(100dvh - 28px));
+  }
+  .tag-manager .dialog-head {
+    padding: 17px 14px 17px 18px;
+    gap: 8px;
+  }
+  .tag-manager .dialog-head h2 {
+    font-size: 17px;
+  }
+  .tag-manager[data-details='false'] .dialog-head {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+  .tag-manager[data-details='false'] .tm-heading {
+    display: contents;
+  }
+  .tag-manager[data-details='false'] .tm-heading h2 {
+    margin-right: auto;
+  }
+  .tag-manager[data-details='false'] .tm-heading p {
+    order: 5;
+    width: 100%;
+    font-size: 12px;
+  }
+  .tm-layout {
+    display: flex;
+  }
+  .tm-library,
+  .tm-editor {
+    width: 100%;
+    border: none;
+  }
+  .tm-library {
+    background: var(--surface);
+    padding: 16px 18px;
+  }
+  .tag-manager[data-details='false'] :is(.tm-editor, .tm-blank),
+  .tag-manager[data-details='true'] :is(.tm-library, .tm-new, .tm-heading p) {
+    display: none;
+  }
+  .tag-manager[data-details='true'] .tm-back {
+    display: inline-flex;
+    margin-left: -7px;
+  }
+  .tm-list button[data-tag] {
+    height: 46px;
+    gap: 7px;
+    padding-inline: 8px;
+  }
+  .tm-usage {
+    font-size: 12px;
+  }
+  .tm-usage .sr-only {
+    position: static;
+    width: auto;
+    height: auto;
+    margin: 0;
+    clip-path: none;
+    overflow: visible;
+  }
+  .tm-list button[data-tag] svg {
+    display: block;
+    color: var(--muted);
+    flex: none;
+  }
+  .tm-list button[data-tag][aria-pressed='true'] {
+    background: transparent;
+  }
+  .tm-list button[aria-pressed='true'] .tm-usage {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .tm-library .view-tab {
+    min-height: 30px;
+  }
+  .tm-scroll {
+    padding: 18px 20px;
+  }
+  .tm-task,
+  .tm-task.status-option {
+    min-height: 46px;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 0 10px;
+    padding-block: 5px;
+  }
+  .tm-task .tm-marker,
+  .tm-task > input {
+    grid-column: 1;
+    grid-row: 1/3;
+  }
+  .tm-task-title,
+  .tm-project {
+    grid-column: 2;
+    margin: 0;
+  }
+  .tm-task-title {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .tm-project {
+    max-width: 100%;
+    font-size: 11.5px;
+  }
+  .tag-manager .swatches {
+    justify-content: space-between;
+    gap: 0;
+  }
+  .tag-manager .swatches .color-dot {
+    width: clamp(18px, 6.1vw, 25px);
+    height: clamp(18px, 6.1vw, 25px);
+  }
+  .tag-manager .dialog-footer,
+  .tm-confirm .dialog-footer {
+    padding: 13px 15px;
+    gap: 4px;
+  }
+  .tag-manager .btn,
+  .tm-confirm .btn {
+    padding-inline: 9px;
+    font-size: 12px;
+    min-height: 36px;
+  }
+  .tm-confirm .dialog-head,
+  .tm-confirm .dialog-body {
+    padding: 16px 18px;
+  }
+  .tm-confirm .dialog-body {
+    padding-block: 19px;
+  }
+}
+@media (max-width: 360px) {
+  .tag-manager .dialog-head {
+    padding: 12px;
+    gap: 5px;
+  }
+  .tag-manager .btn.quiet {
+    padding-inline: 6px;
+  }
+  .tag-manager .dialog-footer {
+    gap: 1px;
+  }
+  .tag-manager .tm-new .icon {
+    display: none;
+  }
+  .tm-scroll {
+    padding: 16px;
+  }
+  .tag-manager .btn.tm-red {
+    margin-left: -5px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tm-saved {
+    animation: none;
+  }
+  .tag-manager .swatches label:hover {
+    transform: none;
+  }
+}
+#manager-title:focus {
+  outline: none;
+}
+
+.tag-manager .tm-message {
+  margin: 0;
+  padding: 8px 18px;
+  color: var(--tm-danger);
+  background: var(--rail);
+  border-bottom: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.tm-history {
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 6px;
+}
