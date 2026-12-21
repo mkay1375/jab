@@ -6,12 +6,21 @@ import { useNativeDialog } from '../lib/native-dialog.ts';
 import type { Instance } from '../lib/types.ts';
 
 interface SavedProject {
+  lastUsed: number;
   name: string;
   path: string;
   projectOpenUrl: string;
   terminal: boolean;
   instanceId: string;
   instanceName: string;
+}
+function compareProjects(a: SavedProject, b: SavedProject) {
+  return (
+    b.lastUsed - a.lastUsed ||
+    a.name.localeCompare(b.name) ||
+    a.instanceName.localeCompare(b.instanceName) ||
+    a.path.localeCompare(b.path)
+  );
 }
 interface ProjectFinderProps {
   instances: Instance[];
@@ -67,14 +76,14 @@ export function ProjectFinder({
       choices.some((instance) => instance.id === previous) ? previous : '',
     );
     setProjects(
-      choices.flatMap(
-        (instance) => cache.current.get(instance.id)?.projects || [],
-      ),
+      choices
+        .flatMap((instance) => cache.current.get(instance.id)?.projects || [])
+        .sort(compareProjects),
     );
     setSelected(0);
     setStatus(
       choices.length
-        ? 'Loading saved projects…'
+        ? 'Loading projects…'
         : 'Enable a Codex instance in Board settings to find its projects.',
     );
     const settled = await Promise.allSettled(
@@ -89,6 +98,7 @@ export function ProjectFinder({
               path: string;
               projectOpenUrl?: string;
               environmentId?: string;
+              lastUsed?: number | null;
             }>
           >(`/api/projects?instanceId=${encodeURIComponent(instance.id)}`, {
             signal: controller.signal,
@@ -106,6 +116,7 @@ export function ProjectFinder({
             })
             .map((project) => ({
               name: project.name,
+              lastUsed: project.lastUsed ?? 0,
               path: project.path,
               projectOpenUrl:
                 project.projectOpenUrl ||
@@ -129,12 +140,7 @@ export function ProjectFinder({
             ? result.value
             : cache.current.get(choices[index].id)?.projects || [],
         )
-        .sort(
-          (a, b) =>
-            a.name.localeCompare(b.name) ||
-            a.instanceName.localeCompare(b.instanceName) ||
-            a.path.localeCompare(b.path),
-        ),
+        .sort(compareProjects),
     );
     const failed = settled.flatMap((result, index) =>
       result.status === 'rejected' ? [label(choices[index])] : [],
@@ -231,14 +237,14 @@ export function ProjectFinder({
       </div>
       <div className="project-finder-body">
         <p id="project-finder-description">
-          All saved Codex projects, including those without tasks today.
+          Find saved projects and folders from Codex settings and past chats.
         </p>
         <label className="project-finder-search">
           <Icon name="search" />
           <input
             ref={input}
             id="project-query"
-            aria-label="Search all saved projects"
+            aria-label="Search all projects"
             role="combobox"
             aria-expanded="true"
             aria-autocomplete="list"
@@ -297,11 +303,7 @@ export function ProjectFinder({
           {status}
         </p>
       </div>
-      <div
-        id="project-results"
-        role="listbox"
-        aria-label="Saved Codex projects"
-      >
+      <div id="project-results" role="listbox" aria-label="Codex projects">
         {found.map((project, index) => (
           <a
             key={`${project.instanceId}:${project.path}`}
@@ -339,7 +341,7 @@ export function ProjectFinder({
           <p className="project-finder-empty">
             {projects.length
               ? 'No matching projects. Try another name, folder, or instance.'
-              : 'No saved projects available. Add a project in Codex, then refresh.'}
+              : 'No projects available. Add a project in Codex, then refresh.'}
           </p>
         )}
       </div>

@@ -133,3 +133,45 @@ it('ignores results delivered after close and preserves modified-link launcher s
     }),
   );
 });
+
+it('ranks folders across instances and keeps shared paths separate', async () => {
+  const other = { ...instances[0], id: 'other', name: 'Other' };
+  const shared = {
+    name: 'Shared',
+    path: '/workspace/shared',
+    environmentId: 'local',
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string) =>
+      Response.json(
+        url.includes('other')
+          ? [{ ...shared, lastUsed: 20 }]
+          : [
+              { ...shared, name: 'Alpha', path: '/workspace/alpha' },
+              { ...shared, lastUsed: 10 },
+              shared,
+            ],
+      ),
+    ),
+  );
+  await act(() =>
+    root.render(
+      <ProjectFinder
+        instances={[...instances, other]}
+        open
+        onClose={() => {}}
+      />,
+    ),
+  );
+  const rows = [
+    ...container.querySelectorAll('#project-results [role="option"]'),
+  ];
+  expect(rows.map((row) => row.querySelector('strong')!.textContent)).toEqual([
+    'Shared',
+    'Shared',
+    'Alpha',
+  ]);
+  expect(rows[0].textContent).toContain('Other');
+  expect(rows[1].textContent).toContain('Codex');
+});

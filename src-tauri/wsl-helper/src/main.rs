@@ -19,7 +19,7 @@ fn handle(request: Request) -> Result<Value> {
     // Refuse a profile on a Windows drive, including through a Linux symlink.
     if matches!(
         &request.operation,
-        Operation::Discover { .. } | Operation::Conversation { .. }
+        Operation::Discover { .. } | Operation::Conversation { .. } | Operation::Projects
     ) {
         let resolved = home
             .canonicalize()
