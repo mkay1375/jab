@@ -212,7 +212,7 @@ impl Board {
         if unverified {
             warnings.push("Skipped tasks whose source could not be verified.".into());
         }
-        if self.days == 0 && !rows.iter().any(|(_, item, _, _)| item["done"] == true) {
+        if self.days == 0 {
             warnings.push("Yesterday’s history may be incomplete. Load more history on the board and regenerate.".into());
         }
         rows.sort_by_key(|r| r.0);
@@ -326,7 +326,9 @@ mod tests {
         b.write(&manual, changed)?;
         b.store.put(&json!({"id":"legacy","instanceId":"work","manualDone":true,"statusChangedAt":(today-1)/1000}))?;
         b.store.put(&json!({"id":"auto","instanceId":"work","autoResolve":{"state":"resolved","deadline":today-1}}))?;
-        let rows = b.briefing(&settings, "")?.finish()["tasks"].clone();
+        let snapshot = b.briefing(&settings, "")?.finish();
+        assert!(text(&snapshot["warning"]).contains("Load more history"));
+        let rows = &snapshot["tasks"];
         assert_eq!(rows.as_array().unwrap().len(), 2);
         assert_eq!(rows[0]["state"], "Marked resolved");
         assert_eq!(rows[0]["at"], today - 1);

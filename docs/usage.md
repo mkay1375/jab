@@ -16,7 +16,7 @@ A chat appears in **Open** when the board discovers it. When GitHub confirms its
 
 ## Daily briefing
 
-Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. WSL instances can contribute context when enabled but cannot run the briefing.
+Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. On Windows, JAB also recognizes a global npm installation with Node on PATH. WSL instances can contribute context when enabled but cannot run the briefing.
 
 Select **Daily briefing** in the sidebar and choose **Generate**. A selected sidebar project narrows the report. Other board filters do not apply. JAB uses cached tasks, so use **Load more history** on the task board first if yesterday is missing. Custom and overridden homes need a fresh sync after upgrading. No database migration or historical reconstruction is required.
 

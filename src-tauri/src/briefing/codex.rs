@@ -23,13 +23,42 @@ Do not invent blockers, deadlines or dependencies. Keep detail under 140 charact
 Rank up to three concrete next steps for unfinished tasks by urgency and impact, direct requests first.
 Use a short imperative title and one sentence of rationale in detail. Use Confirmed only for a current explicit request or requirement, Likely for an inference supported by evidence, Suggested for a guess that names what to verify. Skip unsupported actions. Return an empty next list if appropriate."#;
 
-pub(super) fn run(home: &str, snapshot: &Value) -> Result<Value> {
-    let bin =
-        platform::executable("codex").context("Install the Codex CLI to generate briefings.")?;
-    execute(&bin, Path::new(home), snapshot, Duration::from_secs(180))
+// A global npm install on Windows normally exposes only a .cmd shim.
+// Run its fixed JS entry with Node so no path or argument goes through cmd.exe.
+#[cfg(any(windows, test))]
+fn npm_command(dirs: &[std::path::PathBuf]) -> Option<Command> {
+    let dir = dirs.iter().find(|dir| {
+        dir.is_absolute()
+            && dir.join("codex.cmd").is_file()
+            && dir
+                .join("node_modules/@openai/codex/bin/codex.js")
+                .is_file()
+    })?;
+    let node = std::iter::once(dir)
+        .chain(dirs)
+        .map(|p| p.join("node.exe"))
+        .find(|path| path.is_absolute() && path.is_file())?;
+    let mut command = Command::new(node);
+    command.arg(dir.join("node_modules/@openai/codex/bin/codex.js"));
+    Some(command)
 }
 
-fn execute(bin: &Path, home: &Path, snapshot: &Value, timeout: Duration) -> Result<Value> {
+pub(super) fn run(home: &str, snapshot: &Value) -> Result<Value> {
+    let command = platform::executable("codex").map(Command::new);
+    #[cfg(windows)]
+    let command = command.or_else(|| {
+        npm_command(&std::env::split_paths(&std::env::var_os("PATH")?).collect::<Vec<_>>())
+    });
+    let command = command.context("Install the Codex CLI to generate briefings.")?;
+    execute(command, Path::new(home), snapshot, Duration::from_secs(180))
+}
+
+fn execute(
+    mut command: Command,
+    home: &Path,
+    snapshot: &Value,
+    timeout: Duration,
+) -> Result<Value> {
     ensure!(
         home.is_absolute() && home.is_dir(),
         "The selected Codex home is unavailable."
@@ -43,7 +72,7 @@ fn execute(bin: &Path, home: &Path, snapshot: &Value, timeout: Duration) -> Resu
     let mut input = tempfile::tempfile_in(dir.path())?;
     writeln!(input, "{PROMPT}\n{snapshot}")?;
     input.rewind()?;
-    let mut child = Command::new(bin)
+    let mut child = command
         .current_dir(dir.path())
         .env("CODEX_HOME", home)
         .env_remove("CODEX_API_KEY")
@@ -123,11 +152,41 @@ echo '{"ok":true}' > "$2"
     fs::set_permissions(&bin, fs::Permissions::from_mode(0o700))?;
     let input = json!({"tasks":["fixture-message"]});
     assert_eq!(
-        execute(&bin, root.path(), &input, Duration::from_secs(5))?,
+        execute(
+            Command::new(&bin),
+            root.path(),
+            &input,
+            Duration::from_secs(5)
+        )?,
         json!({"ok":true})
     );
     fs::write(&bin, "#!/bin/sh\nexec sleep 10\n")?;
-    let err = execute(&bin, root.path(), &input, Duration::from_millis(100)).unwrap_err();
+    let err = execute(
+        Command::new(&bin),
+        root.path(),
+        &input,
+        Duration::from_millis(100),
+    )
+    .unwrap_err();
     assert!(err.to_string().contains("timed out"));
+    Ok(())
+}
+
+#[cfg(test)]
+#[test]
+fn windows_npm_shim_uses_node_and_an_absolute_script_path() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let dir = root.path().join("npm tools");
+    let script = dir.join("node_modules/@openai/codex/bin/codex.js");
+    fs::create_dir_all(script.parent().unwrap())?;
+    fs::write(&script, "")?;
+    fs::write(dir.join("codex.cmd"), "")?;
+    let paths = [dir, root.path().to_owned()];
+    assert!(npm_command(&paths).is_none());
+    let node = root.path().join("node.exe");
+    fs::write(&node, "")?;
+    let cmd = npm_command(&paths).unwrap();
+    assert_eq!(cmd.get_program(), node.as_os_str());
+    assert_eq!(cmd.get_args().next(), Some(script.as_os_str()));
     Ok(())
 }
