@@ -44,13 +44,19 @@ test('custom columns retain order and task assignments through reordering, delet
   await title.fill('QA');
   await submit.click();
   await expect(custom.locator('.column-name')).toHaveText('QA');
-  await page.locator('#search').fill('local setup');
+  const search = page.getByRole('searchbox', { name: 'Search tasks' });
+  await search.click();
+  await search.fill('local setup');
+  await expect(custom.locator('.task-card')).toHaveCount(0);
   await custom.locator('.column-menu').click();
   await page.getByText('Delete column', { exact: true }).click();
   await dialog.locator('select').selectOption('later');
   await submit.click();
   await expect(custom).toHaveCount(0);
-  await page.locator('#search').clear();
+  // Click to regain focus after the dialog closes and the board reflows.
+  await search.click();
+  await search.clear();
+  await expect(search).toHaveValue('');
   await expect(page.locator('#lane-later .task-card')).toHaveCount(3);
   await page.locator('#toast-action').click();
   await expect(custom.locator('.task-card')).toHaveCount(2);
