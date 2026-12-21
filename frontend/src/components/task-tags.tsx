@@ -240,7 +240,14 @@ export function TagPicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          // Inline edits freeze card snapshots until the editor closes.
+          const editor = document.querySelector<HTMLTextAreaElement>(
+            '.task-inline-editor textarea',
+          );
+          if (editor) editor.focus();
+          else setOpen(true);
+        }}
       >
         <Tag className="icon" />
         {location === 'detail' ? (
@@ -516,6 +523,16 @@ export function CardTags({
             onClick={() => {
               onFilter?.();
               chooseTag(tag.id);
+              requestAnimationFrame(() => {
+                document
+                  .querySelector('.board-controls')
+                  ?.scrollIntoView?.({ block: 'nearest' });
+                (
+                  document.querySelector<HTMLElement>(
+                    '.active-filters .remove-tag',
+                  ) ?? document.getElementById('status-trigger')
+                )?.focus({ preventScroll: true });
+              });
             }}
           >
             <Pill tag={tag} />

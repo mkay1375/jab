@@ -108,3 +108,37 @@ test('manage a shared tag from details and filter untagged tasks', async ({
   await card.getByRole('button', { name: 'Delete tag' }).click();
   await expect(card.locator('.tag-link')).toHaveCount(0);
 });
+
+test('keeps edits intact and reveals the matching lane on a narrow board', async ({
+  page,
+  request,
+}) => {
+  await request.post('http://127.0.0.1:4199/__fixture/update', {
+    data: {
+      board: {
+        columnLayout: { collapsedColumns: [], revision: 2 },
+        tags: [{ id: 'one', name: 'Docs', color: 'Amber' }],
+      },
+      task: { id: 'demo-resolved', tagIds: ['one'] },
+    },
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  const card = page.locator('#board [data-highlight-key="chat:demo-running"]');
+  await card.locator('[data-note]').click();
+  const editor = card.locator('textarea');
+  await editor.fill('Unfinished note');
+  await card.locator('.tag-trigger').click();
+  await expect(editor).toBeFocused();
+  await expect(editor).toHaveValue('Unfinished note');
+  await editor.press('Escape');
+  await page.locator('#status-trigger').click();
+  await page
+    .locator('.filter-tags')
+    .getByRole('checkbox', { name: 'Docs' })
+    .check();
+  await page.locator('#done-status').click();
+  await expect(page.locator('#lane-resolved .task-card')).toBeInViewport({
+    ratio: 0.9,
+  });
+});

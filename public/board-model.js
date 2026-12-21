@@ -152,7 +152,7 @@ export function entryStatusKey(entry) {
   return 'other';
 }
 
-export function hasTag(task, id) {
+function hasTag(task, id) {
   return id === 'none' ? !task.tagIds?.length : Boolean(task.tagIds?.includes(id));
 }
 

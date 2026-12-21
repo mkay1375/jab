@@ -409,6 +409,33 @@ export function BoardApp() {
     ],
   );
   const { visible } = result;
+  // A filter can leave only an offscreen column populated on narrow boards.
+  const tagSelection = JSON.stringify([
+    shown.filters.tagIds,
+    shown.filters.match,
+  ]);
+  useEffect(() => {
+    const board = boardRoot.current;
+    if (
+      !board ||
+      !shown.filters.tagIds?.length ||
+      board.scrollWidth <= board.clientWidth
+    )
+      return;
+    const frame = board.getBoundingClientRect();
+    const lanes = Array.from(
+      board.querySelectorAll<HTMLElement>('.lane:not(.column-collapsed)'),
+    ).filter((lane) => lane.querySelector('.task-card'));
+    if (
+      !lanes.length ||
+      lanes.some((lane) => {
+        const bounds = lane.getBoundingClientRect();
+        return bounds.left >= frame.left && bounds.right <= frame.right;
+      })
+    )
+      return;
+    board.scrollLeft += lanes[0].getBoundingClientRect().left - frame.left - 3;
+  }, [tagSelection, shown.view]);
   const groups = groupProjects(entries) as ProjectGroup[];
   const currentProject = groups.find(
     (group) => group.key === shown.filters.project,

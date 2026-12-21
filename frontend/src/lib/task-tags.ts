@@ -1,7 +1,6 @@
 import { createContext, useContext, useState, useMemo, useEffect } from 'react';
 import { request, post } from './api.ts';
 import type { BoardSnapshot, TaskEntry, TaskTag, TagChange } from './types.ts';
-export { hasTag } from '../../../public/board-model.js';
 
 type Match = 'any' | 'all';
 interface TagControls {
