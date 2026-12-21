@@ -74,6 +74,7 @@ pub struct Snapshot {
     column_layout: Value,
     instances: Value,
     auto_resolve: Settings,
+    tags: Vec<crate::tags::Tag>,
     tasks: Vec<Value>,
 }
 fn public_pull(p: &Value) -> Value {
@@ -165,7 +166,11 @@ impl Board {
     }
     pub fn snapshot(&self) -> Result<Value> {
         let mut tasks = self.visible()?;
+        let tags = self.tags()?;
         for t in &mut tasks {
+            if !t["tagIds"].is_array() {
+                t["tagIds"] = json!([]);
+            }
             if t["note"].is_null() {
                 t["note"] = json!("");
             }
@@ -211,6 +216,7 @@ impl Board {
             column_layout: self.store.setting("column-layout")?,
             instances: platform::public_profiles(&self.profiles),
             auto_resolve: self.settings.clone(),
+            tags,
             tasks,
         })?)
     }
@@ -281,6 +287,11 @@ impl Board {
             ids.insert(format!("{}-{thread}", text(&p["id"])), local);
         }
         for mut patch in incoming {
+            // Tags belong to the local task, never to discovery records.
+            patch
+                .as_object_mut()
+                .context("Invalid task")?
+                .remove("tagIds");
             patch["instanceId"] = p["id"].clone();
             patch["environmentId"] = json!(environment(p));
             let id = &ids[&format!("{}-{}", text(&p["id"]), text(&patch["threadId"]))];

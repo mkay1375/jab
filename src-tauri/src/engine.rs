@@ -253,6 +253,7 @@ impl Engine {
             "preferences" => return b.store.preferences(),
             "save_preferences" => return b.store.update_preferences(&v),
             "column_layout" => return b.layout(&v).inspect(|_| self.publish(&mut b)),
+            "tag" => b.change_tag(serde_json::from_value(v)?)?,
             "settings" => b.configure(&v["autoResolve"])?,
             "instances" => {
                 let saved = platform::validate_profiles(&b.profiles, &v)?;
