@@ -1,3 +1,4 @@
+import { CardTags, TagPicker } from './task-tags.tsx';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectLabel } from '../../../public/board-model.js';
@@ -89,6 +90,7 @@ export function TaskDetail({
           board={board}
           actions={actions}
           guard={guard}
+          close={close}
           onEditingChange={onEditingChange}
         />
       )}
@@ -101,12 +103,14 @@ function TaskDetailContent({
   board,
   actions,
   guard,
+  close,
   onEditingChange,
 }: {
   entry: TaskEntry;
   open: boolean;
   board: BoardSnapshot;
   actions: TaskActions;
+  close: () => void;
   guard: MutableRefObject<() => boolean>;
   onEditingChange?: (active: boolean) => void;
 }) {
@@ -253,6 +257,12 @@ function TaskDetailContent({
           >
             <Icon name="rename" />
           </button>
+        </div>
+        <div className="detail-tags">
+          <CardTags task={task} disabled={!!pending} onFilter={close} />
+          {open && (
+            <TagPicker task={task} disabled={!!pending} location="detail" />
+          )}
         </div>
         <TaskNote
           entry={entry}
