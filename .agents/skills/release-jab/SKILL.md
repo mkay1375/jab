@@ -9,6 +9,23 @@ For a full release request, carry the selected work through publication and loca
 upgrade. Honor narrower requests and dry runs. For a retry, identify the intended
 version and resume from verified state. Never bump again just because installation failed.
 
+## Stop and notify the user
+
+At every stage, including retries, stop the entire release immediately if any
+required check fails or cannot be verified, or if you discover a critical issue
+such as an unusable installer, startup failure, security risk or potential data
+loss on any supported target. Do not tag, create or publish a release, update a
+feed or upgrade this Mac while blocked. Never drop a failing target or proceed
+with a warning in the release notes.
+
+Tell the user in this chat immediately. Lead with **Release blocked** and give
+the version, commit, affected targets, failed check or missing evidence, relevant
+error and run link when available. State what already happened, what you stopped
+and what must pass to resume. Leave existing drafts unpublished. If already
+public, flag the live release and its URL, recommend avoiding the affected builds
+and ask the user how to handle the published assets. Resume only after resolving
+the issue and rechecking the exact candidate, including any rebuilt packages.
+
 ## Prepare the release
 
 - Read AGENTS.md, docs/development.md, docs/release.md and .github/workflows/desktop.yml.
@@ -56,8 +73,7 @@ version and resume from verified state. Never bump again just because installati
    the requested mode. If main advanced before dispatch, stop and review the
    new commit before retrying. Require `gh run watch RUN_ID --exit-status`
    to succeed and verify all expected package jobs passed. Download artifacts
-   by that run ID into separate clean directories. Continue through GitHub
-   release creation and publication below. Desktop only builds the packages.
+   by that run ID into separate clean directories. Desktop only builds the packages.
 2. Verify package versions, architectures, smoke results and per-target checksums.
    Expect two DMGs, two Windows setup EXEs and two each of AppImage, DEB and RPM
    for x64 and ARM64. Select signed DMGs for signed releases. Keep helper binaries,
@@ -65,13 +81,22 @@ version and resume from verified state. Never bump again just because installati
    archives and signatures separately per architecture per docs/release.md.
    Generate one SHA256SUMS over the final unique installer basenames with
    shasum -a 256 and verify it from the staging directory.
-3. Recheck remote tags and releases. Create and push only the intended tag at the
+3. Before creating a tag or draft, mount each final staged DMG (Apple Silicon
+   and Intel) read-only with hdiutil on macOS. Verify the mounted JAB.app bundle
+   ID, version and executable architecture against the intended target. Run
+   `codesign --verify --deep --strict "$mount/JAB.app"` on each complete bundle,
+   including community builds. A linker signature on the executable alone is
+   insufficient. Detach each image even on failure. Record results against the
+   staged hashes. Require all targets to pass before proceeding.
+4. Recheck remote tags and releases. Create and push only the intended tag at the
    recorded SHA if absent. Verify the remote tag resolves to it. Never move a tag
    or overwrite a conflicting asset. Create a GitHub draft via gh release create
-   with --verify-tag, a notes file covering changes, upgrade steps and signing
+   with --draft --verify-tag, a notes file covering changes, upgrade steps and signing
    limits, and the staged installers and SHA256SUMS. Resume a matching draft by
    adding only missing assets. Compare downloaded draft files to the local hashes.
-4. Publish the verified draft with gh release edit --draft=false. Confirm the
+5. Before publishing, including when resuming a draft, require the complete
+   expected asset set and matching verification results for the exact commit,
+   mode and file hashes. Publish with gh release edit --draft=false. Confirm the
    public tag, URL and asset list. Reuse an already published matching release
    after verification. Leave any separate updater endpoint unchanged unless requested.
 
