@@ -1,3 +1,4 @@
+pub(crate) mod briefing;
 use crate::{discovery, lifecycle::*, platform, storage::Store};
 use anyhow::{ensure, Context, Result};
 use chrono::{Days, Local, TimeZone};
@@ -78,6 +79,7 @@ pub struct Snapshot {
     moved_task_ids: Option<Vec<String>>,
     instances: Value,
     auto_resolve: Settings,
+    briefing: crate::briefing::Settings,
     tags: Vec<crate::tags::SnapshotTag>,
     tasks: Vec<Value>,
 }
@@ -150,14 +152,16 @@ impl Board {
         })
     }
     pub fn since(&self) -> i64 {
-        let date = Local::now().date_naive() - Days::new(self.days);
+        Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
+    }
+    fn day_start(date: chrono::NaiveDate) -> i64 {
         (0..24)
             .find_map(|h| {
                 Local
                     .from_local_datetime(&date.and_hms_opt(h, 0, 0)?)
                     .earliest()
             })
-            .map(|d| d.timestamp())
+            .map(|d| d.timestamp_millis())
             .unwrap_or_default()
     }
     pub fn visible(&self) -> Result<Vec<Value>> {
@@ -204,7 +208,16 @@ impl Board {
                     .map(public_pull)
                     .collect(),
             );
-            for k in ["repo", "threadId", "revision", "reply", "prompt", "skills"] {
+            for k in [
+                "repo",
+                "threadId",
+                "revision",
+                "reply",
+                "prompt",
+                "skills",
+                "resolutionEvents",
+                "briefingSource",
+            ] {
                 t.as_object_mut().unwrap().remove(k);
             }
         }
@@ -224,6 +237,7 @@ impl Board {
             column_layout: self.store.setting("column-layout")?,
             instances: platform::public_profiles(&self.profiles),
             auto_resolve: self.settings.clone(),
+            briefing: crate::briefing::settings(self)?,
             tags,
             tasks,
         })?)
@@ -270,7 +284,9 @@ impl Board {
         let warning_changed = old["match"] != t["match"]
             || (old["githubError"] == true) != (t["githubError"] == true);
         if !old.is_null() && (activity_changed || warning_changed) {
-            t["statusChangedAt"] = json!(now() as f64 / 1000.)
+            let at = now();
+            t["statusChangedAt"] = json!(at as f64 / 1000.);
+            self.record_resolution(old, &mut t, at);
         }
         self.store.put(&t)?;
         Ok(t["pullState"] != "merged"
@@ -297,7 +313,13 @@ impl Board {
         for mut patch in incoming {
             // These fields belong to JAB, never to discovery records.
             let fields = patch.as_object_mut().context("Invalid task")?;
-            for key in ["tagIds", "columnId", "later"] {
+            for key in [
+                "tagIds",
+                "columnId",
+                "later",
+                "resolutionEvents",
+                "briefingSource",
+            ] {
                 fields.remove(key);
             }
             patch["instanceId"] = p["id"].clone();
@@ -350,6 +372,11 @@ impl Board {
                 }
             }
             patch["pullSuggestions"] = json!(suggestions);
+            if t["briefingSource"].is_null() {
+                if let Some(source) = briefing::source_key(p) {
+                    t["briefingSource"] = source;
+                }
+            }
             extend(&mut t, patch);
             if unchanged {
                 reconcile(&mut t, &old, &self.settings, now())
