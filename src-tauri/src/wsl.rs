@@ -249,7 +249,9 @@ pub fn projects(p: &Value) -> Result<Value> {
     Ok(Value::Array(
         projects
             .iter()
-            .map(|item| json!({"name":item["name"],"path":item["path"]}))
+            .map(
+                |item| json!({"name":item["name"],"path":item["path"],"lastUsed":item["lastUsed"]}),
+            )
             .collect(),
     ))
 }

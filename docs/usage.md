@@ -27,7 +27,9 @@ In **Task details**, choose **Copy Codex link** on either tab to copy the chat�
 ![Copy Codex link in the task details header](images/copy-codex-link.png)
 ![Link copied confirmation](images/codex-link-copied.png)
 
-Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search all saved projects across enabled Codex instances by name or folder, even when they have no tasks today. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Project lists are cached for one minute; **Refresh** reloads them immediately. If an instance is unavailable, available projects remain searchable.
+Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Results combine the live and saved project lists with existing folders from Codex configuration and chat history, including archived chats. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Project lists are cached for one minute; **Refresh** reloads them immediately. If an instance is unavailable, available projects remain searchable.
+
+[View project search results ordered by recent activity](images/project-finder.png).
 
 Start conversations and respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
 
