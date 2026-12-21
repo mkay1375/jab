@@ -18,6 +18,11 @@ installation, stop the upgrade too. If it fails later, report the installed
 candidate and backup. Never substitute local artifacts or cancel a queued run
 to bypass the checks.
 
+For community releases only, an inactive `sign` job is optional. If GitHub
+marks it cancelled, verify the release workflow excludes signing in this mode
+and record the job ID and evidence that it had no runner and no steps. This
+never excuses a cancelled run, a required job or an active signing job.
+
 For a critical defect in the candidate (startup failure, security risk or
 potential data loss), stop installation, cancel any active release run promptly,
 check whether publication raced cancellation and leave drafts unpublished.
