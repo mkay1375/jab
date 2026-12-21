@@ -2,6 +2,7 @@ import {
   AlertTriangle,
   ArrowDownWideNarrow,
   ArrowUpRight,
+  ArrowRightLeft,
   Check,
   CheckCheck,
   ChevronRight,
@@ -33,6 +34,7 @@ import { cn } from 'cn';
 
 const icons: Record<string, LucideIcon> = {
   board: Columns3,
+  move: ArrowRightLeft,
   plus: Plus,
   rename: Pencil,
   'note-add': FilePlus2,

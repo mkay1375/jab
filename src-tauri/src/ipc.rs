@@ -16,7 +16,7 @@ record!(Url { url: String });
 record!(Pull {url:Option<String>});
 record!(Note { note: String });
 record!(Title { title: String });
-record!(Hold { later: bool });
+record!(Hold { later: bool, column_id: Option<String> });
 record!(Completion { done: bool });
 record!(Override {enabled:Option<bool>});
 record!(Countdown { turn_id: String });

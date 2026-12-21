@@ -227,12 +227,37 @@ export async function startFixtureServer(port = 4199) {
         });
       }
       if (req.method === 'POST') {
+        if (url.pathname === '/api/columns') {
+          const movedTaskIds = [];
+          const targets = new Set(data.columns.map((c) => c.id));
+          for (const task of board.tasks) {
+            let to = data.assignments?.find((a) => a.id === task.id)?.to;
+            if (!to && task.columnId && !targets.has(task.columnId)) {
+              to = data.deleteTo;
+              movedTaskIds.push(task.id);
+            }
+            if (to) {
+              task.later = to !== 'open' && to !== 'resolved';
+              task.columnId = to.startsWith('custom-') ? to : undefined;
+              task.manualDone = to === 'resolved';
+              task.reopened = !task.manualDone;
+            }
+          }
+          board.columns = data.columns;
+          board.columnLayout.collapsedColumns =
+            board.columnLayout.collapsedColumns.filter((id) => targets.has(id));
+          board.columnLayout.revision++;
+          publish();
+          return json({ ...board, movedTaskIds });
+        }
         const match = url.pathname.match(/^\/api\/tasks\/([^/]+)\/([^/]+)$/);
         if (match) {
           const task = board.tasks.find((task) => task.id === match[1]);
           if (!task) return json({ error: 'Task not found' }, 404);
           if (match[2] === 'done') {
             task.manualDone = data.done;
+            delete task.columnId;
+            task.later = false;
             if (!data.done) {
               task.later = false;
               task.reopened = true;
@@ -240,6 +265,8 @@ export async function startFixtureServer(port = 4199) {
           }
           if (match[2] === 'later') {
             task.later = data.later;
+            task.columnId = data.columnId;
+            task.reopened = true;
             if (data.later) task.manualDone = false;
           }
           if (match[2] === 'rename') task.title = data.title;

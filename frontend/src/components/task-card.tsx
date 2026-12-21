@@ -1,3 +1,11 @@
+import {
+  ColumnMarker,
+  TaskGrip,
+  TaskColumnSelect,
+  TaskMoveButton,
+} from './task-column.tsx';
+import { getColumns } from '../lib/columns.ts';
+import './task-column.css';
 import { CardTags, TagPicker } from './task-tags.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { taskClickActions } from '../../../public/card-click.js';
@@ -8,11 +16,7 @@ import type {
   CardClickPreference,
   TaskEntry,
 } from '../lib/types.ts';
-import {
-  laneNames,
-  type EditField,
-  type TaskActions,
-} from '../lib/task-actions.ts';
+import { type EditField, type TaskActions } from '../lib/task-actions.ts';
 import { ChildThreads } from './child-threads.tsx';
 import { Icon } from './icon.tsx';
 import {
@@ -218,24 +222,7 @@ export function TaskCard({
             reset={false}
           />
         )}
-        <button
-          type="button"
-          className="card-drag-handle"
-          title="Drag to move"
-          aria-label={'Move task: ' + task.title}
-          aria-describedby="card-drag-help"
-          data-task-focus-key={key}
-          data-task-focus-role="drag"
-          disabled={Boolean(pending)}
-        >
-          <svg className="grip-icon" viewBox="0 0 16 16" aria-hidden="true">
-            {[3, 8, 13].map((cy) =>
-              [5, 11].map((cx) => (
-                <circle key={cx + ':' + cy} cx={cx} cy={cy} r="1.25" />
-              )),
-            )}
-          </svg>
-        </button>
+        <TaskGrip entry={entry} board={board} actions={actions} />
       </div>
       <div className="card-title-row">
         {editing === 'title' ? (
@@ -353,29 +340,7 @@ export function TaskCard({
           )}
           <span className="card-action-separator" aria-hidden="true" />
           {!taskIsDone(task) && (
-            <button
-              type="button"
-              className="icon-btn"
-              data-later={task.id}
-              data-task-focus-key={key}
-              data-task-focus-role="later"
-              data-task-focus-action="later"
-              disabled={Boolean(pending)}
-              title={task.later ? 'Move to Open' : 'Move to On Hold'}
-              aria-label={
-                (task.later ? 'Move to Open: ' : 'Move to On Hold: ') +
-                task.title
-              }
-              onClick={() => {
-                void actions.moveTask(
-                  task,
-                  task.later ? 'open' : 'later',
-                  'later',
-                );
-              }}
-            >
-              <Icon name={task.later ? 'undo' : 'clock'} />
-            </button>
+            <TaskMoveButton entry={entry} board={board} actions={actions} />
           )}
           <button
             type="button"
@@ -477,7 +442,7 @@ export function TaskListEntry({
           data-highlight-started-at={highlight?.startedAt}
           style={highlight ? { animationDelay: highlightDelay } : undefined}
           onClick={(event) => {
-            if (!(event.target as Element).closest('a,button'))
+            if (!(event.target as Element).closest('a,button,select,option'))
               event.currentTarget
                 .querySelector<HTMLElement>('.list-task')
                 ?.click();
@@ -493,9 +458,14 @@ export function TaskListEntry({
               disabled={Boolean(pending)}
               primary
             >
-              <span className={'lane-symbol ' + entry.lane}>
-                {entry.lane === 'resolved' && <Icon name="resolved" />}
-              </span>
+              <ColumnMarker
+                column={
+                  getColumns(board).find((c) => c.id === entry.lane) ?? {
+                    id: entry.lane,
+                    name: entry.lane,
+                  }
+                }
+              />
               <span>
                 <strong className="task-markdown">
                   <TaskMarkdown
@@ -504,12 +474,12 @@ export function TaskListEntry({
                     pending={task.titlePending}
                   />
                 </strong>
-                <small>
-                  {laneNames[entry.lane]}
-                  {task.pull ? ' · PR #' + task.pull.number : ''}
-                </small>
               </span>
             </TaskOpen>
+            <div className="list-column-row">
+              <TaskColumnSelect entry={entry} board={board} actions={actions} />
+              {task.pull && <small>· PR #{task.pull.number}</small>}
+            </div>
             <CardTags task={task} disabled={!!pending} />
           </div>
           <span className="list-project">

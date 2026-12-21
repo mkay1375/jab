@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { boardEntries } from '../../../public/board-model.js';
+import { laneName } from './columns.ts';
 import { post, request } from './api.ts';
 import type {
   BoardSnapshot,
@@ -33,11 +34,15 @@ export interface TaskActions {
   openTerminal: (task: Task) => Promise<void>;
   linkPull: (task: Task, url: string | null) => Promise<void>;
 }
-export const laneNames: Record<Lane, string> = {
-  open: 'Open',
-  later: 'On Hold',
-  resolved: 'Resolved',
-};
+function destinationRequest(task: Task, lane: Lane): [string, unknown] {
+  const base = '/api/tasks/' + encodeURIComponent(task.id);
+  if (lane === 'open' || lane === 'resolved')
+    return [base + '/done', { done: lane === 'resolved' }];
+  return [
+    base + '/later',
+    lane === 'later' ? { later: true } : { later: true, columnId: lane },
+  ];
+}
 const messageOf = (error: unknown) =>
   error instanceof Error
     ? error.message
@@ -109,7 +114,7 @@ export function useTaskActions({
         : 'Moving ' +
             task.title +
             ' to ' +
-            laneNames[lane] +
+            laneName(current.current.board, lane) +
             '. Card actions are temporarily disabled.',
     );
   }, []);
@@ -125,18 +130,15 @@ export function useTaskActions({
       if (!previous || previous === lane) return;
       begin(task, lane);
       try {
-        await save(
-          '/api/tasks/' +
-            encodeURIComponent(task.id) +
-            '/' +
-            (lane === 'later' ? 'later' : 'done'),
-          lane === 'later' ? { later: true } : { done: lane === 'resolved' },
-        );
+        await save(...destinationRequest(task, lane));
         setError('');
         await current.current.load();
-        current.current.notify('Moved to ' + laneNames[lane] + '.', () => {
-          void moveTask(task, previous, focusRole);
-        });
+        current.current.notify(
+          'Moved to ' + laneName(current.current.board, lane) + '.',
+          () => {
+            void moveTask(task, previous, focusRole);
+          },
+        );
       } catch (failure) {
         setMoveErrors((errors) => new Map(errors).set(task.id, { lane }));
         setError(messageOf(failure));
@@ -190,21 +192,16 @@ export function useTaskActions({
       )
         return;
       const destination = (task: Task): Lane =>
-        restoring ? (task.later ? 'later' : 'open') : 'resolved';
+        restoring
+          ? (task.columnId ?? (task.later ? 'later' : 'open'))
+          : 'resolved';
       tasks.forEach((task) => begin(task, destination(task)));
       const succeeded: Task[] = [];
       const failed: { task: Task; error: unknown }[] = [];
       try {
         for (const task of tasks) {
           try {
-            await save('/api/tasks/' + encodeURIComponent(task.id) + '/done', {
-              done: !restoring,
-            });
-            if (restoring && task.later)
-              await save(
-                '/api/tasks/' + encodeURIComponent(task.id) + '/later',
-                { later: true },
-              );
+            await save(...destinationRequest(task, destination(task)));
             succeeded.push(task);
           } catch (failure) {
             failed.push({ task, error: failure });

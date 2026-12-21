@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![recursion_limit = "256"]
 mod board;
+mod columns;
 mod discovery;
 mod engine;
 mod ipc;
@@ -71,6 +72,7 @@ commands!(
     board(()) -> board::Snapshot,
     preferences(()) -> ipc::Preferences,
     save_preferences(ipc::PreferencePatch) -> ipc::Preferences,
+    columns(columns::Change) -> board::Snapshot,
     column_layout(ipc::Columns) -> ipc::Layout,
     settings(ipc::Configure) -> board::Snapshot,
     instances(Vec<ipc::Fields>) -> ipc::Instances,

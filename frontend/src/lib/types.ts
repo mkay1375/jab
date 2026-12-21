@@ -1,4 +1,9 @@
-export type Lane = 'open' | 'later' | 'resolved';
+export type Lane = string;
+export interface BoardColumn {
+  id: string;
+  name: string;
+  color?: string;
+}
 export type ThemePreference = 'system' | 'light' | 'dark';
 export type CardClickPreference = 'codex' | 'details';
 
@@ -71,6 +76,7 @@ export interface Task {
   codexStatus?: string;
   manualDone?: boolean;
   later?: boolean;
+  columnId?: string | null;
   reopened?: boolean;
   pull?: Pull | null;
   pullState?: 'open' | 'closed' | 'merged' | null;
@@ -132,6 +138,7 @@ export interface BoardSnapshot {
   githubRefreshing: boolean;
   sources: Record<string, string | null>;
   columnLayout: ColumnLayout | null;
+  columns?: BoardColumn[];
   instances: Instance[];
   autoResolve: AutoResolveSettings;
   tasks: Task[];

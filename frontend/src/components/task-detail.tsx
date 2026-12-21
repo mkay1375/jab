@@ -1,13 +1,10 @@
+import { TaskColumnSelect, TaskMoveButton } from './task-column.tsx';
 import { CardTags, TagPicker } from './task-tags.tsx';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { projectLabel } from '../../../public/board-model.js';
 import { request } from '../lib/api.ts';
-import {
-  laneNames,
-  type EditField,
-  type TaskActions,
-} from '../lib/task-actions.ts';
+import { type EditField, type TaskActions } from '../lib/task-actions.ts';
 import type { BoardSnapshot, ChatData, TaskEntry } from '../lib/types.ts';
 import { CopyCodexLink, codexLink } from './copy-codex-link.tsx';
 import { Icon } from './icon.tsx';
@@ -114,7 +111,7 @@ function TaskDetailContent({
   guard: MutableRefObject<() => boolean>;
   onEditingChange?: (active: boolean) => void;
 }) {
-  const { task, kind, lane, status } = entry;
+  const { task, kind, status } = entry;
   const pending = actions.pending.get(task.id);
   const body = useRef<HTMLDivElement>(null);
   const footer = useRef<HTMLElement>(null);
@@ -225,7 +222,7 @@ function TaskDetailContent({
             disabled={Boolean(pending)}
           />
           <Icon name="chevron" />
-          <span>{laneNames[lane]}</span>
+          <TaskColumnSelect entry={entry} board={board} actions={actions} />
         </div>
         <div className="detail-title-row">
           {editing === 'title' ? (
@@ -591,18 +588,12 @@ function TaskDetailContent({
         />
         <>
           {!taskIsDone(task) && (
-            <button
-              type="button"
-              id="detail-later"
-              className="btn quiet"
-              disabled={Boolean(pending)}
-              onClick={() => {
-                void actions.moveTask(task, task.later ? 'open' : 'later');
-              }}
-            >
-              <Icon name={task.later ? 'undo' : 'clock'} />
-              {task.later ? 'Move to Open' : 'Move to On Hold'}
-            </button>
+            <TaskMoveButton
+              entry={entry}
+              board={board}
+              actions={actions}
+              container={footer}
+            />
           )}
           <button
             type="button"

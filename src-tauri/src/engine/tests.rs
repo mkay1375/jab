@@ -283,3 +283,133 @@ fn task_tags_survive_sync_and_restart_and_delete_across_history() -> Result<()> 
     assert_eq!(b.find("demo-old")?["tagIds"], json!([]));
     Ok(())
 }
+
+#[test]
+fn columns_persist_and_move_hidden_tasks_atomically() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = json!({"id":"demo","enabled":true,"name":"Demo"});
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![profile.clone()];
+    let rows = vec![
+        json!({"threadId":"first","updatedAt":1,"note":"Keep"}),
+        json!({"threadId":"second","updatedAt":2}),
+    ];
+    b.merge(&profile, rows, &HashMap::new())?;
+    let first = b.find("demo-first")?["id"].clone();
+    let second = b.find("demo-second")?["id"].clone();
+    let engine = Arc::new(Engine {
+        state: Mutex::new(b),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    });
+    let change = |body| request(&engine, "columns", "", body);
+    let initial = engine.lock().snapshot()?;
+    assert_eq!(initial["tasks"], json!([]));
+    let defaults = &initial["columns"];
+    let mut columns = json!([defaults[2],defaults[1],defaults[0],
+        {"id":"custom-review","name":"Review","color":"Amber"}]);
+    let create = |next: &Value| change(json!({"previousColumns":defaults,"columns":next}));
+    for invalid in [
+        json!({"name":"  oN   hold "}),
+        json!({"name":" "}),
+        json!({"name":"😀".repeat(21)}),
+        json!({"color":"unknown"}),
+        json!({"id":"custom-!"}),
+    ] {
+        let mut bad = columns.clone();
+        extend(&mut bad[3], invalid);
+        assert!(create(&bad).is_err());
+    }
+    let mut bad = columns.clone();
+    bad[0]["name"] = json!("Changed");
+    assert!(create(&bad).is_err());
+    assert!(create(&json!([defaults[0], defaults[1]])).is_err());
+    assert_eq!(create(&columns)?["columns"], columns);
+    assert!(create(defaults).is_err());
+    let assign = |task: &Value, id: &str| {
+        request(
+            &engine,
+            "later",
+            text(task),
+            json!({"later":true,"columnId":id}),
+        )
+    };
+    assert!(assign(&first, "custom-missing").is_err());
+    let assigned = assign(&first, "custom-review")?;
+    assert_eq!(assigned["tasks"][0]["columnId"], "custom-review");
+    assert_eq!(assigned["tasks"][0]["later"], true);
+    let done = request(&engine, "done", text(&first), json!({"done":true}))?;
+    assert_eq!(done["tasks"], json!([]));
+    assert!(engine.lock().find(text(&first))?.get("columnId").is_none());
+    let mut assignments = json!([
+        {"id":first,"from":"resolved","to":"custom-review"},
+        {"id":second,"from":"later","to":"custom-review"}
+    ]);
+    let batch = |moves: &Value| {
+        change(json!({"previousColumns":columns,"columns":columns,"assignments":moves}))
+    };
+    assert!(batch(&assignments).is_err());
+    assert_eq!(engine.lock().find(text(&first))?["manualDone"], true);
+    assignments[1]["from"] = json!("open");
+    assert_eq!(batch(&assignments)?["tasks"].as_array().unwrap().len(), 2);
+    request(
+        &engine,
+        "column_layout",
+        "",
+        json!({"collapsedColumns":["later","custom-review"]}),
+    )?;
+    let mut patch = json!({"threadId":"first","updatedAt":10,"columnId":"custom-other","later":false,
+        "userMessageCount":1,"codexStatus":"Last turn completed","turn":{"id":"a","completedAt":now(),"durationMs":100,"startedAt":now()-100}});
+    {
+        let b = engine.lock();
+        b.merge(&profile, vec![patch.clone()], &index(b.visible()?))?;
+        let task = b.find(text(&first))?;
+        assert_ne!(task["autoResolve"]["state"], "pending");
+        assert_eq!(task["columnId"], "custom-review");
+        patch["codexStatus"] = json!("Codex running");
+        b.merge(&profile, vec![patch], &HashMap::new())?;
+    }
+    drop(engine);
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![profile];
+    let snapshot = b.snapshot()?;
+    assert_eq!(snapshot["columns"], columns);
+    assert_eq!(snapshot["tasks"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        snapshot["columnLayout"]["collapsedColumns"],
+        json!(["later", "custom-review"])
+    );
+    b.profiles[0]["enabled"] = json!(false);
+    assert!(b.visible()?.is_empty());
+    let delete = |destination: &str| {
+        b.change_columns(serde_json::from_value(
+            json!({"previousColumns":columns,"columns":defaults,"deleteTo":destination}),
+        )?)
+    };
+    assert!(delete("resolved").is_err());
+    let moved = delete("later")?.moved_task_ids.unwrap();
+    assert_eq!(moved.len(), 2);
+    assert_eq!(
+        b.snapshot()?["columnLayout"]["collapsedColumns"],
+        json!(["later"])
+    );
+    for id in &moved {
+        let row = b.find(id)?;
+        assert_eq!(row["later"], true);
+        assert!(row.get("columnId").is_none());
+    }
+    let restore: Vec<_> = moved
+        .iter()
+        .map(|id| json!({"id":id,"from":"later","to":"custom-review"}))
+        .collect();
+    columns[3]["name"] = json!("QA");
+    b.change_columns(serde_json::from_value(
+        json!({"previousColumns":defaults,"columns":columns,"assignments":restore}),
+    )?)?;
+    assert_eq!(b.find(text(&first))?["columnId"], "custom-review");
+    assert_eq!(b.find(text(&first))?["note"], "Keep");
+    Ok(())
+}

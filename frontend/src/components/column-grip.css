@@ -1,0 +1,158 @@
+/* A separate grip keeps folding and reordering independent. */
+.column-drag-handle {
+  display: grid;
+  place-items: center;
+  flex: 0 0 24px;
+  height: 29px;
+  padding: 0;
+  margin: 0 4px 0 -3px;
+  color: var(--muted);
+  border-radius: 5px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.column-drag-handle svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2.5;
+}
+.column-drag-handle:is(
+  :hover,
+  :focus-visible,
+  [aria-expanded='true'],
+  [aria-pressed='true']
+) {
+  color: var(--accent);
+  background: var(--tint);
+}
+.column-collapsed .column-drag-handle {
+  position: absolute;
+  top: 51px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 32px;
+  margin: 0;
+  z-index: 1;
+}
+.column-collapsed .column-glyph {
+  margin-bottom: 46px;
+}
+.column-collapsed .column-drag-handle svg {
+  transform: rotate(90deg);
+}
+@media (pointer: coarse) {
+  .column-drag-handle {
+    height: 36px;
+    flex-basis: 30px;
+  }
+}
+.board.reordering {
+  position: relative;
+  scroll-snap-type: none;
+  overflow-anchor: none;
+  isolation: isolate;
+}
+.board.reordering > .lane {
+  transition: transform 185ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.board.reordering > .lane.column-lift {
+  z-index: 2;
+  position: relative;
+  transition: none;
+  background: var(--bg);
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 4px var(--bg),
+    0 0 0 5px color-mix(in srgb, var(--accent) 45%, var(--line)),
+    0 12px 30px #131c3f30;
+}
+.column-lift .lane-header {
+  border-color: var(--accent);
+}
+.column-lift .column-drag-handle {
+  color: var(--accent);
+  background: var(--tint);
+}
+.board.reordering .column-slot {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  top: 3px;
+  bottom: 3px;
+  border: 2px dashed color-mix(in srgb, var(--accent) 62%, var(--line));
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--tint) 62%, var(--bg));
+}
+.board.reordering > .column-lift.keyboard-lift {
+  transition: transform 185ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.column-grabbing,
+.column-grabbing * {
+  cursor: grabbing !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+.column-grabbing .board.reordering .column-lift .column-glyph {
+  background: none;
+  color: var(--muted);
+}
+.column-drag-message {
+  position: fixed;
+  z-index: 1100;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--ink);
+  color: var(--surface);
+  padding: 10px 18px;
+  font-size: 13px;
+  border-radius: 8px;
+  pointer-events: none;
+  max-width: 90vw;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  text-align: center;
+}
+.column-position-menu {
+  width: min(226px, calc(100vw - 24px));
+  max-height: var(--available-height);
+  padding: 5px;
+  overflow: auto;
+}
+.column-position-menu p {
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+  margin: 7px 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.column-position-menu button {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  gap: 10px;
+  padding: 9px 10px;
+  min-height: 37px;
+  text-align: left;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+.column-position-menu button:not(:disabled):hover,
+.column-position-menu button:focus-visible {
+  background: var(--hover);
+}
+.column-position-menu svg {
+  color: var(--muted);
+}
+@media (prefers-reduced-motion: reduce) {
+  .board.reordering > .lane,
+  .board.reordering > .column-lift.keyboard-lift {
+    transition: none;
+  }
+}

@@ -4,6 +4,7 @@ import { listen } from '@tauri-apps/api/event';
 export const desktop = isTauri();
 const commands: Record<string, string> = {
   board: 'board',
+  columns: 'columns',
   tag: 'tag',
   preferences: 'preferences',
   'column-layout': 'column_layout',

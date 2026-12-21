@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardSnapshot, TaskEntry } from '../lib/types.ts';
 import type { TaskActions } from '../lib/task-actions.ts';
-import { TaskCard } from './task-card.tsx';
+import { TaskCard, TaskListEntry } from './task-card.tsx';
 import {
   AutoResolveControl,
   InlineEditor,
@@ -666,4 +666,43 @@ it('preserves an untimed pulse until timing arrives, replaces indicators for a n
   expect(
     container.querySelector('.status.complete')?.getAttribute('title'),
   ).toBe('Turn completed');
+});
+
+it('selects a custom destination from List without opening details and explains paused auto-resolution', async () => {
+  const board = snapshot();
+  board.columns = [
+    { id: 'open', name: 'Open' },
+    { id: 'custom-qa', name: 'QA', color: 'Teal' },
+  ];
+  const item = entry();
+  item.lane = 'custom-qa';
+  item.task.columnId = item.lane;
+  item.task.later = true;
+  const controller = actions();
+  const onOpenDetails = vi.fn();
+  await act(() =>
+    root.render(
+      <TaskListEntry
+        entry={item}
+        board={board}
+        cardClick="details"
+        actions={controller}
+        onOpenDetails={onOpenDetails}
+      />,
+    ),
+  );
+  const select = container.querySelector<HTMLSelectElement>(
+    '.task-column-select',
+  )!;
+  expect(select.value).toBe('custom-qa');
+  expect(
+    container.querySelector<HTMLButtonElement>('.task-auto-icon')?.disabled,
+  ).toBe(true);
+  await act(() => {
+    select.click();
+    select.value = 'open';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  expect(controller.moveTask).toHaveBeenCalledWith(item.task, 'open');
+  expect(onOpenDetails).not.toHaveBeenCalled();
 });

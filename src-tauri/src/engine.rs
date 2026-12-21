@@ -253,6 +253,18 @@ impl Engine {
             "preferences" => return b.store.preferences(),
             "save_preferences" => return b.store.update_preferences(&v),
             "column_layout" => return b.layout(&v).inspect(|_| self.publish(&mut b)),
+            "columns" => {
+                let changes = b.change_columns(serde_json::from_value(v)?)?;
+                for id in changes.checks {
+                    b.schedule_pull(id, Instant::now());
+                }
+                self.publish(&mut b);
+                let mut snapshot = b.snapshot()?;
+                if let Some(ids) = changes.moved_task_ids {
+                    snapshot["movedTaskIds"] = json!(ids);
+                }
+                return Ok(snapshot);
+            }
             "tag" => b.change_tag(serde_json::from_value(v)?)?,
             "settings" => b.configure(&v["autoResolve"])?,
             "instances" => {
@@ -367,10 +379,21 @@ impl Engine {
                     }
                     "done" | "later" => {
                         let value = v[action].as_bool().context("Expected boolean")?;
-                        t["manualDone"] = json!(action == "done" && value);
-                        t["later"] = json!(action == "later" && value);
-                        t["reopened"] = json!(t["manualDone"] != true);
-                        cancel(&mut t);
+                        let to = match (action, value, v.get("columnId")) {
+                            ("later", true, Some(id)) => {
+                                let id = id.as_str().context("Invalid column.")?;
+                                ensure!(
+                                    crate::columns::custom_id(id)
+                                        && b.columns()?.iter().any(|c| c.id == id),
+                                    "Column was not found."
+                                );
+                                id
+                            }
+                            ("later", true, _) => "later",
+                            ("done", true, _) => "resolved",
+                            _ => "open",
+                        };
+                        crate::columns::place(&mut t, to);
                     }
                     "auto_resolve" => {
                         let enabled = v.get("enabled").context("Choose On, Off or default")?;

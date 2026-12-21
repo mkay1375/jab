@@ -1,12 +1,8 @@
 import { useCallback, useLayoutEffect, useRef, type RefObject } from 'react';
 import type { TaskEntry } from './types.ts';
+import { laneName } from './columns.ts';
 import type { BoardLane } from './board-state.ts';
 
-const laneNames: Record<BoardLane, string> = {
-  open: 'Open',
-  later: 'On Hold',
-  resolved: 'Resolved',
-};
 interface DragOptions {
   getEntry: (key: string) => TaskEntry | undefined;
   canDrag: (entry: TaskEntry) => boolean;
@@ -57,7 +53,7 @@ export function createCardDrag(
     lane?.id.replace('lane-', '') as BoardLane | undefined;
   const lanes = () =>
     [...root.querySelectorAll<HTMLElement>('.lane')].filter(
-      (lane) => !lane.hidden && Boolean(laneNames[laneId(lane) as BoardLane]),
+      (lane) => !lane.hidden && lane.id.startsWith('lane-'),
     );
   function target(lane: HTMLElement | null) {
     if (!drag || lane === drag.target) return;
@@ -66,7 +62,7 @@ export function createCardDrag(
     lane?.classList.add('card-drop-target');
     if (lane)
       options.announce(
-        `Move to ${laneNames[laneId(lane)!]}. ${drag.pointerId === undefined ? 'Press Enter to drop.' : 'Release to drop.'}`,
+        `Move to ${lane.querySelector('.column-name')?.textContent || laneName(undefined, laneId(lane)!)}. ${drag.pointerId === undefined ? 'Press Enter to drop.' : 'Release to drop.'}`,
       );
   }
   function updatePointerTarget() {

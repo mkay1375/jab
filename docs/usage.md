@@ -49,6 +49,18 @@ After a card changes status, JAB waits two seconds for further changes to that c
 
 [View the synthetic light-mode preview](images/pr-suggestions-light.jpg). These previews use fictitious task and repository data.
 
+## Custom columns
+
+Choose **Display → Add column** to name a column, pick its color and choose its position. To insert beside a specific column, click its six-dot handle and select **Add column to the right**. Use **Display → Go to column** to bring an offscreen column into view.
+
+Drag a column by the handle next to its name, even when collapsed. With the keyboard, focus the handle, press Space, use the left and right arrows, then press Space again. Escape cancels. All columns can move. Open, On Hold and Resolved keep their names and behavior.
+
+Drag a card by its own grip or click the grip to choose a destination. You can also change the column in List or task details. Custom columns keep tasks across days and pause auto-resolution. The column menu lets you move several tasks here, rename the column, change its color or delete it. Deletion moves all remaining tasks to the destination you choose, including tasks hidden by filters.
+
+JAB saves columns and task placement locally. Existing boards start with their current three columns and need no setup.
+
+[Column controls with synthetic tasks](images/custom-columns.png)
+
 ## Lanes and manual completion
 
 When you mark a task resolved, its card shows **Resolving…**, a spinner, and a moving activity line while the save finishes. Every action on that task pauses, including opening its chat, editing, links, Terminal, auto-resolve, and dragging; the cursor stays normal. Other tasks remain usable. The same lock follows the task into List or an open task drawer, and also applies to moving tasks between lanes or resolving a column. After six seconds, the card shows **Still resolving…** with a reassurance message. There is no minimum wait: controls return as soon as the operation finishes. Failed saves leave the task available with **Try again**. Reduced-motion preferences replace the animation with a static indicator.
