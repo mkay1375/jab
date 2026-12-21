@@ -41,11 +41,22 @@ export interface AutoResolveState {
 }
 
 export interface TaskTag {
+  taskCount?: number;
+  overlaps?: Record<string, number>;
   id: string;
   name: string;
   color: string;
 }
 export type TagChange =
+  | {
+      action: 'save';
+      id?: string;
+      name: string;
+      color: string;
+      add: string[];
+      remove: string[];
+    }
+  | { action: 'merge'; id: string; target: string }
   | { action: 'create'; taskId: string; name: string; color: string }
   | ({ action: 'update' } & TaskTag)
   | { action: 'delete'; id: string }

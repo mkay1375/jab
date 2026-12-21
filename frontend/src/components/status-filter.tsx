@@ -5,7 +5,8 @@ import {
 } from '../../../public/board-model.js';
 import { Tag } from 'lucide-react';
 import { useTags } from '../lib/task-tags.ts';
-import { Pill } from './task-tags.tsx';
+import { Pill } from './tag-pill.tsx';
+import { ManageButton } from './tag-manager.tsx';
 import '../tag-filters.css';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
@@ -281,6 +282,7 @@ export function StatusFilter({
         </header>
         <div className="filter-panel-body">
           {open && hasTags && <TagOptions query={query} setQuery={setQuery} />}
+          <ManageButton beforeOpen={() => close()} />
           <label className="today">
             <span>Today only</span>
             <input

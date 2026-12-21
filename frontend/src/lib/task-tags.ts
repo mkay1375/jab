@@ -13,7 +13,8 @@ interface TagControls {
   chooseTag: (id: string) => void;
   setMatch: (mode: Match) => void;
   clearTags: () => void;
-  mutate: (change: TagChange) => Promise<void>;
+  openManager: () => void;
+  mutate: (change: TagChange) => Promise<BoardSnapshot>;
 }
 
 export const TagContext = createContext<TagControls>({
@@ -26,6 +27,7 @@ export const TagContext = createContext<TagControls>({
   chooseTag: () => {},
   setMatch: () => {},
   clearTags: () => {},
+  openManager: () => {},
   mutate: async () => {
     throw new Error('Tag editing is unavailable.');
   },
@@ -64,7 +66,16 @@ export function useTagControls(
     } else select([...tagIds.filter((value) => value !== 'none'), id]);
   }
   async function mutate(change: TagChange) {
-    applyBoard(await request<BoardSnapshot>('/api/tag', post(change)));
+    const snapshot = await request<BoardSnapshot>('/api/tag', post(change));
+    // A board event can remove the source before the mutation response arrives.
+    // Preserve the filter that was active when the user confirmed the merge.
+    if (change.action === 'merge' && tagIds.includes(change.id)) {
+      select([
+        ...new Set(tagIds.map((id) => (id === change.id ? change.target : id))),
+      ]);
+    }
+    applyBoard(snapshot);
+    return snapshot;
   }
   return {
     tags,
@@ -73,6 +84,10 @@ export function useTagControls(
     pinned,
     pin,
     chooseTag,
+    focusTag: (id: string) => {
+      select([id]);
+      setMatch('any');
+    },
     clearTags,
     setMatch,
     mutate,
