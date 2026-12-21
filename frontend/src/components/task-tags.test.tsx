@@ -1,6 +1,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import type { BoardSnapshot } from '../lib/types.ts';
 import { TagContext, useTags } from '../lib/task-tags.ts';
 import { CardTags, TagPicker } from './task-tags.tsx';
 
@@ -22,7 +23,7 @@ it('prioritizes filtered tags in overflow and leaves failed changes retryable', 
   const tags = task.tagIds.map((name) => ({ id: name, name, color: 'Blue' }));
   const pin = vi.fn();
   const mutate = vi
-    .fn(async () => {})
+    .fn<() => Promise<BoardSnapshot>>()
     .mockRejectedValueOnce(new Error('Could not write tags.'));
   function Example() {
     return (

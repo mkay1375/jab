@@ -1,3 +1,4 @@
+import { ManageButton, TagManager } from './components/tag-manager.tsx';
 import { ColumnMarker } from './components/task-column.tsx';
 import { getColumns, AddColumnContext } from './lib/columns.ts';
 import { useColumns } from './lib/use-columns.ts';
@@ -324,6 +325,8 @@ export function BoardApp() {
   const [view, setView] = useState<'board' | 'list'>('board');
   const [mobileLane, setMobileLane] = useState<BoardLane>('open');
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
+  const [managerOpen, setManagerOpen] = useState(false);
+  const [lastTag, setLastTag] = useState<string>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
@@ -508,6 +511,31 @@ export function BoardApp() {
       tags.clearTags();
       searchInput.current?.focus();
     });
+  function openManager() {
+    drag.cancel();
+    navigation.close();
+    if (display.current) display.current.open = false;
+    setManagerOpen(true);
+  }
+  function viewTag(id: string) {
+    setSelectedTask(null);
+    clearFilters();
+    setShowOrphans(
+      liveEntries.some(
+        ({ task }) => task.attachedParentId && task.tagIds?.includes(id),
+      ),
+    );
+    tags.focusTag(id);
+    setManagerOpen(false);
+    requestAnimationFrame(() => {
+      document
+        .querySelector('.board-controls')
+        ?.scrollIntoView?.({ block: 'nearest' });
+      document
+        .querySelector<HTMLElement>('.active-filters .remove-tag')
+        ?.focus({ preventScroll: true });
+    });
+  }
   const openDetails = (entry: TaskEntry) => {
     if (editingKeys.current.size) return;
     drag.cancel();
@@ -783,7 +811,9 @@ export function BoardApp() {
     .filter(Boolean)
     .join(' ');
   const contentView = (
-    <TagContext.Provider value={{ ...tags, tagEntries: result.tagEntries }}>
+    <TagContext.Provider
+      value={{ ...tags, openManager, tagEntries: result.tagEntries }}
+    >
       <p id="card-drag-help" className="sr-only">
         Use the grip in the task header to drag a card to another lane. With the
         keyboard, press Enter or Space to pick up, use arrow keys to choose a
@@ -898,6 +928,7 @@ export function BoardApp() {
                 ))}
               </div>
             </div>
+            <ManageButton sidebar />
             <button
               className="nav-item"
               id="settings"
@@ -1506,6 +1537,17 @@ export function BoardApp() {
           </main>
         </div>
       </div>
+      {board && (
+        <TagManager
+          open={managerOpen}
+          close={() => setManagerOpen(false)}
+          board={board}
+          entries={liveEntries}
+          viewTag={viewTag}
+          lastTag={lastTag}
+          remember={setLastTag}
+        />
+      )}
       <SettingsDialog
         board={board}
         open={settingsOpen}

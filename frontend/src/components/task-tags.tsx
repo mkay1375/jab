@@ -5,12 +5,13 @@ import {
   type FormEvent,
   type RefObject,
 } from 'react';
-import { Minus, Tag } from 'lucide-react';
+import { Tag } from 'lucide-react';
 import { useTags } from '../lib/task-tags.ts';
 import type { TaskTag, Task, TagChange } from '../lib/types.ts';
 import { Icon } from './icon.tsx';
 import { useNativeDialog } from './task-shared.tsx';
-import '../task-tags.css';
+import { Pill, palette } from './tag-pill.tsx';
+import { ManageButton } from './tag-manager.tsx';
 
 function Action({
   icon,
@@ -36,25 +37,6 @@ function Action({
 function Close({ close }: { close: () => void }) {
   return <Action icon="close" label="Close" onClick={close} />;
 }
-const palette = [
-  'Red',
-  'Amber',
-  'Green',
-  'Teal',
-  'Blue',
-  'Violet',
-  'Pink',
-  'Gray',
-];
-export function Pill({ tag }: { tag: TaskTag }) {
-  return (
-    <span className="tag-pill" data-color={tag.color}>
-      {tag.id === 'none' ? <Minus size={13} /> : <i className="color-dot" />}
-      <span>{tag.name}</span>
-    </span>
-  );
-}
-
 type Save = (change: TagChange, finish: () => void) => void;
 function TagForm({
   existing,
@@ -475,6 +457,7 @@ function TagDialog({
             )}
           </div>
           <footer className="status-panel-footer">
+            <ManageButton beforeOpen={close} />
             <span role="status">{selected.length} selected</span>
             <button className="btn primary" disabled={busy} onClick={close}>
               Done

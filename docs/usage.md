@@ -142,6 +142,17 @@ Click a tag on a task or use **Filters → Tags**. **Match any** shows tasks wit
 
 [Task tag picker](images/task-tags-dark.jpg) · [Filtering by tags](images/tag-filters-dark.jpg) · [Mobile picker](images/task-tags-mobile.jpg)
 
+### Manage tags
+
+Open **Manage tags** from the sidebar, **Filters** or the task tag picker. Search by name or choose **Unused** to find tags with no assignments anywhere in the local database. Counts include older history and tasks from disabled instances.
+
+- Choose **New tag**, enter a name and pick a color. You can select tasks now or leave the tag unassigned.
+- Select a tag to rename it, change its color or edit its assignments. The task list shows loaded tasks across projects. Choose **Save changes** to apply your edits. **View on board** replaces the current filters with this tag.
+- To combine two tags, select the one to remove, choose **Merge** and select the tag to keep. Check the preview and confirm. Tasks that had both tags keep one copy. Any filter on the removed tag follows the retained tag.
+- **Delete** removes a tag and its assignments. Both merge and delete apply across all history and preserve tasks and notes.
+
+[Manage tags](images/tag-manager-light.png) · [Create and assign](images/tag-manager-create.png) · [Merge preview](images/tag-manager-merge.png) · [Mobile editor](images/tag-manager-mobile.png)
+
 ## Renaming tasks
 
 Open a task’s details and choose **Rename task** to change its title. The board keeps your chosen title across syncs and restarts. The Codex conversation keeps its original name.
