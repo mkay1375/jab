@@ -24,7 +24,7 @@ Select **Daily briefing** in the sidebar and choose **Generate**. A selected sid
 - **Still open** includes carryover and work on hold. Missing reasons are marked unknown.
 - **What’s next** ranks up to three actions. Confirmed means an explicit request, Likely indicates an inference and Suggested is tentative. Use **View evidence** to check the source. Task details are available for loaded tasks.
 
-Generation sends titles, project and instance names, statuses, recent resolution events and PR details to Codex through the chosen account. Notes, recent chat excerpts and including other syncing instances are separate opt-ins. Changing the participating homes or enabled sources can require selecting the generator again. The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation can consume Codex usage. It never replies to an existing chat.
+Generation sends board titles (which may come from the first user message for unnamed chats), project and instance names, statuses, recent resolution events and PR details to Codex through the chosen account. Notes, recent chat excerpts and including other syncing instances are separate opt-ins. Changing the participating homes or enabled sources can require selecting the generator again. The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation can consume Codex usage. It never replies to an existing chat.
 
 JAB includes up to 60 tasks, prioritizing recorded completions and requests or failures, then recent activity. Optional notes are limited to 600 characters each. Chat context takes up to two messages of 600 characters each from up to 12 unfinished tasks. Check warnings for incomplete context.
 

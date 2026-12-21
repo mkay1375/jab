@@ -21,7 +21,9 @@ test('daily briefing is opt-in and keeps the previous report on failure', async 
   await expect(page.locator('.brief-step')).toHaveCount(3);
   await expect(page.locator('.briefing')).not.toContainText('Prompt');
   await page.locator('.brief-step').first().click();
-  await expect(page.getByRole('dialog')).toContainText('Waiting for input');
+  await expect(page.getByRole('dialog', { name: 'Evidence' })).toContainText(
+    'Waiting for input',
+  );
   await page.keyboard.press('Escape');
   await request.post(fixture + 'fail', {
     data: { path: '/api/briefing/generate', error: 'Codex unavailable' },
