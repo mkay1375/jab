@@ -445,3 +445,85 @@ it('retains a bootstrap preference error after mount and clears it on a successf
   await act(() => reportPreferenceStatus(null, ''));
   expect(el('#action-error').hidden).toBe(true);
 });
+
+it('opens briefing setup without generating or reading any reports until an instance is selected', async () => {
+  data.board = snapshot();
+  await render();
+  await act(() => el('[aria-label="Daily briefing"]').click());
+  expect(el('.brief-summary').textContent).toContain(
+    'Set up your daily briefing',
+  );
+  expect(container.querySelector('.brief-tools button')).toBeNull();
+  expect(fetch).not.toHaveBeenCalled();
+  await act(() => el('.briefing footer button').click());
+  expect(el<HTMLDialogElement>('#settings-dialog').open).toBe(true);
+  await act(() => el('#test-close-settings').click());
+  await act(() => el('[aria-label="Task board"]').click());
+  expect(el('.main').hidden).toBe(false);
+});
+
+it('limits briefing requests to the selected project, preserves prior reports on generation errors, and drops history on a scope change', async () => {
+  data.board = {
+    ...snapshot(),
+    briefing: { instanceId: 'demo', chats: false, notes: false, other: false },
+  };
+  const today = '2026-03-10';
+  const report = {
+    date: today,
+    instance: 'Demo',
+    generatedAt: Date.now(),
+    heading: 'Pending review',
+    lead: 'One task needs attention.',
+    warning: 'Sync incomplete',
+    done: [],
+    open: [],
+    next: [],
+  };
+  const calls = vi
+    .fn()
+    .mockResolvedValueOnce(
+      Response.json({
+        today,
+        reports: [
+          report,
+          { ...report, date: '2026-03-09', heading: 'Earlier report' },
+        ],
+      }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ error: 'Generation failed' }, { status: 500 }),
+    )
+    .mockResolvedValueOnce(Response.json({ today, reports: [] }));
+  vi.stubGlobal('fetch', calls);
+  await render();
+  await act(() => el('[data-project="/workspace/demo-project"]').click());
+  await act(() => el('[aria-label="Daily briefing"]').click());
+  const settle = async (expected: string) => {
+    await act(async () => {
+      // Flush the query observer's scheduled notification.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(el('.briefing').textContent).toContain(expected);
+  };
+  await settle('Pending review');
+  expect(calls).toHaveBeenCalledTimes(1);
+  expect(calls.mock.calls[0][0]).toBe('/api/briefing/history');
+  await act(() => el('[aria-label="Previous briefing"]').click());
+  expect(el('.briefing').textContent).toContain('Earlier report');
+  expect(container.querySelector('.brief-tools .primary')).toBeNull();
+  await act(() => el('[aria-label="Next briefing"]').click());
+  await act(() => el('.brief-tools .primary').click());
+  await settle('Generation failed');
+  expect(el('.brief-summary').textContent).toContain('Pending review');
+  expect(calls.mock.calls[1][0]).toBe('/api/briefing/generate');
+  for (const [, init] of calls.mock.calls)
+    expect(JSON.parse(init.body)).toEqual({
+      project: '/workspace/demo-project',
+    });
+  await act(() => el('[data-project="/workspace/other-project"]').click());
+  await settle('Ready for today');
+  expect(el('.briefing').textContent).not.toContain('Pending review');
+  expect(JSON.parse(calls.mock.calls[2][1].body)).toEqual({
+    project: '/workspace/other-project',
+  });
+});

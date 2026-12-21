@@ -1,0 +1,469 @@
+.rail > nav.workspace-views:first-of-type {
+  margin-top: 16px;
+}
+.workspace-views button + button {
+  margin-top: 3px;
+}
+.main.briefing {
+  max-width: 1310px;
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.brief-toolbar,
+.brief-dates,
+.brief-dates button,
+.brief-tools,
+.brief-byline button,
+.brief-panel header,
+.brief-source,
+.brief-meta,
+.brief-row {
+  display: flex;
+  align-items: center;
+}
+.brief-toolbar {
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+.brief-toolbar h1 {
+  font-size: 25px;
+  letter-spacing: -0.8px;
+}
+.brief-tools {
+  margin-left: auto;
+  gap: 9px;
+}
+.briefing button svg {
+  flex-shrink: 0;
+}
+.brief-dates {
+  padding: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 7px;
+}
+.brief-dates button {
+  height: 28px;
+  gap: 6px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 550;
+}
+.brief-dates button:hover {
+  background: var(--hover);
+}
+.brief-dates .icon-btn {
+  width: 24px;
+}
+.brief-dates button:disabled {
+  opacity: 0.35;
+}
+.brief-summary {
+  --banner: #edeeff;
+  --sky: #c3cdfc;
+  --skybottom: #f6dbe9;
+  --edge: #ffe6d4;
+  --sunlight: #ffcc90;
+  --sun: #fffbdb;
+  --shine: #fff;
+  --far: #e9b9ba;
+  --hills: #c1acdb;
+  --lake: #fbe2d9;
+  --ridge: #968fd1;
+  --wood: #726cb4;
+  --near: #49478c;
+  --stars: 0;
+  position: relative;
+  isolation: isolate;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--banner);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 10%, transparent);
+}
+[data-theme='dark'] .brief-summary {
+  --banner: #262d4d;
+  --sky: #29355e;
+  --skybottom: #755e9a;
+  --edge: #e5a89e;
+  --sunlight: #f49483;
+  --sun: #fff1c8;
+  --shine: #efc9ee;
+  --far: #995f82;
+  --hills: #695182;
+  --lake: #a683b0;
+  --ridge: #524475;
+  --wood: #353263;
+  --near: #1b2143;
+  --stars: 0.76;
+}
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme='light']) .brief-summary {
+    --banner: #262d4d;
+    --sky: #29355e;
+    --skybottom: #755e9a;
+    --edge: #e5a89e;
+    --sunlight: #f49483;
+    --sun: #fff1c8;
+    --shine: #efc9ee;
+    --far: #995f82;
+    --hills: #695182;
+    --lake: #a683b0;
+    --ridge: #524475;
+    --wood: #353263;
+    --near: #1b2143;
+    --stars: 0.76;
+  }
+}
+.brief-scenery {
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  z-index: -1;
+  aspect-ratio: 3.75;
+  height: 100%;
+  max-width: min(52%, 660px);
+  overflow: hidden;
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #0001 16%,
+    #0007 32%,
+    #000 55%
+  );
+  pointer-events: none;
+}
+.brief-scenery svg {
+  height: 100%;
+  width: 100%;
+  display: block;
+}
+.brief-summary > div:last-child {
+  padding: 22px 26px 19px;
+  width: 62%;
+}
+.brief-summary h2 {
+  font-size: 20px;
+  line-height: 1.35;
+  font-weight: 650;
+  letter-spacing: -0.45px;
+  text-wrap: pretty;
+}
+.brief-summary p {
+  margin: 5px 0 0;
+  line-height: 1.54;
+  font-size: 14px;
+  max-width: 510px;
+  text-wrap: balance;
+}
+.brief-byline {
+  margin-top: 15px;
+  font-size: 12px;
+  line-height: 18px;
+  color: color-mix(in srgb, var(--ink) 24%, var(--muted));
+}
+.brief-byline button {
+  display: inline-flex;
+  font-weight: 600;
+  gap: 5px;
+  padding: 0;
+  vertical-align: middle;
+}
+.brief-byline button:hover {
+  color: var(--accent);
+}
+.brief-warning {
+  color: var(--amber);
+  background: var(--amber-bg);
+  padding: 10px 14px;
+  border-radius: 7px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.brief-grid {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: 18px;
+}
+.brief-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.brief-panel {
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  overflow: hidden;
+}
+.brief-panel header {
+  gap: 9px;
+  min-height: 53px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.brief-panel h2 {
+  font-size: 16px;
+  letter-spacing: -0.25px;
+  font-weight: 650;
+}
+.brief-green {
+  color: var(--green);
+}
+.brief-amber {
+  color: var(--amber);
+}
+.brief-next header > svg {
+  color: var(--accent);
+}
+.brief-panel .icon-btn {
+  margin-left: auto;
+}
+.brief-row {
+  gap: 12px;
+  width: 100%;
+  min-height: 66px;
+  text-align: left;
+  padding: 11px 18px 11px 21px;
+}
+.brief-row + .brief-row {
+  border-top: 1px solid var(--line);
+}
+.brief-row:hover,
+.brief-step:hover {
+  background: var(--hover);
+}
+.brief-row:focus-visible,
+.brief-step:focus-visible {
+  outline-offset: -3px;
+}
+.brief-row > span {
+  flex: 1;
+}
+.brief-row strong {
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.12px;
+  margin-right: 8px;
+}
+.brief-row small,
+.brief-row time,
+.brief-project {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+.brief-row small {
+  display: block;
+  margin-top: 3px;
+}
+.brief-project:before {
+  content: '';
+  display: inline-block;
+  background: var(--accent);
+  height: 7px;
+  width: 7px;
+  border-radius: 2px;
+  margin-right: 6px;
+}
+.brief-row time {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.brief-row > svg {
+  color: var(--muted);
+}
+.brief-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 17px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+.brief-evidence {
+  white-space: pre-wrap;
+}
+.brief-byline time {
+  white-space: nowrap;
+}
+.brief-badge[data-state='On hold' i] {
+  background: color-mix(in srgb, var(--purple) 12%, var(--surface));
+  color: var(--purple);
+}
+.brief-badge[data-state='Failed'] {
+  background: var(--hover);
+  color: var(--ink);
+}
+.brief-badge[data-state='PR open'],
+.brief-badge.Confirmed {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.brief-badge[data-state='Running'],
+.brief-badge.Likely {
+  background: var(--blue-bg);
+  color: var(--blue);
+}
+.brief-badge.Suggested {
+  background: var(--hover);
+  color: var(--muted);
+}
+.brief-next {
+  display: flex;
+  flex-direction: column;
+  align-self: start;
+}
+.brief-next[data-balanced='true'] {
+  align-self: stretch;
+}
+.brief-next ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.brief-next li {
+  position: relative;
+  display: flex;
+  flex: auto;
+}
+.brief-next li:not(:last-child):before {
+  content: '';
+  position: absolute;
+  top: 50px;
+  left: 33px;
+  bottom: -17px;
+  border-left: 1px solid var(--line);
+  pointer-events: none;
+}
+.brief-step {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 18px 21px 17px 20px;
+  width: 100%;
+  text-align: left;
+}
+.brief-number {
+  flex: 0 0 27px;
+  background: var(--tint);
+  color: var(--accent);
+  border-radius: 50%;
+  font-weight: 650;
+  font-size: 13px;
+  text-align: center;
+  line-height: 27px;
+}
+.brief-meta {
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 3px 0 8px;
+}
+.brief-step strong {
+  font-size: 15px;
+  line-height: 1.35;
+  letter-spacing: -0.2px;
+  font-weight: 650;
+}
+.brief-step small {
+  display: block;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.55;
+  text-wrap: pretty;
+  margin: 6px 0 9px;
+}
+.brief-source {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+  gap: 5px;
+}
+.brief-empty {
+  font-size: 13px;
+  color: var(--muted);
+  padding: 24px 20px;
+  text-align: center;
+}
+.briefing footer {
+  margin-top: 12px;
+  text-align: right;
+}
+.briefing textarea {
+  width: 100%;
+}
+.briefing dialog h3 {
+  margin: 6px 0;
+  font-size: 16px;
+}
+@container (max-width:740px) {
+  .brief-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .brief-toolbar {
+    gap: 10px;
+  }
+  .brief-summary > div:last-child {
+    width: 72%;
+    padding: 18px;
+  }
+  .brief-scenery {
+    mask-image: linear-gradient(90deg, transparent 18%, black 75%);
+  }
+  .brief-scenery svg {
+    position: absolute;
+    bottom: 0;
+    right: -65px;
+    width: 400px;
+    height: 110px;
+    mask-image: linear-gradient(transparent, black 25%);
+  }
+}
+@container (max-width:625px) {
+  .brief-byline time span {
+    display: none;
+  }
+  .brief-tools {
+    width: 100%;
+  }
+  .brief-tools .primary,
+  .brief-dates {
+    margin-left: auto;
+  }
+  .brief-toolbar h1 {
+    font-size: 21px;
+  }
+  .brief-dates button {
+    font-size: 12px;
+  }
+  .brief-summary h2 {
+    font-size: 18px;
+  }
+  .brief-summary p {
+    font-size: 13px;
+  }
+  .brief-summary > div:last-child {
+    width: 78%;
+  }
+  .brief-row {
+    padding: 11px 14px;
+    gap: 5px;
+  }
+  .brief-scenery svg {
+    right: -75px;
+    width: 341px;
+    height: 95px;
+  }
+  .brief-scenery {
+    mask-image: linear-gradient(90deg, transparent 38%, black 89%);
+  }
+}
