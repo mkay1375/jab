@@ -1,0 +1,76 @@
+.task-column-menu {
+  width: min(226px, calc(100vw - 24px));
+  padding: 5px;
+  max-height: min(400px, var(--available-height, 80vh));
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.task-column-menu p {
+  margin: 7px 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.task-column-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  text-align: left;
+  min-height: 37px;
+  width: 100%;
+  padding: 9px 10px;
+  border-radius: 6px;
+}
+.task-column-menu button:hover {
+  background: var(--hover);
+}
+.task-column-menu button[aria-current='true'],
+.card-drag-handle:is(:hover, [aria-expanded='true']) {
+  background: var(--tint);
+  color: var(--accent);
+}
+.task-column-menu .lane-symbol {
+  flex: none;
+}
+.task-column-menu button > span:nth-child(2) {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.task-column-menu .icon:not(.lane-symbol .icon) {
+  width: 15px;
+  height: 15px;
+}
+.task-column-menu hr {
+  margin: 4px 5px;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.list-column-row {
+  display: flex;
+  align-items: center;
+  margin: 3px 0 0 23px;
+  color: var(--muted);
+  gap: 6px;
+  font-size: 12px;
+}
+.list-column-row small {
+  white-space: nowrap;
+  font-size: inherit;
+}
+.task-column-select {
+  color: var(--muted);
+  font-size: 12px;
+  min-height: 26px;
+  min-width: 0;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  border-color: transparent;
+  padding: 2px 6px;
+}
+.list-column-row .task-column-select {
+  margin-left: -7px;
+}
+.drawer-meta .task-column-select {
+  max-width: 50%;
+  border-color: var(--line);
+}

@@ -7,7 +7,7 @@ export function projectName(value = '') {
       : word[0].toLocaleUpperCase() + word.slice(1).toLocaleLowerCase()).join(' ');
 }
 
-export const isDone = task => Boolean(task.manualDone || task.autoResolve?.state === 'resolved' || (task.pullState === 'merged' && task.resolvePulls !== false && !task.reopened && task.autoResolve?.state !== 'pending'));
+export const isDone = task => Boolean(task.manualDone || task.autoResolve?.state === 'resolved' || (task.pullState === 'merged' && !task.columnId && task.resolvePulls !== false && !task.reopened && task.autoResolve?.state !== 'pending'));
 export const taskAutoResolveEnabled = (task, settings) => typeof task.autoResolveOverride === 'boolean' ? task.autoResolveOverride : Boolean(settings?.enabled);
 const environmentKey = (task, value) => task.environmentId && task.environmentId !== 'local'
   ? JSON.stringify([task.environmentId, value]) : value;
@@ -119,6 +119,12 @@ function groupAttachedThreads(entries) {
 }
 
 export function boardEntries(board) {
+  const custom = new Set((board.columns || []).filter(column => column.color).map(column => column.id));
+  const laneFor = task => {
+    if (isDone(task)) return 'resolved';
+    if (custom.has(task.columnId)) return task.columnId;
+    return task.later ? 'later' : 'open';
+  };
   const tagNames = new Map((board.tags || []).map(tag => [tag.id, tag.name]));
   const repositories = new Map((board.tasks || []).filter(task => task.repository && task.projectFolder)
     .map(task => [environmentKey(task, task.projectFolder), task]));
@@ -128,7 +134,7 @@ export function boardEntries(board) {
     return { ...task, repository: task.repository || project?.repository,
       repositoryUrl: task.repositoryUrl || (!task.repository || task.repository === project?.repository ? project?.repositoryUrl : undefined) };
   };
-  return groupAttachedThreads((board.tasks || []).map(task => ({ task: withProject(task), tagNames: task.tagIds?.map(id => tagNames.get(id)), kind: 'chat', lane: isDone(task) ? 'resolved' : task.later ? 'later' : 'open', status: taskStatus(task) })));
+  return groupAttachedThreads((board.tasks || []).map(task => ({ task: withProject(task), tagNames: task.tagIds?.map(id => tagNames.get(id)), kind: 'chat', lane: laneFor(task), status: taskStatus(task) })));
 }
 
 export const taskStatusFilters = [

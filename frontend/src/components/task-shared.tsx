@@ -24,8 +24,8 @@ import {
   taskAutoResolveEnabled,
 } from '../../../public/board-model.js';
 import { post, request } from '../lib/api.ts';
+import { laneName } from '../lib/columns.ts';
 import {
-  laneNames,
   type EditField,
   type Notify,
   type TaskActions,
@@ -300,7 +300,7 @@ export function StatusView({
         ? (slow ? 'Still resolving' : 'Resolving') + '…'
         : slow
           ? 'Still moving…'
-          : 'Moving to ' + laneNames[pending.lane] + '…';
+          : 'Moving to ' + laneName(board, pending.lane) + '…';
     return (
       <span className="status task-pending-status">
         <span className="task-pending-spinner" aria-hidden="true" />
@@ -446,6 +446,24 @@ export function AutoResolveControl({
   disabled?: boolean;
   reset?: boolean;
 }) {
+  if (task.columnId) {
+    const paused = 'Auto-resolve is paused in custom columns';
+    return (
+      <span className="task-auto-control" title={paused}>
+        <button
+          type="button"
+          className="task-auto-icon"
+          disabled
+          aria-label={paused}
+        >
+          <Icon name="clock-check" />
+        </button>
+        {location === 'detail' && (
+          <span className="task-auto-caption">{paused}</span>
+        )}
+      </span>
+    );
+  }
   const enabled = taskAutoResolveEnabled(task, board.autoResolve);
   const inherited = typeof task.autoResolveOverride !== 'boolean';
   const busy = actions.autoPending.has(task.id);

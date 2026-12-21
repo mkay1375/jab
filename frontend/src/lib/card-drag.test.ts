@@ -66,13 +66,14 @@ function fixture() {
     task: { id: 'demo', instanceId: 'demo', title: 'Review example' },
   };
   const move = vi.fn();
+  const announce = vi.fn();
   const active = vi.fn();
   const controller = createCardDrag(root, {
     getEntry: () => entry,
     canDrag: () => true,
     move,
     onActiveChange: active,
-    announce: vi.fn(),
+    announce,
   });
   controllers.push(controller);
   const pointer = (
@@ -114,6 +115,7 @@ function fixture() {
     captures,
     move,
     active,
+    announce,
     controller,
     pointer,
     key,
@@ -229,4 +231,20 @@ it('ignores delegated non-element targets and announces drag-start cleanup befor
   await vi.advanceTimersByTimeAsync(180);
   expect(originalParent).toBe(f.list);
   document.removeEventListener('board-card-drag-start', cleanup);
+});
+
+it('uses the rendered custom column name and order for keyboard drops', () => {
+  const f = fixture();
+  f.lanes[1].id = 'lane-custom-review';
+  f.lanes[1].innerHTML = '<span class="column-name">In review</span>';
+  f.key('Enter');
+  f.key('ArrowRight');
+  expect(f.announce).toHaveBeenLastCalledWith(
+    'Move to In review. Press Enter to drop.',
+  );
+  f.key('Enter');
+  expect(f.move).toHaveBeenCalledWith(
+    expect.objectContaining({ lane: 'open' }),
+    'custom-review',
+  );
 });

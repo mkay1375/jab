@@ -308,3 +308,14 @@ test('task tags support any, all, untagged, search and editing through a filter'
   assert.deepEqual(ids({ tagIds: ['none'], pinned: 'one' }), ['one', 'empty']);
   assert.deepEqual(ids({ search: 'FRONTend' }), ['both']);
 });
+
+test('custom columns retain older deferred tasks and merged pulls without hiding stale assignments', () => {
+  const columns = [{ id: 'custom-review', name: 'In review', color: 'Amber' }];
+  const task = { id: 'sample', later: true, columnId: 'custom-review', updatedAt: 1, pullState: 'merged' };
+  const entries = boardEntries({ columns, tasks: [task] });
+  assert.equal(entries[0].lane, 'custom-review');
+  assert.equal(entries[0].status.label, 'PR merged');
+  assert.equal(filterEntries(entries, { today: true }).length, 1);
+  assert.equal(boardEntries({ columns: [], tasks: [task] })[0].lane, 'later');
+  assert.equal(boardEntries({ columns, tasks: [{ ...task, manualDone: true }] })[0].lane, 'resolved');
+});

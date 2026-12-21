@@ -101,10 +101,13 @@ beforeEach(() => {
       if (task && path.endsWith('/done')) {
         task.manualDone = body.done === true;
         task.later = false;
+        task.columnId = null;
         if (!task.manualDone) task.reopened = true;
       }
       if (task && path.endsWith('/later')) {
         task.later = body.later === true;
+        task.columnId =
+          typeof body.columnId === 'string' ? body.columnId : null;
         task.manualDone = false;
       }
       return new Response(JSON.stringify(backend), { status: 200 });
@@ -247,4 +250,27 @@ it('uses the lane fallback instead of an inert motion copy after a moved card le
     lane.remove();
     ghost.remove();
   }
+});
+
+it('moves to a custom column, then restores it in a single request on bulk undo', async () => {
+  const board = initial();
+  board.columns = [{ id: 'custom-review', name: 'In review', color: 'Amber' }];
+  await mount(board);
+  await act(() => controller.moveTask(board.tasks[0], 'custom-review'));
+  const saved = {
+    path: '/api/tasks/sample/later',
+    body: { later: true, columnId: 'custom-review' },
+  };
+  expect(calls).toEqual([saved]);
+  expect(notify.mock.calls.at(-1)?.[0]).toBe('Moved to In review.');
+  expect(boardEntries(backend)[0].lane).toBe('custom-review');
+  await act(() => controller.markColumnDone(structuredClone(backend.tasks)));
+  expect(backend.tasks[0].columnId).toBeNull();
+  const undo = notify.mock.calls.at(-1)?.[1];
+  await act(async () => {
+    undo?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+  expect(calls.slice(2)).toEqual([saved]);
+  expect(boardEntries(backend)[0].lane).toBe('custom-review');
 });
