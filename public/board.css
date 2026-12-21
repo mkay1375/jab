@@ -299,14 +299,6 @@ dialog[open]::backdrop{opacity:1}
 .chat-entry{margin-bottom:20px;font-size:14px;line-height:1.8;color:var(--muted);white-space:pre-wrap;overflow-wrap:anywhere}
 .chat-entry strong{display:block;color:var(--ink);font-size:13px;margin-bottom:5px}
 .chat-entry pre{font:11px ui-monospace,monospace;white-space:pre-wrap;background:var(--hover);padding:12px;border-radius:6px}
-.instance-setting{border:1px solid var(--line);border-radius:9px;margin-bottom:13px;padding:16px}
-.instance-setting-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.instance-title{display:flex;gap:9px;align-items:center;font-size:14px;font-weight:600}
-.instance-setting p{font-size:12px;color:var(--muted);margin:10px 0 0 24px;line-height:1.6}
-.instance-title .instance-letter{height:23px;width:23px;line-height:21px;font-size:12px}
-.instance-setting label{font-size:13px;color:var(--muted);display:flex;align-items:center;gap:7px}
-.instance-setting input{min-height:0}
-.settings-note{font-size:13px;color:var(--muted);line-height:1.65;margin-top:18px}
 .form-error{padding:10px;background:var(--amber-bg);color:var(--amber);font-size:13px;line-height:1.5;border-radius:5px;margin-top:10px}
 .toast{position:fixed;left:calc(50% + var(--sidebar-size)/2);bottom:24px;transform:translateX(-50%);z-index:100;background:var(--ink);color:var(--surface);border-radius:9px;padding:13px 17px;display:flex;align-items:center;gap:20px;box-shadow:var(--shadow);font-size:14px;max-width:calc(100% - 35px);white-space:nowrap}
 .toast button{color:inherit;text-decoration:underline;font-size:13px}
@@ -463,20 +455,12 @@ body { min-width:280px; }
 #link-form>label { display:block; font-size:14px; font-weight:500; margin:17px 0 7px; }
 #link-form>input { width:100%; max-width:none; font-size:14px; }
 .dialog-actions { display:flex; align-items:center; justify-content:flex-end; gap:9px; margin-top:23px; flex-wrap:wrap; }
-.dialog-actions button,#add-instance,.instance-action,.instance-row button { min-height:35px; border:1px solid var(--line); border-radius:7px; padding:8px 12px; background:var(--surface); font-size:14px; }
-.dialog-actions button:hover,#add-instance:hover,.instance-action:hover,.instance-row button:hover { background:var(--hover); }
+.dialog-actions button,.instance-action { min-height:35px; border:1px solid var(--line); border-radius:7px; padding:8px 12px; background:var(--surface); font-size:14px; }
+.dialog-actions button:hover,.instance-action:hover { background:var(--hover); }
 .dialog-actions .primary { background:var(--accent); color:var(--accent-ink); border-color:var(--accent); font-weight:600; }
 .dialog-actions .primary:hover { background:var(--accent); filter:brightness(.96); }
 #auto-link { margin-right:auto; font-size:13px; border:0; color:var(--accent); }
 .instance-action { margin:0 6px 6px 0; }
-.instance-row { border:1px solid var(--line); border-radius:9px; margin:18px 0; padding:14px; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:12px; }
-.instance-row legend { padding:0 6px; font-weight:600; font-size:14px; }
-.instance-row label { display:block; font-size:13px; color:var(--muted); }
-.instance-row input[type=text] { display:block; width:100%; margin-top:6px; font-size:14px; }
-.instance-row .instance-toggle { display:flex; align-items:center; gap:6px; }
-.instance-toggle input { min-height:0; }
-.instance-row label:has([name=home],[name=profile],[name=socket]) { grid-column:1/-1; }
-.instance-row button { justify-self:start; }
 .drawer .property { align-items:flex-start; }
 .drawer .property strong { max-width:70%; text-align:right; overflow-wrap:anywhere; }
 .drawer .drawer-actions a { min-height:35px; }
@@ -702,72 +686,7 @@ body { min-width:280px; }
 .drawer .task-note{font-size:14px}
 @media(max-width:760px){.task-note{font-size:13px}.task-editor-actions .icon-btn{width:30px;height:32px}.card-title-row>.icon-btn{width:30px;height:30px}.card-title-row>.icon-btn .icon{width:15px;height:15px}}
 
-/* Board preferences use the same choices and sections as the settings preview. */
-#settings-dialog{width:min(590px,calc(100% - 32px))}
-#settings-form{padding:0}
-#settings-form .dialog-head{position:sticky;top:0;z-index:1;background:var(--surface)}
-#settings-form .dialog-head h2{margin:0;font-size:18px;letter-spacing:-.4px;font-weight:600}
-#settings-form .settings-body{padding:24px}
-.card-click-settings{border:0;padding:0;margin:0;min-width:0}
-.card-click-settings legend{padding:0;margin-bottom:7px;font-size:14px;font-weight:600}
-.settings-help{font-size:13px;line-height:1.65;color:var(--muted)}
-.card-click-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:17px 0 13px}
-.card-click-choice{position:relative;display:block;cursor:pointer;border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
-.card-click-choice:hover{border-color:var(--accent)}
-.card-click-choice:has(input:checked){border-color:var(--accent);background:var(--tint);box-shadow:inset 0 0 0 .5px var(--accent)}
-.card-click-choice:has(input:focus-visible){outline:2px solid var(--accent);outline-offset:3px}
-.card-click-choice input{position:absolute;right:14px;top:15px;width:16px;height:16px;min-height:0;padding:0;margin:0;cursor:pointer}
-.card-click-choice input:focus-visible{outline:0}
-.card-click-choice>.icon{display:block;width:22px;height:22px;color:var(--accent);margin-bottom:16px}
-.card-click-choice strong{display:block;font-size:14px;font-weight:600;margin-bottom:5px}
-.card-click-choice small{display:block;color:var(--muted);font-size:12px;line-height:1.65}
-.settings-fallback{display:flex;gap:7px;color:var(--muted);font-size:12px;line-height:1.7}
-.settings-fallback .icon{width:14px;height:14px;margin-top:3px}
-.settings-scope{font-size:12px;line-height:1.65;color:var(--muted);margin-top:8px}
-.settings-sections{margin-top:24px;border-top:1px solid var(--line)}
-.settings-sections>details{border-bottom:1px solid var(--line)}
-.settings-sections>details:last-child{border-bottom:0}
-.settings-sections summary{list-style:none;display:flex;gap:8px;align-items:center;padding:18px 0;font-size:13px;font-weight:500;cursor:pointer}
-.settings-sections summary::-webkit-details-marker{display:none}
-.settings-sections summary:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
-.settings-summary{margin-left:auto;font-size:12px;font-weight:400;color:var(--muted);text-align:right}
-.settings-sections summary>.icon{width:14px;height:14px;color:var(--muted)}
-.settings-sections summary>.icon{transition:transform 260ms cubic-bezier(.22,1,.36,1)}
-.settings-sections details[data-expanded="true"]>summary>.icon{transform:rotate(90deg)}
-.settings-section-reveal{min-width:0;display:flow-root}
-.settings-section-body{padding-bottom:18px;min-width:0}
-.auto-resolve-settings{border:0;padding:0;margin:0;display:grid;gap:14px;min-width:0}
-.visually-hidden{position:absolute;width:1px;height:1px;padding:0!important;margin:-1px!important;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
-.auto-resolve-settings label{font-size:12px;color:var(--muted);line-height:1.6}
-.sound-setting{margin-top:16px;cursor:pointer}
-.sound-setting,.auto-resolve-settings .instance-toggle{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--ink)}
-.auto-resolve-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.auto-resolve-fields label{min-width:0}
-.auto-resolve-fields input{display:block;width:100%;font-size:14px;margin-top:7px}
-#auto-resolve-help{font-size:12px;line-height:1.65;color:var(--muted);margin:0}
-#settings-form .instance-row{min-width:0;margin:14px 0}
-#settings-form .instance-row label{min-width:0}
-.settings-appearance{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:13px;color:var(--muted)}
-.settings-appearance select{font-size:13px;min-width:160px}
-#settings-form .settings-footer{position:sticky;bottom:0;background:var(--surface);margin:0}
-#settings-error{margin-top:16px}
 .task-title-open,.card-open,.list-task{color:inherit;text-decoration:none}
-@media(max-width:600px){
-  #settings-form .dialog-head{padding:17px 20px}
-  #settings-form .settings-body{padding:20px}
-  .card-click-choices{grid-template-columns:1fr;gap:10px;margin-top:15px}
-  .card-click-choice{padding:13px 40px 13px 48px}
-  .card-click-choice>.icon{position:absolute;left:14px;top:17px;width:20px;height:20px;margin:0}
-  .card-click-choice input{top:17px}
-  .card-click-choice strong{font-size:13px}
-  .settings-sections{margin-top:20px}
-  .settings-sections summary{padding:16px 0}
-  .auto-resolve-fields{grid-template-columns:1fr}
-  #settings-form .settings-footer{padding:15px 20px}
-  .settings-footer .btn{flex:1}
-  #settings-form .instance-row{grid-template-columns:minmax(0,1fr)}
-}
-
 /* Markdown stays compact in task cards and uses the active theme. */
 .task-markdown{overflow-wrap:anywhere}
 .task-markdown p{margin:0 0 .5em}
