@@ -282,15 +282,13 @@ test('saves board preferences only after saving settings', async ({
 }) => {
   await openBoard(page);
   await page.locator('#settings').click();
-  await page.locator('#appearance-section summary').click();
-  await page.locator('#theme').selectOption('dark');
+  await page.locator('label:has(#theme-dark)').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.locator('#cancel-settings').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'system');
   await page.locator('#settings').click();
-  await page.locator('#card-click-details').check();
-  if (!(await page.locator('#theme').isVisible()))
-    await page.locator('#appearance-section summary').click();
-  await page.locator('#theme').selectOption('dark');
+  await page.locator('label:has(#card-click-details)').click();
+  await page.locator('label:has(#theme-dark)').click();
   await page
     .getByRole('button', { name: 'Save settings', exact: true })
     .click();
@@ -324,6 +322,37 @@ test('saves board preferences only after saving settings', async ({
   );
 });
 
+test('settings keyboard navigation and validation reveal invalid fields across tabs', async ({
+  page,
+}) => {
+  await openBoard(page);
+  await page.locator('#settings').click();
+  const save = page.getByRole('button', { name: 'Save settings' });
+  await expect(save).toBeDisabled();
+  await page.locator('#tab-general').press('ArrowRight');
+  await expect(page.locator('#tab-auto')).toBeFocused();
+  const delay = page.locator('#auto-resolve-delay');
+  await delay.fill('3601');
+  await page.locator('#tab-instances').click();
+  await page.locator('#add-instance').click();
+  const row = page.locator('.instance-row').last();
+  await row.locator('.instance-name').click();
+  await page.locator('#tab-general').click();
+  await save.click();
+  await expect(delay).toBeFocused();
+  await delay.fill('45');
+  await expect(page.locator('#auto .summary')).toContainText('45');
+  await page.locator('#max-user-messages').fill('0');
+  await expect(page.locator('#auto .summary')).toContainText('stay open');
+  await page.locator('#restore').click();
+  await expect(delay).toHaveValue('30');
+  await expect(page.locator('#max-user-messages')).toHaveValue('3');
+  await save.click();
+  await expect(row.getByLabel('Display name')).toBeFocused();
+  await page.locator('#cancel-settings').click();
+  await expect(page.locator('#settings-dialog')).not.toBeVisible();
+});
+
 test('keeps failed settings edits available for retry', async ({
   page,
   request,
@@ -333,7 +362,7 @@ test('keeps failed settings edits available for retry', async ({
   });
   await openBoard(page);
   await page.locator('#settings').click();
-  await page.locator('#auto-resolve-section summary').click();
+  await page.locator('#tab-auto').click();
   await page.locator('#auto-resolve-enabled').check();
   await page
     .getByRole('button', { name: 'Save settings', exact: true })
@@ -631,29 +660,40 @@ test('adds and removes a custom Codex instance through settings', async ({
 }) => {
   await openBoard(page);
   await page.locator('#settings').click();
-  await page.locator('#instances-section summary').click();
+  await page.locator('#tab-instances').click();
   await page.locator('#add-instance').click();
   const row = page.locator('.instance-row').last();
   await row.getByLabel('Display name', { exact: true }).fill('Secondary Codex');
   await row
     .getByLabel('Codex home', { exact: true })
     .fill('/workspace/demo-codex');
+  await row.getByText('Optional connections').click();
   await row
-    .getByLabel('Desktop profile folder (optional)', { exact: true })
+    .getByLabel('Desktop profile folder')
     .fill('/workspace/demo-profile');
   await page
     .getByRole('button', { name: 'Save settings', exact: true })
     .click();
   await expect(page.locator('#instance-filter option')).toHaveCount(3);
   await page.locator('#settings').click();
-  if (!(await page.locator('#add-instance').isVisible()))
-    await page.locator('#instances-section summary').click();
+  await page.locator('#tab-instances').click();
   await expect(page.locator('.instance-row')).toHaveCount(2);
+  await row.locator('.instance-name').click();
+  await expect(row.getByLabel('Display name')).toHaveValue('Secondary Codex');
+  const remove = row.getByRole('button', {
+    name: 'Remove instance',
+    exact: true,
+  });
+  await remove.click();
   await page
-    .locator('.instance-row')
-    .last()
-    .getByRole('button', { name: 'Remove instance', exact: true })
+    .locator('#instances')
+    .getByRole('button', { name: 'Undo' })
     .click();
+  await expect(
+    page.getByRole('button', { name: 'Save settings' }),
+  ).toBeDisabled();
+  if (!(await remove.isVisible())) await row.locator('.instance-name').click();
+  await remove.click();
   await page
     .getByRole('button', { name: 'Save settings', exact: true })
     .click();
@@ -735,14 +775,11 @@ test('imports legacy browser preferences once without writing them and preserves
   });
   expect(state.preferences).not.toHaveProperty('unrelated-setting');
   await page.locator('#settings').click();
-  await expect(page.locator('.settings-scope')).toHaveText(
-    'Card click, sound, and appearance preferences are saved on this board.',
-  );
+  await expect(page.locator('#theme-light')).toBeChecked();
   await expect(page.locator('#sound-enabled')).toBeChecked();
   await page.locator('#sound-enabled').uncheck();
-  await page.locator('#card-click-codex').check();
-  await page.locator('#appearance-section summary').click();
-  await page.locator('#theme').selectOption('system');
+  await page.locator('label:has(#card-click-codex)').click();
+  await page.locator('label:has(#theme-system)').click();
   await page
     .getByRole('button', { name: 'Save settings', exact: true })
     .click();
@@ -789,10 +826,9 @@ test('keeps failed durable preference selections editable and retries them befor
     },
   });
   await page.locator('#settings').click();
-  await page.locator('#card-click-details').check();
+  await page.locator('label:has(#card-click-details)').click();
   await page.locator('#sound-enabled').uncheck();
-  await page.locator('#appearance-section summary').click();
-  await page.locator('#theme').selectOption('dark');
+  await page.locator('label:has(#theme-dark)').click();
   await page
     .getByRole('button', { name: 'Save settings', exact: true })
     .click();
@@ -801,9 +837,9 @@ test('keeps failed durable preference selections editable and retries them befor
   );
   await expect(page.locator('#settings-dialog')).toBeVisible();
   await expect(page.locator('#card-click-details')).toBeChecked();
-  await expect(page.locator('#theme')).toHaveValue('dark');
+  await expect(page.locator('#theme-dark')).toBeChecked();
   await expect(page.locator('#sound-enabled')).not.toBeChecked();
-  await expect(page.locator('html')).toHaveAttribute('data-theme', 'system');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page
     .getByRole('button', { name: 'Save settings', exact: true })
     .click();

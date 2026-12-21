@@ -36,7 +36,6 @@ function deferred<T>() {
 let root: Root;
 let container: HTMLDivElement;
 const saved = vi.fn();
-let restoreAnimate: (() => void) | undefined;
 function board(): BoardSnapshot {
   return {
     serverNow: Date.now(),
@@ -85,16 +84,6 @@ function Harness({ snapshot }: { snapshot: BoardSnapshot }) {
 const el = <T extends HTMLElement>(id: string) =>
   container.querySelector<T>(`#${id}`)!;
 const click = (id: string) => act(() => el(id).click());
-async function select(id: string, value: string) {
-  await act(() => {
-    const input = el<HTMLSelectElement>(id);
-    Object.getOwnPropertyDescriptor(
-      HTMLSelectElement.prototype,
-      'value',
-    )!.set!.call(input, value);
-    input.dispatchEvent(new Event('change', { bubbles: true }));
-  });
-}
 async function submit() {
   await act(() => {
     el('settings-form').dispatchEvent(
@@ -139,8 +128,6 @@ beforeEach(() => {
 afterEach(async () => {
   await act(() => root.unmount());
   container.remove();
-  restoreAnimate?.();
-  restoreAnimate = undefined;
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   localStorage.clear();
@@ -150,19 +137,20 @@ it('keeps unsaved controls through background snapshots and discards them on can
   const snapshot = board();
   await act(() => root.render(<Harness snapshot={snapshot} />));
   await click('card-click-details');
-  await select('theme', 'dark');
+  await click('theme-dark');
   await act(() =>
     root.render(
       <Harness snapshot={{ ...snapshot, lastSync: '2026-12-09T12:00:00Z' }} />,
     ),
   );
   expect(el<HTMLInputElement>('card-click-details').checked).toBe(true);
-  expect(el<HTMLSelectElement>('theme').value).toBe('dark');
-  expect(document.documentElement.dataset.theme).toBe('system');
+  expect(el<HTMLInputElement>('theme-dark').checked).toBe(true);
+  expect(document.documentElement.dataset.theme).toBe('dark');
   await click('cancel-settings');
+  expect(document.documentElement.dataset.theme).toBe('system');
   await click('reopen');
   expect(el<HTMLInputElement>('card-click-codex').checked).toBe(true);
-  expect(el<HTMLSelectElement>('theme').value).toBe('system');
+  expect(el<HTMLInputElement>('theme-system').checked).toBe(true);
   expect(saved).not.toHaveBeenCalled();
 });
 
@@ -185,14 +173,14 @@ it('retains failed settings edits, then saves them in the existing endpoint orde
   await act(() => root.render(<Harness snapshot={board()} />));
   await click('auto-resolve-enabled');
   await click('card-click-details');
-  await select('theme', 'dark');
+  await click('theme-dark');
   await submit();
   expect(el('settings-error').textContent).toBe(
     'Please retry saving settings.',
   );
   expect(el<HTMLDialogElement>('settings-dialog').open).toBe(true);
   expect(el<HTMLInputElement>('auto-resolve-enabled').checked).toBe(true);
-  expect(document.documentElement.dataset.theme).toBe('system');
+  expect(document.documentElement.dataset.theme).toBe('dark');
   await submit();
   expect(requests.map((request) => request.path)).toEqual([
     '/api/instances',
@@ -222,6 +210,7 @@ it('blocks dismissal and editing while the save request is pending', async () =>
     ),
   );
   await act(() => root.render(<Harness snapshot={board()} />));
+  await click('sound-enabled');
   await submit();
   expect(el<HTMLButtonElement>('cancel-settings').disabled).toBe(true);
   expect(el<HTMLInputElement>('card-click-details').disabled).toBe(true);
@@ -234,163 +223,39 @@ it('blocks dismissal and editing while the save request is pending', async () =>
   await act(() => pending.resolve(new Response('{}', { status: 200 })));
 });
 
-function animatedSections() {
-  const media = Object.assign(new EventTarget(), { matches: false });
-  vi.stubGlobal('matchMedia', () => media);
-  const original = Object.getOwnPropertyDescriptor(
-    HTMLElement.prototype,
-    'animate',
-  );
-  restoreAnimate = () => {
-    if (original)
-      Object.defineProperty(HTMLElement.prototype, 'animate', original);
-    else delete (HTMLElement.prototype as Partial<HTMLElement>).animate;
-  };
-  const playbacks: {
-    frames: Keyframe[];
-    animation: {
-      cancel: ReturnType<typeof vi.fn>;
-      onfinish: (() => void) | null;
-    };
-  }[] = [];
-  Object.defineProperty(HTMLElement.prototype, 'animate', {
-    configurable: true,
-    value: vi.fn((frames: Keyframe[]) => {
-      const animation = {
-        cancel: vi.fn(),
-        onfinish: null as (() => void) | null,
-      };
-      playbacks.push({ frames, animation });
-      return animation as unknown as Animation;
-    }),
-  });
-  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(
-    function (this: HTMLElement) {
-      return {
-        x: 0,
-        y: 0,
-        left: 0,
-        top: 0,
-        right: 300,
-        bottom: 300,
-        width: 300,
-        height: this.classList.contains('settings-section-body') ? 240 : 100,
-        toJSON: () => ({}),
-      };
-    },
-  );
-  return { media, playbacks };
-}
-const toggleSection = () =>
-  act(() =>
-    el('auto-resolve-section').querySelector<HTMLElement>('summary')!.click(),
-  );
-
-it('opens a collapsed section for validation and cancels an in-flight close immediately', async () => {
-  const { playbacks } = animatedSections();
+it('counts edits across settings tabs and clears changes when values are restored', async () => {
   await act(() => root.render(<Harness snapshot={board()} />));
-  const section = el<HTMLDetailsElement>('auto-resolve-section');
-  const reveal = el('auto-resolve-section-content');
-  expect(section.open).toBe(false);
-  let openDuringValidation = false;
-  el('auto-resolve-delay').addEventListener(
-    'invalid',
-    () => {
-      openDuringValidation = section.open;
-    },
-    { once: true },
-  );
-  await act(() =>
-    el('auto-resolve-delay').dispatchEvent(
-      new Event('invalid', { cancelable: true }),
-    ),
-  );
-  expect(openDuringValidation).toBe(true);
-  expect(section.open).toBe(true);
-  expect(playbacks).toHaveLength(0);
-  await toggleSection();
-  expect(section.open).toBe(true);
-  expect(reveal.hasAttribute('inert')).toBe(true);
-  await act(() =>
-    el('auto-resolve-delay').dispatchEvent(
-      new Event('invalid', { cancelable: true }),
-    ),
-  );
-  expect(section.open).toBe(true);
-  expect(playbacks[0].animation.cancel).toHaveBeenCalled();
-  expect(reveal.style.overflow).toBe('');
-  expect(reveal.hasAttribute('inert')).toBe(false);
-});
-
-it('reverses section animations from the current height and settles the latest target', async () => {
-  const { playbacks } = animatedSections();
-  await act(() => root.render(<Harness snapshot={board()} />));
-  const section = el<HTMLDetailsElement>('auto-resolve-section');
-  const reveal = el('auto-resolve-section-content');
-  await toggleSection();
-  expect(reveal.style.overflow).toBe('hidden');
-  await act(() => el('auto-resolve-delay').focus());
-  await toggleSection();
-  expect(section.open).toBe(true);
-  expect(reveal.hasAttribute('inert')).toBe(true);
-  expect(document.activeElement).toBe(section.querySelector('summary'));
-  await toggleSection();
-  expect(playbacks[0].animation.cancel).toHaveBeenCalled();
-  expect(playbacks[1].animation.cancel).toHaveBeenCalled();
-  expect(playbacks[2].frames[0].height).toBe('100px');
-  await act(() => playbacks[2].animation.onfinish?.());
-  expect(section.open).toBe(true);
-  expect(reveal.hasAttribute('inert')).toBe(false);
-  expect(reveal.style.overflow).toBe('');
-  await toggleSection();
-  await act(() => playbacks[3].animation.onfinish?.());
-  expect(section.open).toBe(false);
-  expect(section.querySelector('summary')?.getAttribute('aria-expanded')).toBe(
-    'false',
-  );
-});
-
-it('settles active section motion and uses immediate toggles after reduced motion is enabled', async () => {
-  const { media, playbacks } = animatedSections();
-  await act(() => root.render(<Harness snapshot={board()} />));
-  await toggleSection();
-  await act(() => {
-    media.matches = true;
-    media.dispatchEvent(new Event('change'));
-  });
-  expect(playbacks[0].animation.cancel).toHaveBeenCalled();
-  expect(el('auto-resolve-section-content').style.overflow).toBe('');
-  expect(el<HTMLDetailsElement>('auto-resolve-section').open).toBe(true);
-  await toggleSection();
-  expect(el<HTMLDetailsElement>('auto-resolve-section').open).toBe(false);
-  expect(playbacks).toHaveLength(1);
-});
-
-it('settles section motion when the settings dialog closes and preserves expanded sections on reopening', async () => {
-  const { playbacks } = animatedSections();
-  await act(() => root.render(<Harness snapshot={board()} />));
-  await toggleSection();
-  await click('cancel-settings');
-  expect(playbacks[0].animation.cancel).toHaveBeenCalled();
-  expect(el('auto-resolve-section-content').style.overflow).toBe('');
-  await click('reopen');
-  expect(el<HTMLDetailsElement>('auto-resolve-section').open).toBe(true);
-  expect(playbacks).toHaveLength(1);
+  const save = el('settings-form').querySelector<HTMLButtonElement>(
+    'button[type=submit]',
+  )!;
+  expect(save.disabled).toBe(true);
+  await click('sound-enabled');
+  await click('tab-auto');
+  expect(el('general').hidden).toBe(true);
+  expect(el('auto').hidden).toBe(false);
+  await click('auto-resolve-enabled');
+  expect(el('changes').textContent).toBe('2 unsaved changes');
+  await click('auto-resolve-enabled');
+  await click('tab-general');
+  expect(el<HTMLInputElement>('sound-enabled').checked).toBe(false);
+  expect(el('changes').textContent).toBe('1 unsaved change');
+  await click('sound-enabled');
+  expect(save.disabled).toBe(true);
 });
 
 it('retains the preference draft after a durable save failure and requeues the selections on retry', async () => {
   persistence.error = new Error('Board preference request failed.');
   await act(() => root.render(<Harness snapshot={board()} />));
   await click('card-click-details');
-  await select('theme', 'dark');
+  await click('theme-dark');
   await submit();
   expect(el('settings-error').textContent).toBe(
     'Could not save board preferences. Check the board connection and try Save again.',
   );
   expect(el<HTMLDialogElement>('settings-dialog').open).toBe(true);
   expect(el<HTMLInputElement>('card-click-details').checked).toBe(true);
-  expect(el<HTMLSelectElement>('theme').value).toBe('dark');
-  expect(document.documentElement.dataset.theme).toBe('system');
+  expect(el<HTMLInputElement>('theme-dark').checked).toBe(true);
+  expect(document.documentElement.dataset.theme).toBe('dark');
   expect(saved).not.toHaveBeenCalled();
   persistence.error = null;
   await submit();
