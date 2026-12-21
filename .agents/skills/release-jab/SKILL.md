@@ -71,9 +71,11 @@ the issue and rechecking the exact candidate, including any rebuilt packages.
    event `workflow_dispatch`, branch `main`, the recorded full head SHA and
    title `Desktop packages (release)` or `Desktop packages (signed)` matching
    the requested mode. If main advanced before dispatch, stop and review the
-   new commit before retrying. Require `gh run watch RUN_ID --exit-status`
-   to succeed and verify all expected package jobs passed. Download artifacts
-   by that run ID into separate clean directories. Desktop only builds the packages.
+   new commit before retrying.
+   Monitor the jobs as described below. Normally require
+   `gh run watch RUN_ID --exit-status` to succeed and verify every expected
+   package job passed. The only exception is the documented queue cancellation
+   below. Download CI artifacts by run ID into separate clean directories.
 2. Verify package versions, architectures, smoke results and per-target checksums.
    Expect two DMGs, two Windows setup EXEs and two each of AppImage, DEB and RPM
    for x64 and ARM64. Select signed DMGs for signed releases. Keep helper binaries,
@@ -99,6 +101,42 @@ the issue and rechecking the exact candidate, including any rebuilt packages.
    mode and file hashes. Publish with gh release edit --draft=false. Confirm the
    public tag, URL and asset list. Reuse an already published matching release
    after verification. Leave any separate updater endpoint unchanged unless requested.
+
+## Handle a macOS packaging queue
+
+- For community `mode=release` dispatches, including retries, poll
+  `gh api --paginate repos/{owner}/{repo}/actions/runs/RUN_ID/jobs` every
+  10 seconds instead of blocking on run completion. Track each macOS
+  `package` job ID in the current attempt independently. If it stays
+  `queued` for **more than 60 seconds** from job creation (or first observed
+  queued if creation time is unavailable), recheck its status and start a
+  local build for that target immediately. Never substitute for running or
+  failed jobs, required checks, signed builds, or PR and push workflows.
+- Use a clean checkout of the recorded release SHA on macOS, with separate
+  build directories or sequential builds for the two targets. Follow
+  docs/release.md with Node 24, stable Rust and `npm ci`. Set `target` to
+  `aarch64-apple-darwin` or `x86_64-apple-darwin` from the queued job. Run
+  `rustup target add "$target"`, `scripts/package-desktop.sh "$target" release`,
+  `scripts/smoke-desktop.sh "src-tauri/target/$target/release/bundle/macos/JAB.app"`
+  in an isolated test account, and the workflow's dependency tree check.
+  Require a successful launch for that architecture (Rosetta for Intel on
+  Apple Silicon). Generate and verify SHA256SUMS in the target's bundle/dmg
+  directory. Record the SHA, target, size report, smoke results and hash.
+- `gh run cancel RUN_ID` cancels the entire dispatch. Keep monitoring while
+  building. Wait for frontend, native, check, both WSL helpers, Windows,
+  Linux and any other non-replaced jobs to pass. Download and verify their
+  package artifacts. Once all replacements are verified, refresh the run
+  identity, attempt and jobs immediately before cancellation. Cancel only
+  if the sole unfinished jobs are still queued macOS packages with verified
+  replacements. If a job starts meanwhile, require its success and use its
+  CI artifact. If the run finishes normally, use the normal success path.
+- Confirm the final job results. Accept a cancelled run only when this
+  deliberate cancellation affected exactly the recorded queued job IDs
+  and all other expected jobs passed. Record the run link, job IDs, queue
+  durations and local evidence. Any failure, unexpected cancellation or
+  missing evidence triggers the stop rule above. Stage one verified DMG per
+  target alongside the CI installers and continue at publication step 2,
+  including both mounted-image checks and draft download verification.
 
 ## Upgrade this Mac
 
