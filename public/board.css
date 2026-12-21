@@ -694,6 +694,9 @@ body { min-width:280px; }
 .task-editor-actions .icon-btn{width:24px;height:26px}
 .task-editor-actions .icon{width:14px;height:14px}
 .task-editor-actions button[type=submit]{color:var(--green)}
+.task-editor-actions .clear-note{margin-inline-end:4px}
+.task-editor-actions .clear-note:enabled:is(:hover,:focus-visible){background:var(--tint);color:var(--accent)}
+.task-editor-actions .clear-note:disabled{opacity:.35;color:var(--muted);background:none;cursor:default}
 .task-editor-error{grid-column:1/-1;color:var(--amber);font-size:12px;margin-top:6px}
 .drawer .task-note-area{margin:8px 0 18px}
 .drawer .task-note{font-size:14px}

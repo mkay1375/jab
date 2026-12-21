@@ -198,10 +198,12 @@ Choose the **Add note / Edit note** icon, or click an existing note, to edit
 board context. Cards without notes use no extra row. In task details,
 **Add note** remains beneath the title.
 Use the tick or Ctrl/Cmd+Enter to save a note and the cross or Escape to cancel.
-Clear its text and save to remove it. Longer notes have a three-line preview with
+Choose the **Clear note** eraser beside the tick to empty the draft. Save to remove
+the note or cancel to keep the saved text. The eraser is disabled when the draft is empty.
+Longer notes have a three-line preview with
 **Show more**.
 Notes are searchable and saved locally with the board. Editing a note leaves the Codex conversation unchanged.
 
 Screenshots with synthetic tasks: [compact cards](images/compact-notes-light.jpg),
-[note editor](images/compact-notes-editor-dark.jpg), and
+[note editor with Clear note](images/clear-note.png), and
 [mobile editor](images/compact-notes-mobile-light.jpg).

@@ -103,6 +103,7 @@ test('keeps direct task actions and inline editing stable through pushed snapsho
   ).toBeVisible();
   await card.getByRole('button', { name: /^Rename task(?::|$)/ }).click();
   const title = card.getByRole('textbox', { name: 'Task title', exact: true });
+  await expect(card.getByRole('button', { name: 'Clear note' })).toHaveCount(0);
   await title.fill('Preserve accessible shortcuts');
   await request.post(`${fixtureUrl}/__fixture/update`, {
     data: { board: { lastSync: Date.now() } },
@@ -117,6 +118,40 @@ test('keeps direct task actions and inline editing stable through pushed snapsho
   await expect(card.locator('.task-note')).toContainText(
     'Keep the same appearance.',
   );
+});
+
+test('clears only the note draft until saved from the card or details', async ({
+  page,
+}) => {
+  await openBoard(page);
+  const card = taskCard(page, 'demo-running');
+  await cardAction(page, 'demo-running', 'Edit note');
+  const note = card.getByRole('textbox', { name: 'Task note' });
+  const clear = card.getByRole('button', { name: 'Clear note' });
+  await note.fill('Unsaved draft');
+  await clear.click();
+  await expect(note).toBeFocused();
+  await expect(note).toHaveValue('');
+  await expect(clear).toBeDisabled();
+  await note.press('ControlOrMeta+z');
+  await expect(note).toHaveValue('Unsaved draft');
+  await clear.click();
+  await card.getByRole('button', { name: 'Cancel editing' }).click();
+  await expect(card.locator('.task-note')).toHaveText(
+    'Keep shortcuts consistent across views.',
+  );
+
+  await cardAction(page, 'demo-running', 'Open details');
+  const drawer = page.locator('#detail-dialog');
+  await drawer.locator('.task-note').click();
+  await drawer.getByRole('button', { name: 'Clear note' }).click();
+  await drawer.getByRole('button', { name: 'Save note' }).click();
+  await expect(drawer.locator('.task-note')).toHaveText('Add note');
+  await page.reload();
+  await cardAction(page, 'demo-running', 'Add note');
+  await expect(clear).toBeDisabled();
+  await note.fill('Replacement');
+  await expect(clear).toBeEnabled();
 });
 
 test('opens task details, reads saved chat, and loads earlier messages', async ({
