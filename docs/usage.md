@@ -24,6 +24,8 @@ On macOS, click a task card or task name in List to open its linked chat in Code
 
 Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Results combine the live and saved project lists with existing folders from Codex configuration and chat history, including archived chats. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Project lists are cached for one minute; **Refresh** reloads them immediately. If an instance is unavailable, available projects remain searchable.
 
+[View project search results ordered by recent activity](images/project-finder.png).
+
 Start conversations and respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
 
 **Open Terminal** on a task card, list row, or in task details opens macOS Terminal in that task’s saved working directory, including its worktree. The folder must still exist on the Mac.
