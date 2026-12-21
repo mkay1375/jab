@@ -409,9 +409,6 @@ dialog.tag-picker::backdrop {
   margin: 8px;
   overflow-wrap: anywhere;
 }
-.card-top-row:has(.thread-badge) .tag-trigger span {
-  display: none;
-}
 .list-head {
   padding-right: 141px;
 }

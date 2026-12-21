@@ -215,7 +215,8 @@ export function TagPicker({
   const { pin } = useTags();
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
-  const label = task.tagIds?.length ? 'Edit tags' : 'Add tag';
+  const hasTags = !!task.tagIds?.length;
+  const label = hasTags ? 'Edit tags' : 'Add tag';
   useLayoutEffect(() => {
     if (!open) return;
     pin(task.id);
@@ -250,11 +251,7 @@ export function TagPicker({
         }}
       >
         <Tag className="icon" />
-        {location === 'detail' ? (
-          label
-        ) : !task.tagIds?.length && location === 'card' ? (
-          <span>Add tag</span>
-        ) : null}
+        {location === 'detail' && hasTags && label}
       </button>
       {open && <TagDialog task={task} trigger={trigger} close={close} />}
     </>

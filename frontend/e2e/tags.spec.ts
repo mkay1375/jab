@@ -27,7 +27,9 @@ test('task tags survive reload, filter both views and keep the toolbar order', a
   ]);
   expect(positions[0][1]).toBeLessThan(positions[1][1]);
   expect(positions[1][1]).toBeLessThan(positions[2][1]);
-  await card.locator('.tag-trigger').click();
+  const trigger = card.getByRole('button', { name: /^Add tag for / });
+  await expect(trigger).toHaveText('');
+  await trigger.click();
   for (const name of ['Frontend', 'Bug']) {
     await picker.getByRole('button', { name: 'New tag' }).click();
     await picker.locator('#tag-name').fill(name);
