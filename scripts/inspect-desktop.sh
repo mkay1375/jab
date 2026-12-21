@@ -20,6 +20,17 @@ app="$bundle/macos/JAB.app"
 exe="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
 [[ "$(lipo -archs "$exe")" == "$arch" ]]
 [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.mkay1375.jab ]]
+# Verify the delivered bundle too. A linker signature alone leaves resources unsealed.
+codesign --verify --deep --strict "$app"
+(
+  mount=$(mktemp -d)
+  trap 'rmdir "$mount"' EXIT
+  hdiutil attach -readonly -nobrowse -mountpoint "$mount" "${images[0]}" >&2
+  trap 'hdiutil detach "$mount" >&2 && rmdir "$mount"' EXIT
+  codesign --verify --deep --strict "$mount/JAB.app"
+  cmp "$app/Contents/Info.plist" "$mount/JAB.app/Contents/Info.plist"
+  cmp "$exe" "$mount/JAB.app/Contents/MacOS/$(basename "$exe")"
+)
 if otool -L "$exe" | grep -Ei 'lib(node|v8)|electron|chromium|/opt/homebrew/|/usr/local/'; then
   echo "Unexpected runtime linkage" >&2
   exit 1

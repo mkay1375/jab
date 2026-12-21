@@ -27,6 +27,10 @@ Inspect the tree for multiple async runtimes or TLS implementations. For a singl
 
 Each run replaces `src-tauri/target/sizes-<target>.tsv`. Preserve this file before another run. Columns record exact logical file bytes for the executable, all regular files inside the installed .app including that executable, and the compressed DMG. Comparison builds overwrite one another. Baseline uses release optimization 3, no explicit LTO, 16 codegen units and no stripping. The z and s builds each enable full LTO, one codegen unit and stripping. Compare profiles using the same compiler and signing mode. Before selecting a smaller build, repeat the launch and recovery tests with it. A cross-build alone provides no launch evidence.
 
+## macOS bundle signatures
+
+Community builds use the Tauri signing identity `-` to ad hoc sign the complete app before creating the DMG. The protected build overrides it with the configured Developer ID identity. The inspector runs `codesign --verify --deep --strict` on both the build output and the app mounted read-only from the DMG. It compares their executables and property lists. A successful launch alone cannot establish bundle integrity. The workflow retains the `unsigned-` artifact prefix for community packages.
+
 ## Smoke test
 
 On a disposable Mac account with no real chats, credentials or other running board, disconnect networking, mount the matching DMG and drag the app into Applications. Run the following from the checkout on the test machine.
@@ -53,7 +57,7 @@ Only manual runs also build the WSL helper and package and smoke-test all deskto
 
 1. Store the base64-encoded Developer ID Application certificate and private key export (.p12) in `APPLE_CERTIFICATE`. Use separate environment secrets `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, `APPLE_ID` and `APPLE_PASSWORD` (Apple app-specific password).
 2. Provision a separate password-protected Tauri updater key pair offline using the Tauri signer. Back it up outside the repository. Store the private key contents and password in the environment secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Supply the public key contents in the environment variable `JAB_UPDATER_KEY` and an HTTPS update endpoint in `JAB_UPDATER_URL`. Builds without this configuration disable updates.
-3. After versioning and reviewing main, manually dispatch Desktop with mode signed. Both unsigned targets must pass before the environment approval. Each protected job signs, notarizes and checks the app, requests a notarization ticket for the DMG and staples it. Download the signed DMG, .app.tar.gz, .sig and byte report for each target. No job publishes a release or changes the update endpoint.
+3. After versioning and reviewing main, manually dispatch Desktop with mode signed. Both community targets must pass before the environment approval. Each protected job signs, notarizes and checks the app, requests a notarization ticket for the DMG and staples it. Download the signed DMG, .app.tar.gz, .sig and byte report for each target. No job publishes a release or changes the update endpoint.
 4. Before separate publication, verify both downloads with Gatekeeper on clean Macs. Test a staging feed with disposable keys, an increased version and the matching target entries `darwin-aarch64` and `darwin-x86_64`. Pair an archive with a signature from a different build and verify rejection and unchanged installed version after relaunch. Test the correct pair next. Keep architecture-specific URLs separate even if archive names match. Never distribute signing secrets with the app.
 
 ## Initial release measurements
@@ -83,7 +87,7 @@ Both comparisons favored z with full LTO, one codegen unit and symbol stripping.
 
 ## Windows and Linux packages
 
-Desktop runs separate x64 and ARM64 jobs for each OS. The unsigned macOS jobs use Apple Silicon and Intel runners. Windows jobs use Windows Server 2025 and Windows 11 ARM. Linux jobs use Ubuntu 22.04 on each architecture. Use the same CPU for development builds, especially for [AppImage](https://v2.tauri.app/distribute/appimage/). The platform config files keep the identifier and embedded frontend shared across targets.
+Desktop runs separate x64 and ARM64 jobs for each OS. The community macOS jobs use Apple Silicon and Intel runners. Windows jobs use Windows Server 2025 and Windows 11 ARM. Linux jobs use Ubuntu 22.04 on each architecture. Use the same CPU for development builds, especially for [AppImage](https://v2.tauri.app/distribute/appimage/). The platform config files keep the identifier and embedded frontend shared across targets.
 
 - Windows 11 requires the Evergreen WebView2 Runtime. Install it before offline setup. The per-user NSIS installer can bootstrap it online if missing. Install the matching CPU package with JAB closed. Keep the bundled Linux executable beside the app, even when WSL is disabled.
 - Linux targets Ubuntu 22.04 or newer with GTK 3 and WebKitGTK 4.1. Use the DEB on Ubuntu, or mark the AppImage executable and run it with FUSE 2 available. The RPM targets compatible Fedora systems with WebKitGTK 4.1 and glibc 2.35 or newer. Validate dependency resolution on the target distribution before release. The CI extraction test alone does not establish Fedora or Debian support.

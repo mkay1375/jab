@@ -24,7 +24,11 @@ Download the x64 or ARM64 package from [GitHub Releases](https://github.com/mkay
 
 ### macOS
 
-**macOS users should skip JAB 0.2.5.** Both DMGs fail strict code signature verification. The Apple Silicon executable has a linker-generated ad hoc signature that leaves the app bundle unsealed. The Intel app is unsigned. Keep your existing installation.
+Download JAB 0.2.6 for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.2.6/JAB_0.2.6_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.2.6/JAB_0.2.6_x86_64.dmg). Requires macOS 13 or later. Skip the 0.2.5 DMGs, which failed bundle signature verification.
+
+Quit JAB, open the disk image, drag **JAB** to **Applications** and eject the image. Keep the existing data directory when upgrading.
+
+These community builds use ad hoc signatures without Apple Developer ID signing or notarization. Gatekeeper may block the app. **Stop if macOS reports damage or malware.** See [Apple’s guidance on opening apps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
 
 ## Guides
 

@@ -35,7 +35,7 @@ case "$mode" in
     done
     [[ "$JAB_UPDATER_URL" == https://* ]]
     config=$(node -e 'console.log(JSON.stringify({
-      bundle: {createUpdaterArtifacts: true},
+      bundle: {createUpdaterArtifacts: true, macOS: {signingIdentity: process.env.APPLE_SIGNING_IDENTITY}},
       plugins: {updater: {pubkey: process.env.JAB_UPDATER_KEY, endpoints: [process.env.JAB_UPDATER_URL]}}
     }))')
     build_variant signed --config "$config"
