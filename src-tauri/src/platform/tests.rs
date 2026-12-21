@@ -162,3 +162,67 @@ fn accept_drive_paths_but_reject_foreign_sqlite_homes() {
     assert!(!absolute("/home/demo/.codex"));
     assert!(!absolute(r"D:relative"));
 }
+
+#[test]
+fn live_projects_do_not_hide_saved_or_legacy_roots() {
+    let dir = tempfile::tempdir().unwrap();
+    let shared = dir.path().join("shared");
+    let remote = [json!({"name":"Live","roots":[{"path":shared}]})];
+    let saved = json!({
+        "project-order":["recent"],
+        "local-projects":{
+            "recent":{"name":"Saved","rootPaths":[shared]},
+            "older":{"name":"Old","rootPaths":[dir.path().join("old")]}
+        },
+        "electron-saved-workspace-roots":[shared,dir.path().join("legacy"),"relative"]
+    });
+    let rows = projects::catalog(&json!({"id":"personal"}), &remote, &saved, &[], &[]);
+    let names: Vec<_> = rows
+        .iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["legacy", "Old", "Live"]);
+}
+
+#[test]
+fn project_search_merges_existing_config_and_history_folders() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let profile = json!({"id":"personal","home":home,"enabled":true});
+    let config = home.join("config.toml");
+    for name in ["configured.folder", "history", "shared"] {
+        fs::create_dir(home.join(name)).unwrap();
+    }
+    fs::write(
+        &config,
+        format!(
+            "[projects.{}]\n[projects.{}]\n[projects.{}]\n",
+            json!(home.join("configured.folder")),
+            json!(home.join("shared")),
+            json!(home.join("deleted"))
+        ),
+    )
+    .unwrap();
+    let db = rusqlite::Connection::open(home.join("state_5.sqlite")).unwrap();
+    db.execute_batch("CREATE TABLE threads(cwd TEXT, updated_at INTEGER, archived INTEGER)")
+        .unwrap();
+    for (name, time) in [
+        ("history", 3),
+        ("shared", 9),
+        ("shared", 1),
+        ("deleted", 11),
+    ] {
+        db.execute(
+            "INSERT INTO threads VALUES (?, ?, 1)",
+            rusqlite::params![home.join(name).to_str(), time],
+        )
+        .unwrap();
+    }
+    let rows = projects(&profile).unwrap();
+    assert_eq!(rows.as_array().unwrap().len(), 3);
+    assert_eq!(rows[0]["name"], "configured.folder");
+    assert_eq!(rows[1]["lastUsed"], 3);
+    assert_eq!(rows[2]["lastUsed"], 9);
+    fs::write(config, "invalid = [").unwrap();
+    assert_eq!(projects(&profile).unwrap().as_array().unwrap().len(), 2);
+}

@@ -35,7 +35,8 @@ record!(Project {
     environment_id: String,
     name: String,
     path: String,
-    project_open_url: Value
+    project_open_url: Value,
+    last_used: Option<i64>
 });
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]

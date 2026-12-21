@@ -74,6 +74,19 @@ fn db(profile: &Value, prefix: &str) -> Result<Option<Connection>> {
     Ok(Some(conn))
 }
 
+pub fn project_activity(profile: &Value) -> Result<Vec<(String, i64)>> {
+    let Some(state) = db(profile, "state_")? else {
+        return Ok(vec![]);
+    };
+    let mut query = state.prepare(
+        "SELECT cwd, MAX(updated_at) FROM threads
+         WHERE typeof(cwd) = 'text' AND typeof(updated_at) = 'integer'
+         GROUP BY cwd",
+    )?;
+    let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 fn chat(item: &Value) -> Option<Value> {
     match s(&item["type"]) {
         "agentMessage" => {
