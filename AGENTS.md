@@ -30,6 +30,8 @@ Run targeted checks by default without waiting for a user request. Choose checks
 Reuse installed dependencies and build caches when valid. Batch checks at task completion and rerun only those affected by later edits or needed to diagnose failures. Confirm filtered runs exercised the intended tests. Keep output to summaries and relevant failures. Report what ran and any validation gaps.
 
 ## CI and Releases
+Follow the [versioning guide](docs/release.md#versioning) when choosing or updating a release version. Leave version bumps to release preparation.
+
 Rely on GitHub Actions for full frontend, native, formatting and Playwright checks on pull requests and pushes to `main`. Avoid duplicating the full CI suite locally for routine submissions. Reserve desktop packaging and installation smoke checks for release preparation or changes affecting packaging or installation. Follow `docs/release.md` for those checks.
 
 ## Coding Style & Naming Conventions

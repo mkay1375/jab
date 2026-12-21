@@ -2,6 +2,32 @@
 
 The macOS bundle identifier is `com.mkay1375.jab`. Keep it stable across upgrades. Both builds require macOS 13 or later. Use a clean macOS build machine with Apple developer tools, Node 24, npm and stable Rust via rustup.
 
+## Versioning
+
+Choose a version during release preparation. Leave versions unchanged in routine feature, fix and documentation PRs.
+
+1. Use the version the user requested. Otherwise, reuse a newer version already prepared for this release. Resume the same release after a failed build or installation.
+2. If no version is set for the release, review all changes since the latest published stable tag. Use the largest applicable bump in the table below. Documentation alone needs no app release.
+3. Check remote tags and GitHub releases, including drafts, for collisions before editing. Resume a matching draft only for the same release commit. Never move a published tag or replace published artifacts. Ship corrections under a new version.
+
+| Change | Example starting from `0.2.6` |
+| --- | --- |
+| Patch for bug fixes, packaging repairs or visual polish that preserves the workflow | `0.2.7` |
+| Minor for a new capability such as merging tags, a substantial workflow change or a breaking change before 1.0 | `0.3.0` |
+| First stable release when maintainers explicitly declare JAB stable | `1.0.0` |
+
+For breaking changes, describe the impact and upgrade steps in the release notes. After 1.0, bump the major version for incompatible changes, minor for compatible features and patch for compatible fixes.
+
+For a release candidate, append `-rc.1` to the intended version. Advance from `0.3.0-rc.1` to `0.3.0-rc.2` for another candidate or to `0.3.0` for the final release.
+
+### Keep release files in sync
+
+Use the bare version in files and prefix the Git tag with `v` (for example, `0.3.0` and `v0.3.0`). Verify these together before committing the bump.
+
+- Match `package.json`, both the top-level and root package versions in `package-lock.json`, and `src-tauri/tauri.conf.json`.
+- In `src-tauri/` and `src-tauri/wsl-helper/`, match each `Cargo.toml` package version to its own `Cargo.lock` entry (`jab` and `jab-wsl`, respectively).
+- For a stable release, check the displayed version, tag and installer filenames in `README.md` and `docs/setup.md`. Keep historical warnings intact.
+
 ## Local checks and size reports
 
 ```sh

@@ -33,12 +33,9 @@ the issue and rechecking the exact candidate, including any rebuilt packages.
   authentication and the origin repository (normally mkay1375/jab). Fetch main and tags.
   Inspect GitHub releases including drafts and compare the last published tag with
   the proposed changes. Resolve ambiguous scope before including unrelated work.
-- Use the requested version, otherwise reuse an already prepared newer version or
-  increment the stable patch for a routine fix. Use X.Y.Z in files and vX.Y.Z on
-  GitHub. Check for collisions before editing. Align package.json and its lockfile,
-  src-tauri/tauri.conf.json, both Cargo.toml files and their Cargo.lock package
-  entries under src-tauri and src-tauri/wsl-helper. Update versioned downloads
-  and accurate signing statements in README.md and docs/setup.md.
+- Follow the [versioning guide](../../../docs/release.md#versioning) to select
+  the version, check for collisions and synchronize release files. Verify the
+  signing statements in README.md and docs/setup.md.
 - Check the distribution plan against the current release and docs/release.md.
   The existing community packages use ad hoc macOS signing and unsigned Windows
   and Linux builds. Keep that channel clearly labeled when continuing it.
