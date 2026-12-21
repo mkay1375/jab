@@ -261,7 +261,7 @@ fn task_tags_survive_sync_and_restart_and_delete_across_history() -> Result<()> 
     let updated = tag(json!({"action":"update","id":id,"name":"Fix","color":"Amber"}))?;
     assert_eq!(
         updated["tags"],
-        json!([{"id":id,"name":"Fix","color":"Amber"}])
+        json!([{"id":id,"name":"Fix","color":"Amber","taskCount":2,"overlaps":{}}])
     );
     let more = create(&active, "UI", "Blue")?;
     let ui = &more["tags"][1]["id"];
@@ -279,7 +279,10 @@ fn task_tags_survive_sync_and_restart_and_delete_across_history() -> Result<()> 
     let after = b.snapshot()?;
     assert_eq!(after["tasks"][0]["note"], "Keep");
     assert_eq!(after["tasks"][0]["tagIds"], json!([ui]));
-    assert_eq!(after["tags"], json!([more["tags"][1]]));
+    assert_eq!(
+        after["tags"],
+        json!([{"id":ui,"name":"UI","color":"Blue","taskCount":1,"overlaps":{}}])
+    );
     assert_eq!(b.find("demo-old")?["tagIds"], json!([]));
     Ok(())
 }
@@ -411,5 +414,64 @@ fn columns_persist_and_move_hidden_tasks_atomically() -> Result<()> {
     )?)?;
     assert_eq!(b.find(text(&first))?["columnId"], "custom-review");
     assert_eq!(b.find(text(&first))?["note"], "Keep");
+    Ok(())
+}
+
+#[test]
+fn task_tags_bulk_save_rollback_and_merge_across_history() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = json!({"id":"demo","enabled":true,"name":"Demo"});
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![profile.clone()];
+    b.merge(
+        &profile,
+        vec![
+            json!({"threadId":"active","updatedAt":now()/1000}),
+            json!({"threadId":"old","updatedAt":1,"note":"Keep"}),
+        ],
+        &HashMap::new(),
+    )?;
+    let active = b.find("demo-active")?["id"].clone();
+    let old = b.find("demo-old")?["id"].clone();
+    let apply = |board: &mut Board, body| board.change_tag(serde_json::from_value(body)?);
+    let save = |add| json!({"action":"save","name":"Source","color":"Blue","add":add,"remove":[]});
+    assert!(apply(&mut b, save(json!([old, "missing"]))).is_err());
+    assert!(b.tags()?.is_empty());
+    assert!(b.find("demo-old")?["tagIds"].is_null());
+    apply(&mut b, save(json!([active, old])))?;
+    apply(
+        &mut b,
+        json!({"action":"save","name":"Target","color":"Pink","add":[],"remove":[]}),
+    )?;
+    let initial = b.snapshot()?;
+    let source = &initial["tags"][0]["id"];
+    let target = &initial["tags"][1]["id"];
+    assert_eq!(initial["tags"][0]["taskCount"], 2);
+    assert_eq!(initial["tags"][1]["taskCount"], 0);
+    assert_eq!(initial["tasks"].as_array().unwrap().len(), 1);
+    let edit = |add, remove| json!({"action":"save","id":target,"name":"Kept","color":"Teal","add":add,"remove":remove});
+    assert!(apply(&mut b, edit(json!([active]), json!(["missing"]))).is_err());
+    assert_eq!(b.snapshot()?["tasks"][0]["tagIds"], json!([source]));
+    assert_eq!(b.snapshot()?["tags"], initial["tags"]);
+    apply(&mut b, edit(json!([old]), json!([])))?;
+    apply(&mut b, edit(json!([active]), json!([old])))?;
+    let tagged = b.snapshot()?;
+    assert_eq!(tagged["tags"][1]["overlaps"][source.as_str().unwrap()], 1);
+    assert_eq!(tagged["tags"][0]["overlaps"][target.as_str().unwrap()], 1);
+    let merge = |id: &Value, target: &Value| json!({"action":"merge","id":id,"target":target});
+    assert!(apply(&mut b, merge(source, source)).is_err());
+    assert!(apply(&mut b, merge(source, &json!("unknown"))).is_err());
+    apply(&mut b, merge(source, target))?;
+    assert!(b.store.setting("task-tags")?[0].get("taskCount").is_none());
+    drop(b);
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![profile];
+    assert_eq!(
+        b.snapshot()?["tags"],
+        json!([{"id":target,"name":"Kept","color":"Teal","overlaps":{},"taskCount":2}])
+    );
+    assert_eq!(b.find("demo-active")?["tagIds"], json!([target]));
+    assert_eq!(b.find("demo-old")?["tagIds"], json!([target]));
+    assert_eq!(b.find("demo-old")?["note"], "Keep");
     Ok(())
 }

@@ -48,6 +48,7 @@ pub struct MergeResult {
 
 pub struct Board {
     pub store: Store,
+    pub(crate) tag_cache: std::cell::OnceCell<Vec<crate::tags::SnapshotTag>>,
     pub profiles: Vec<Value>,
     pub settings: Settings,
     pub revision: u64,
@@ -77,7 +78,7 @@ pub struct Snapshot {
     moved_task_ids: Option<Vec<String>>,
     instances: Value,
     auto_resolve: Settings,
-    tags: Vec<crate::tags::Tag>,
+    tags: Vec<crate::tags::SnapshotTag>,
     tasks: Vec<Value>,
 }
 fn public_pull(p: &Value) -> Value {
@@ -145,6 +146,7 @@ impl Board {
             syncing: false,
             github: false,
             pull_checks: HashMap::new(),
+            tag_cache: Default::default(),
         })
     }
     pub fn since(&self) -> i64 {
