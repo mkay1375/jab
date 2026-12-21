@@ -1,0 +1,28 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["heading", "lead", "items", "next"],
+  "properties": {
+    "heading": {"type":"string"},
+    "lead": {"type":"string"},
+    "items": {
+      "type":"array",
+      "items":{
+        "type":"object", "additionalProperties":false,
+        "required":["id","detail"],
+        "properties":{"id":{"type":"string"},"detail":{"type":"string"}}
+      }
+    },
+    "next": {
+      "type":"array",
+      "items":{
+        "type":"object", "additionalProperties":false,
+        "required":["id","title","detail","level"],
+        "properties":{
+          "id":{"type":"string"},"title":{"type":"string"},"detail":{"type":"string"},
+          "level":{"type":"string","enum":["Confirmed","Likely","Suggested"]}
+        }
+      }
+    }
+  }
+}

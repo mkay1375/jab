@@ -14,6 +14,24 @@ To receive alerts, open **Board settings → General**, turn on **Desktop notifi
 
 A chat appears in **Open** when the board discovers it. When GitHub confirms its linked PR was closed or merged, it shows a cancellable countdown before moving to **Resolved**. In **Board settings → Auto-resolve**, turn off **Auto-resolve closed or merged PRs** to keep these tasks open. This option is on by default and covers both merged PRs and PRs closed without merging. Turning it off cancels pending PR countdowns and prevents quick-answer rules from resolving closed or merged PR tasks; tasks already marked or auto-resolved stay resolved. Completed answers that take less than two minutes get a 30-second progress bar by default before moving to **Resolved** automatically; use **Cancel** to keep one in **Open**. In **Board settings**, you can change the countdown (1–3600 seconds), set the short-task limit (1–86400 seconds, default 120), set the maximum user messages per session (0–1000000, default 3), or disable auto-resolve. Sessions with more than the configured message count stay open even when their latest answer is quick; closed or merged PRs still qualify regardless of message count when their option is enabled. Set the maximum to 0 to keep user conversations open. Lowering it cancels time-based countdowns that exceed the new limit. Existing saved countdown preferences are preserved. Settings persist across restarts. Delay changes apply to new countdowns; disabling cancels pending countdowns.
 
+## Daily briefing
+
+Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. WSL instances can contribute context when enabled but cannot run the briefing.
+
+Select **Daily briefing** in the sidebar and choose **Generate**. A selected sidebar project narrows the report. Other board filters do not apply. JAB uses cached tasks, so use **Load more history** on the task board first if yesterday is missing. Custom and overridden homes need a fresh sync after upgrading. No database migration or historical reconstruction is required.
+
+- **Done yesterday** uses the previous local calendar day. JAB checks merge times and manual resolutions recorded since this version. Completed turns and automatically closed tasks alone do not prove delivery.
+- **Still open** includes carryover and work on hold. Missing reasons are marked unknown.
+- **What’s next** ranks up to three actions. Confirmed means an explicit request, Likely indicates an inference and Suggested is tentative. Use **View evidence** to check the source. Task details are available for loaded tasks.
+
+Generation sends titles, project and instance names, statuses, recent resolution events and PR details to Codex through the chosen account. Notes, recent chat excerpts and including other syncing instances are separate opt-ins. Changing the participating homes or enabled sources can require selecting the generator again. The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation can consume Codex usage. It never replies to an existing chat.
+
+JAB includes up to 60 tasks, prioritizing recorded completions and requests or failures, then recent activity. Optional notes are limited to 600 characters each. Chat context takes up to two messages of 600 characters each from up to 12 unfinished tasks. Check warnings for incomplete context.
+
+**Copy** copies Markdown. The date control opens earlier reports for the same project and settings. JAB stores up to 30 reports across all scopes in its private database, including source evidence. Changing settings or turning briefings off hides previous reports without deleting them. Regenerating replaces today’s matching report only after success.
+
+[Desktop briefing](images/daily-briefing.png) · [Narrow dark view](images/briefing-mobile.png) · [Briefing settings](images/briefing-settings.png)
+
 ## Opening chats and projects
 
 On macOS, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **General → Card and list clicks** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.

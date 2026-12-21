@@ -454,7 +454,7 @@ export function BriefingPanel({
         id="briefing-other"
         title="Include other instances"
         icon={<Layers className="icon" aria-hidden="true" />}
-        help="Include all syncing instances, even ones you enable later."
+        help="Include all currently syncing instances. Changes require a new selection."
         disabled={saving || !selected}
         checked={value.other}
         onChange={(other) => onChange({ ...value, other })}
@@ -469,8 +469,8 @@ export function BriefingPanel({
             <>
               When you generate a briefing, JAB sends task details and selected
               context from{' '}
-              {value.other ? 'all enabled instances' : 'this instance only'} to
-              Codex through <strong>{selected.name}</strong>.
+              {value.other ? 'all enabled instances' : 'this instance only'} to{' '}
+              <strong>{selected.name}</strong> for processing.
             </>
           ) : (
             'Briefings are off. Choose an instance to enable on-demand generation.'

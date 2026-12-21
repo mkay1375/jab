@@ -1,3 +1,4 @@
+import { syntheticBriefing } from './briefing.mjs';
 import { createServer } from 'node:http';
 import { preferenceKeys } from '../../public/preferences.js';
 
@@ -91,6 +92,7 @@ function updateTagCounts(board) {
 
 export async function startFixtureServer(port = 4199) {
   let board = createSnapshot();
+  const reports = new Map();
   let calls = [];
   let failures = {};
   let delays = {};
@@ -130,6 +132,7 @@ export async function startFixtureServer(port = 4199) {
       if (url.pathname === '/__fixture/reset') {
         generation++;
         board = createSnapshot();
+        reports.clear();
         calls = [];
         failures = {};
         delays = {};
@@ -203,6 +206,22 @@ export async function startFixtureServer(port = 4199) {
           if (importing) preferencesImported = true;
         }
         return json(preferences);
+      }
+      if (url.pathname === '/api/briefing/settings') {
+        board.briefing = data;
+        reports.clear();
+        publish();
+        return json(board);
+      }
+      if (
+        ['/api/briefing/history', '/api/briefing/generate'].includes(
+          url.pathname,
+        )
+      ) {
+        const today = new Date().toLocaleDateString('sv-SE');
+        if (url.pathname.endsWith('/generate'))
+          reports.set(data.project, [syntheticBriefing(board, today)]);
+        return json({ today, reports: reports.get(data.project) || [] });
       }
       if (url.pathname === '/api/board') return json(board);
       if (url.pathname === '/api/projects')

@@ -250,6 +250,12 @@ impl Engine {
         let mut reply = None;
         match action {
             "board" => return b.snapshot(),
+            "briefing_settings" => crate::briefing::configure(&b, serde_json::from_value(v)?)?,
+            "briefing_history" => return crate::briefing::history(&b, text(&v["project"])),
+            "briefing_generate" => {
+                drop(b);
+                return crate::briefing::generate(self, text(&v["project"]));
+            }
             "preferences" => return b.store.preferences(),
             "save_preferences" => return b.store.update_preferences(&v),
             "column_layout" => return b.layout(&v).inspect(|_| self.publish(&mut b)),

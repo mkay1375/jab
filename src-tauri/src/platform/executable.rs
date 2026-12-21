@@ -64,9 +64,30 @@ fn usable(path: &Path) -> bool {
 }
 
 pub fn executable(name: &str) -> Option<PathBuf> {
+    if name == "codex" {
+        if let Some(home) = env::home_dir() {
+            for dir in [".local/bin", ".codex/bin"] {
+                let path = home
+                    .join(dir)
+                    .join(format!("codex{}", env::consts::EXE_SUFFIX));
+                if usable(&path) {
+                    return Some(path);
+                }
+            }
+        }
+        #[cfg(target_os = "macos")]
+        {
+            let path = PathBuf::from("/Applications/Codex.app/Contents/Resources/codex");
+            if usable(&path) {
+                return Some(path);
+            }
+        }
+    }
     let fixed = locations(name).into_iter().find(|p| usable(p));
     // Never replace OS entry points from PATH, or trigger macOS's Git installer stub.
-    if fixed.is_some() || !matches!(name, "git" | "gh") || cfg!(target_os = "macos") {
+    if fixed.is_some()
+        || (name != "codex" && (!matches!(name, "git" | "gh") || cfg!(target_os = "macos")))
+    {
         return fixed;
     }
     let file = format!("{name}{}", env::consts::EXE_SUFFIX);
