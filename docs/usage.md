@@ -22,6 +22,11 @@ On macOS, click a task card or task name in List to open its linked chat in Code
 
 [View Board settings in dark appearance](images/board-settings-dark.jpg).
 
+In **Task details**, choose **Copy Codex link** on either tab to copy the chat’s `codex://threads/…` link. The link contains no profile information. Use **Open in Codex** when you need JAB to select the correct profile. If clipboard access is blocked, copy the selected text manually and choose **Done**. Tasks without a valid chat link omit the copy action.
+
+![Copy Codex link in the task details header](images/copy-codex-link.png)
+![Link copied confirmation](images/codex-link-copied.png)
+
 Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search all saved projects across enabled Codex instances by name or folder, even when they have no tasks today. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Project lists are cached for one minute; **Refresh** reloads them immediately. If an instance is unavailable, available projects remain searchable.
 
 Start conversations and respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.

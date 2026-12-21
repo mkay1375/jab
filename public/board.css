@@ -1004,3 +1004,84 @@ a.thread-row:hover,a.thread-row:focus-visible{background:var(--hover)}
 .thread-row strong{display:block;overflow-wrap:anywhere;font-weight:500;margin-bottom:3px}
 .thread-row>.icon{width:14px;color:var(--muted);flex-shrink:0}
 .compact-toolbar .filter-panel-body .today + .today{padding-top:14px}
+
+/* Keep the copy action and close button in reach on either tab. */
+#detail-dialog[open] {
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+#detail-dialog .dialog-head {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  gap: 10px 14px;
+  flex: none;
+  background: var(--surface);
+}
+#detail-dialog .dialog-head > .icon-btn { grid-area: 1 / 3; }
+#detail-dialog .dialog-head > .subtle:focus { outline: none; }
+#detail-dialog .drawer-body { flex: 1; overflow: auto; overscroll-behavior: contain; }
+#detail-dialog .drawer-actions { flex: none; }
+.copy-link {
+  grid-area: 1 / 2;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  min-height: 31px;
+  border-radius: 6px;
+  padding: 5px 9px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.copy-link > span {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.copy-link .icon { width: 15px; height: 15px; stroke-width: 1.9; }
+.copy-link:hover, .copy-link:focus-visible { background: var(--tint); }
+.copy-link[data-state="copied"] { background: var(--green-bg); color: var(--green); }
+.copy-link[data-state="copied"] > span:first-child { visibility: hidden; }
+.copy-link[data-state="copying"] { cursor: progress; }
+.manual-link {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.manual-link textarea {
+  grid-column: 1 / -1;
+  width: 100%;
+  resize: none;
+  font: 12px/1.6 ui-monospace, monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.manual-link .link-control { padding-block: 4px; font-weight: 500; }
+.manual-link textarea:focus { outline-offset: 1px; }
+@media (max-width: 400px) {
+  #detail-dialog .dialog-head { column-gap: 6px; padding-inline: 18px; }
+  .copy-link { padding-inline: 6px; }
+}
+@media (max-width: 365px) {
+  #detail-dialog .drawer-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+    padding: 12px;
+  }
+  #detail-dialog .drawer-actions .btn { font-size: 12px; padding-inline: 3px; gap: 4px; }
+  #detail-dialog .drawer-actions .btn:last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+@media (max-height: 460px) {
+  #detail-dialog[open] { overflow: auto; }
+  #detail-dialog .drawer-body { flex: none; overflow: visible; }
+  #detail-dialog .drawer-actions { position: static; }
+}

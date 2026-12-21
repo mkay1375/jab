@@ -8,6 +8,7 @@ import {
   type TaskActions,
 } from '../lib/task-actions.ts';
 import type { BoardSnapshot, ChatData, TaskEntry } from '../lib/types.ts';
+import { CopyCodexLink, codexLink } from './copy-codex-link.tsx';
 import { Icon } from './icon.tsx';
 import {
   AutoResolveControl,
@@ -45,6 +46,7 @@ export function TaskDetail({
 }: TaskDetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const last = useRef(entry);
+  const link = codexLink(entry?.task.openUrl);
   if (entry) last.current = entry;
   const guard = useRef<() => boolean>(() => true);
   const close = () => {
@@ -59,7 +61,16 @@ export function TaskDetail({
       aria-labelledby="detail-title"
     >
       <header className="dialog-head">
-        <span className="subtle">Task details</span>
+        <span className="subtle" tabIndex={-1}>
+          Task details
+        </span>
+        {entry && link && (
+          <CopyCodexLink
+            key={entry.task.id + link}
+            link={link}
+            disabled={actions.pending.has(entry.task.id)}
+          />
+        )}
         <button
           type="button"
           className="icon-btn"

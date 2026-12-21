@@ -1109,3 +1109,94 @@ test('hides orphan tasks until enabled and attaches them when their parent appea
   await expect(count).toHaveText(/^4 tasks/);
   await expect(page.locator('.thread-badge:visible')).toBeVisible();
 });
+
+test('copies a native Codex link from either tab and resets on task changes', async ({
+  page,
+  request,
+}) => {
+  const thread = '019472b3-d172-7b6e-9af0-42a50db4f2d0';
+  const native = 'codex://threads/' + thread;
+  await request.post(fixtureUrl + '/__fixture/update', {
+    data: {
+      task: { id: 'demo-running', openUrl: 'jab://work/threads/' + thread },
+    },
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (text: string) => {
+          document.body.dataset.copied = text;
+        },
+      },
+    });
+  });
+  await openBoard(page);
+  await cardAction(page, 'demo-running', 'Open details');
+  const copy = page.getByRole('button', { name: 'Copy Codex link' });
+  await copy.click();
+  await expect(page.locator('body')).toHaveAttribute('data-copied', native);
+  await expect(copy).toHaveText(/Link copied/);
+  await expect(page.locator('#detail-open-codex')).toHaveAttribute(
+    'href',
+    /jab%3A%2F%2Fwork/,
+  );
+  await page.keyboard.press('Escape');
+  await cardAction(page, 'demo-complete', 'Open details');
+  await expect(copy).toHaveCount(0);
+  await request.post(fixtureUrl + '/__fixture/update', {
+    data: {
+      task: {
+        id: 'demo-complete',
+        openUrl: 'codex://threads/019472b3-d172-7b6e-9af0-42a50db4f2d1',
+      },
+    },
+  });
+  await page.locator('#chat-tab').click();
+  await expect(copy).toHaveText('Copy Codex link');
+  await copy.press('Enter');
+  await expect(page.locator('body')).toHaveAttribute(
+    'data-copied',
+    'codex://threads/019472b3-d172-7b6e-9af0-42a50db4f2d1',
+  );
+  await expect(copy).toHaveText('Copy Codex link');
+  await request.post(fixtureUrl + '/__fixture/update', {
+    data: { task: { id: 'demo-complete', openUrl: null } },
+  });
+  await expect(copy).toHaveCount(0);
+});
+
+test('offers a selected link when clipboard access fails', async ({
+  page,
+  request,
+}) => {
+  const native = 'codex://threads/019472b3-d172-7b6e-9af0-42a50db4f2d0';
+  await request.post(fixtureUrl + '/__fixture/update', {
+    data: { task: { id: 'demo-running', openUrl: native } },
+  });
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async () => {
+          throw new DOMException('Denied', 'NotAllowedError');
+        },
+      },
+    });
+  });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await openBoard(page);
+  await cardAction(page, 'demo-running', 'Open details');
+  const copy = page.getByRole('button', { name: 'Copy Codex link' });
+  await copy.click();
+  const field = page.getByRole('textbox', { name: 'Codex deep link' });
+  await expect(field).toBeFocused();
+  expect(
+    await field.evaluate((el: HTMLTextAreaElement) =>
+      el.value.slice(el.selectionStart, el.selectionEnd),
+    ),
+  ).toBe(native);
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
+  await expect(copy).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#detail-dialog')).toBeHidden();
+});
