@@ -731,6 +731,29 @@ export function InlineEditor({
         }}
       />
       <div className="task-editor-actions">
+        {field === 'note' && (
+          <Button
+            type="button"
+            variant="icon"
+            className="clear-note"
+            title="Clear note"
+            aria-label="Clear note"
+            disabled={pending || !value}
+            onClick={() => {
+              const textarea = input.current;
+              if (!textarea || pendingRef.current) return;
+              textarea.focus({ preventScroll: true });
+              textarea.select();
+              // Native deletion keeps the draft in the textarea’s undo history.
+              if (document.activeElement === textarea)
+                document.execCommand?.('delete');
+              setValue('');
+              setError('');
+            }}
+          >
+            <Icon name="eraser" />
+          </Button>
+        )}
         <Button
           type="submit"
           variant="icon"
