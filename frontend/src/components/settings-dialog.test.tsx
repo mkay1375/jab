@@ -285,3 +285,63 @@ it('keeps settings locked until the board acknowledges durable preference writes
   expect(el<HTMLDialogElement>('settings-dialog').open).toBe(false);
   expect(saved).toHaveBeenCalledOnce();
 });
+
+it('limits briefing generation to saved local instances and clears sharing on a switch', async () => {
+  const snapshot = board();
+  const base = snapshot.instances[0];
+  snapshot.instances.push(
+    { ...base, id: 'personal', name: 'Personal' },
+    { ...base, id: 'wsl', name: 'Linux', distro: 'Demo' },
+    { ...base, id: 'paused', name: 'Paused', enabled: false },
+  );
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-briefing');
+  const radios = Array.from(
+    el('briefing').querySelectorAll<HTMLInputElement>('input[type=radio]'),
+  );
+  expect(radios.map((radio) => radio.value)).toEqual(['', 'demo', 'personal']);
+  expect(radios[0].checked).toBe(true);
+  expect(el<HTMLInputElement>('briefing-other').disabled).toBe(true);
+  await act(() => radios[1].click());
+  await click('briefing-chats');
+  await click('briefing-other');
+  await act(() => radios[2].click());
+  expect(el<HTMLInputElement>('briefing-other').checked).toBe(false);
+  expect(el<HTMLInputElement>('briefing-chats').checked).toBe(false);
+  await click('briefing-notes');
+  await submit();
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/briefing/settings',
+    expect.objectContaining({
+      body: JSON.stringify({
+        instanceId: 'personal',
+        notes: true,
+        chats: false,
+        other: false,
+      }),
+    }),
+  );
+});
+
+it('disables the briefing when its generator stops syncing and restores the draft on cancel', async () => {
+  const snapshot = board();
+  snapshot.briefing = {
+    instanceId: 'demo',
+    chats: true,
+    notes: false,
+    other: true,
+  };
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-instances');
+  await act(() =>
+    el('instances').querySelector<HTMLInputElement>('.switch')!.click(),
+  );
+  await click('tab-briefing');
+  expect(el<HTMLInputElement>('briefing-other').disabled).toBe(true);
+  expect(el<HTMLInputElement>('briefing-other').checked).toBe(false);
+  await click('cancel-settings');
+  await click('reopen');
+  await click('tab-briefing');
+  expect(el<HTMLInputElement>('briefing-other').checked).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+});

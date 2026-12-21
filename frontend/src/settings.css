@@ -127,7 +127,7 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form [role='tablist'] {
   display: flex;
   position: relative;
-  gap: 25px;
+  gap: 13px;
   padding: 0 var(--inset);
   border-bottom: 1px solid var(--line);
 }
@@ -684,6 +684,19 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form .removed button {
   margin-left: auto;
 }
+@media (max-width: 685px) {
+  #settings-form .tab-status {
+    display: none;
+  }
+}
+@media (max-width: 535px) {
+  #settings-form .hide-narrow {
+    display: none;
+  }
+  #settings-form [role='tab'] span {
+    text-transform: capitalize;
+  }
+}
 @media (max-width: 620px) {
   #settings-dialog {
     --inset: 20px;
@@ -699,11 +712,8 @@ html[data-theme='dark'] #settings-dialog {
   #settings-form h1 {
     font-size: 18px;
   }
-  #settings-form .tab-status {
-    display: none;
-  }
   #settings-form [role='tablist'] {
-    gap: 18px;
+    gap: 12px;
   }
   #settings-form [role='tab'] {
     font-size: 13px;
@@ -847,12 +857,6 @@ html[data-theme='dark'] #settings-dialog {
   #settings-form [role='tab'] {
     font-size: 12px;
   }
-  #settings-form .hide-narrow {
-    display: none;
-  }
-  #settings-form #tab-instances span {
-    text-transform: capitalize;
-  }
   #settings-form .segments label {
     font-size: 12px;
     gap: 5px;
@@ -923,4 +927,40 @@ html[data-theme='dark'] #settings-dialog {
     animation: none !important;
     transition: none !important;
   }
+}
+
+#settings-form #briefing h3 {
+  margin: 20px 0 0;
+  font-size: 15px;
+}
+#settings-form #briefing .segments {
+  margin-top: 12px;
+  flex-wrap: wrap;
+}
+#settings-form #briefing .segments label {
+  flex: 1 1 100px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#settings-form #briefing h3 + .row {
+  border-top: 0;
+}
+#settings-form #briefing .row {
+  padding-block: 14px;
+}
+#settings-form .briefing-scope {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--hover);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+#settings-form .briefing-scope.sharing {
+  color: var(--amber);
+  background: var(--amber-bg);
 }
