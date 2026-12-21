@@ -74,6 +74,21 @@ export function createSnapshot() {
   };
 }
 
+function updateTagCounts(board) {
+  for (const tag of board.tags) {
+    const overlaps = new Map();
+    tag.taskCount = 0;
+    for (const task of board.tasks) {
+      if (!task.tagIds?.includes(tag.id)) continue;
+      tag.taskCount++;
+      for (const id of task.tagIds) {
+        if (id !== tag.id) overlaps.set(id, (overlaps.get(id) || 0) + 1);
+      }
+    }
+    tag.overlaps = Object.fromEntries(overlaps);
+  }
+}
+
 export async function startFixtureServer(port = 4199) {
   let board = createSnapshot();
   let calls = [];
@@ -84,6 +99,7 @@ export async function startFixtureServer(port = 4199) {
   let preferencesImported = false;
   const clients = new Set();
   const publish = () => {
+    updateTagCounts(board);
     board.serverNow = Date.now();
     for (const client of clients)
       client.write(`event: board\ndata: ${JSON.stringify(board)}\n\n`);
@@ -282,25 +298,44 @@ export async function startFixtureServer(port = 4199) {
           task.statusChangedAt = Math.floor(Date.now() / 1000);
         }
         if (url.pathname === '/api/tag') {
-          const { action, name, color, taskId } = data;
-          const id = action === 'create' ? crypto.randomUUID() : data.id;
-          if (action === 'create') board.tags.push({ id, name, color });
-          if (action === 'update')
-            Object.assign(
-              board.tags.find((t) => t.id === id),
-              { name, color },
-            );
-          if (action === 'delete') {
+          const { action, name, color, taskId, target } = data;
+          const creating =
+            action === 'create' || (action === 'save' && !data.id);
+          const id = creating ? crypto.randomUUID() : data.id;
+          const existing = board.tags.find((t) => t.id === id);
+          if (!creating && !existing)
+            return json({ error: 'Tag was not found.' }, 404);
+          if (creating) board.tags.push({ id, name, color });
+          else if (action === 'update' || action === 'save')
+            Object.assign(existing, { name, color });
+          if (action === 'delete' || action === 'merge') {
+            if (
+              action === 'merge' &&
+              (id === target || !board.tags.some((t) => t.id === target))
+            )
+              return json({ error: 'Choose another tag.' }, 400);
             board.tags = board.tags.filter((t) => t.id !== id);
-            for (const task of board.tasks)
-              task.tagIds = task.tagIds?.filter((key) => key !== id);
+            for (const task of board.tasks) {
+              if (!task.tagIds?.includes(id)) continue;
+              task.tagIds = task.tagIds.filter((key) => key !== id);
+              if (action === 'merge' && !task.tagIds.includes(target))
+                task.tagIds.push(target);
+            }
           }
-          if (action === 'create' || action === 'assign') {
-            const task = board.tasks.find((t) => t.id === taskId);
-            const ids = new Set(task.tagIds);
-            if (action === 'create' || data.assigned) ids.add(id);
-            else ids.delete(id);
-            task.tagIds = [...ids];
+          if (action === 'create' || action === 'assign' || action === 'save') {
+            const assign = creating || data.assigned;
+            const add = new Set(
+              action === 'save' ? data.add : assign ? [taskId] : [],
+            );
+            const remove = new Set(
+              action === 'save' ? data.remove : assign ? [] : [taskId],
+            );
+            for (const task of board.tasks) {
+              if (add.has(task.id))
+                task.tagIds = [...new Set([...(task.tagIds || []), id])];
+              if (remove.has(task.id))
+                task.tagIds = task.tagIds?.filter((key) => key !== id);
+            }
           }
         }
         if (url.pathname === '/api/column-layout')
