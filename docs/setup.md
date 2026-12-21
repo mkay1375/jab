@@ -18,7 +18,7 @@ These community builds use ad hoc signatures without Apple Developer ID signing 
 
 If chats are missing, open Codex once and refresh JAB. Check profile paths in **Board settings** if you moved a profile.
 
-On macOS and Windows, closing the window leaves sync running when the tray is available. On Linux or without a tray, closing quits JAB. Use the menu bar icon to show the board or quit it. Use **Open at Login** in the menu bar to start automatically. To opt in to alerts, select **Show desktop notifications when tasks stop running** in **Board settings** and save. Notifications omit conversation titles, paths and messages. If they are blocked, check System Settings → Notifications. The update menu stays disabled in unconfigured builds.
+On macOS and Windows, closing the window leaves sync running when the tray is available. On Linux or without a tray, closing quits JAB. Use the menu bar icon to show the board or quit it. Use **Open at Login** in the menu bar to start automatically. To opt in to alerts, turn on **Desktop notifications** in **Board settings → General** and save. Notifications omit conversation titles, paths and messages. If they are blocked, check System Settings → Notifications. The update menu stays disabled in unconfigured builds.
 
 ## Board data
 
