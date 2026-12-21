@@ -20,6 +20,7 @@ app="$bundle/macos/JAB.app"
 exe="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
 [[ "$(lipo -archs "$exe")" == "$arch" ]]
 [[ "$(plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" == com.mkay1375.jab ]]
+[[ "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" == "$(node -p "require('./package.json').version")" ]]
 # Verify the delivered bundle too. A linker signature alone leaves resources unsealed.
 codesign --verify --deep --strict "$app"
 (
