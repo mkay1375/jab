@@ -8,11 +8,14 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Package desktop targets without publishing
+        description: Release publishes community packages on main. Other modes only build.
         type: choice
         options: [release, comparison, signed]
         default: release
         required: true
+      expected_sha:
+        description: Optional reviewed main SHA required for publication when supplied
+        type: string
 
 permissions:
   contents: read
@@ -34,6 +37,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
+      - run: python3 -B scripts/test_publish_release.py
       - run: node --test test/*.test.mjs
       - run: npm run test:frontend
       - run: npx playwright install --with-deps chromium
@@ -252,3 +256,27 @@ jobs:
             src-tauri/target/sizes-*.tsv
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz*
+
+  publish:
+    needs: [check, package, wsl-helper, windows, linux]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release'
+    runs-on: ubuntu-latest
+    concurrency: desktop-community-publication
+    permissions:
+      contents: write
+    steps:
+      - name: Confirm reviewed commit
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: test -z "$EXPECTED_SHA" || test "$EXPECTED_SHA" = "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: unsigned-*
+          path: ${{ runner.temp }}/packages
+      - name: Verify installers and publish community release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/publish_release.py "$RUNNER_TEMP/packages"

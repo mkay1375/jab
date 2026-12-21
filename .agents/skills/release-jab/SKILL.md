@@ -5,26 +5,30 @@ description: Ship JAB changes through main, publish a versioned GitHub release, 
 
 # Release JAB
 
-For a full release request, carry the selected work through publication and local
-upgrade. Honor narrower requests and dry runs. For a retry, identify the intended
-version and resume from verified state. Never bump again just because installation failed.
+For a community release, start GitHub publication and upgrade this Apple
+Silicon Mac in parallel. Finish the local upgrade without waiting for CI. Honor
+narrower requests and dry runs. Resume retries at the same version and commit.
 
-## Stop and notify the user
+## Failure handling
 
-At every stage, including retries, stop the entire release immediately if any
-required check fails or cannot be verified, or if you discover a critical issue
-such as an unusable installer, startup failure, security risk or potential data
-loss on any supported target. Do not tag, create or publish a release, update a
-feed or upgrade this Mac while blocked. Never drop a failing target or proceed
-with a warning in the release notes.
+Stop before dispatch if preparation or required checks fail. After dispatch,
+GitHub owns community publication. A queued or in-progress job is expected.
+A failed or cancelled required job blocks publication. If known before local
+installation, stop the upgrade too. If it fails later, report the installed
+candidate and backup. Never substitute local artifacts or cancel a queued run
+to bypass the checks.
 
-Tell the user in this chat immediately. Lead with **Release blocked** and give
-the version, commit, affected targets, failed check or missing evidence, relevant
-error and run link when available. State what already happened, what you stopped
-and what must pass to resume. Leave existing drafts unpublished. If already
-public, flag the live release and its URL, recommend avoiding the affected builds
-and ask the user how to handle the published assets. Resume only after resolving
-the issue and rechecking the exact candidate, including any rebuilt packages.
+For a critical defect in the candidate (startup failure, security risk or
+potential data loss), stop installation, cancel any active release run promptly,
+check whether publication raced cancellation and leave drafts unpublished.
+For a machine-specific issue such as permission denial, stop the local upgrade
+and let CI continue. Never bump again just because installation failed.
+
+Report **Release blocked** immediately for failed release checks. Include
+version, SHA, affected targets, evidence, run link, what already happened and
+what must pass to resume. For an affected public release, link it, recommend
+avoiding affected builds and ask how to handle published assets. Recheck the
+exact candidate after fixes. Never replace published assets.
 
 ## Prepare the release
 
@@ -59,20 +63,45 @@ the issue and rechecking the exact candidate, including any rebuilt packages.
   changes appeared, review them before inclusion. Use a clean checkout of that
   commit for packaging. Never tag a pre-merge branch head by mistake.
 
-## Publish from verified packages
+## Dispatch and install in parallel
 
-1. Pull requests and main pushes run checks only. Dispatch packaging with
-   `gh workflow run desktop.yml --ref main -f mode=release` (use `mode=signed`
-   for protected builds). Record the run ID. For retries, reuse a matching
-   dispatch if its artifacts are still available. Verify the Desktop run has
-   event `workflow_dispatch`, branch `main`, the recorded full head SHA and
-   title `Desktop packages (release)` or `Desktop packages (signed)` matching
-   the requested mode. If main advanced before dispatch, stop and review the
-   new commit before retrying.
-   Monitor the jobs as described below. Normally require
-   `gh run watch RUN_ID --exit-status` to succeed and verify every expected
-   package job passed. The only exception is the documented queue cancellation
-   below. Download CI artifacts by run ID into separate clean directories.
+1. For a community release, set SHA to the full reviewed main commit and run
+   `gh workflow run desktop.yml --ref main -f mode=release -f expected_sha="$SHA"`.
+   Record the returned run URL and ID. Verify the event is workflow_dispatch,
+   branch main, head SHA exactly matches and title is `Desktop packages (release)`.
+   If main raced the dispatch, stop and review the new commit. On retries reuse
+   a matching active run or rerun failed jobs for the same SHA. Check for an
+   already published matching release before dispatch. Never create a second
+   tag or manually publish a community draft.
+2. Immediately start the local Apple Silicon build in a clean checkout of SHA.
+   Do not wait for a runner, CI artifacts or publication. Use Node 24, stable
+   Rust, `npm ci`, `rustup target add aarch64-apple-darwin` and
+   `scripts/package-desktop.sh aarch64-apple-darwin release`. Require the
+   mounted DMG inspection and strict bundle signature checks to pass. Record
+   the sole DMG in `src-tauri/target/aarch64-apple-darwin/release/bundle/dmg`
+   and its `shasum -a 256`. Keep local bytes separate from GitHub assets.
+3. Check run status for known failures before replacement. Follow **Upgrade
+   this Mac** immediately with the local DMG. After graceful quit and before
+   replacing the old app, run `scripts/smoke-desktop.sh` on the staged app
+   with its temporary synthetic home and no other board running. Relaunch the
+   old app on failure. Skip a repeat install if the same SHA was already
+   verified locally. On Intel use the published Intel DMG instead.
+4. Report local launch and backup details immediately with the Actions link.
+   If still running, label publication pending and return without waiting.
+   GitHub verifies all six packages, tags the dispatch SHA, generates notes,
+   verifies draft asset digests and publishes automatically. Confirm the
+   release URL and eleven assets if complete. Never claim a pending release
+   succeeded. Leave the updater feed unchanged.
+
+## Protected signed releases only
+
+1. Dispatch `gh workflow run desktop.yml --ref main -f mode=signed`. Verify
+   the exact reviewed main SHA, workflow_dispatch event and title
+   `Desktop packages (signed)`. Require successful checks, all packages,
+   protected approvals and both signing jobs. Wait for
+   `gh run watch RUN_ID --exit-status` and download the run artifacts into
+   separate clean directories. Complete the documented Gatekeeper and staging
+   checks before publishing. Never install an ad hoc build for this mode.
 2. Verify package versions, architectures, smoke results and per-target checksums.
    Expect two DMGs, two Windows setup EXEs and two each of AppImage, DEB and RPM
    for x64 and ARM64. Select signed DMGs for signed releases. Keep helper binaries,
@@ -99,50 +128,15 @@ the issue and rechecking the exact candidate, including any rebuilt packages.
    public tag, URL and asset list. Reuse an already published matching release
    after verification. Leave any separate updater endpoint unchanged unless requested.
 
-## Handle a macOS packaging queue
-
-- For community `mode=release` dispatches, including retries, poll
-  `gh api --paginate repos/{owner}/{repo}/actions/runs/RUN_ID/jobs` every
-  10 seconds instead of blocking on run completion. Track each macOS
-  `package` job ID in the current attempt independently. If it stays
-  `queued` for **more than 60 seconds** from job creation (or first observed
-  queued if creation time is unavailable), recheck its status and start a
-  local build for that target immediately. Never substitute for running or
-  failed jobs, required checks, signed builds, or PR and push workflows.
-- Use a clean checkout of the recorded release SHA on macOS, with separate
-  build directories or sequential builds for the two targets. Follow
-  docs/release.md with Node 24, stable Rust and `npm ci`. Set `target` to
-  `aarch64-apple-darwin` or `x86_64-apple-darwin` from the queued job. Run
-  `rustup target add "$target"`, `scripts/package-desktop.sh "$target" release`,
-  `scripts/smoke-desktop.sh "src-tauri/target/$target/release/bundle/macos/JAB.app"`
-  in an isolated test account, and the workflow's dependency tree check.
-  Require a successful launch for that architecture (Rosetta for Intel on
-  Apple Silicon). Generate and verify SHA256SUMS in the target's bundle/dmg
-  directory. Record the SHA, target, size report, smoke results and hash.
-- `gh run cancel RUN_ID` cancels the entire dispatch. Keep monitoring while
-  building. Wait for frontend, native, check, both WSL helpers, Windows,
-  Linux and any other non-replaced jobs to pass. Download and verify their
-  package artifacts. Once all replacements are verified, refresh the run
-  identity, attempt and jobs immediately before cancellation. Cancel only
-  if the sole unfinished jobs are still queued macOS packages with verified
-  replacements. If a job starts meanwhile, require its success and use its
-  CI artifact. If the run finishes normally, use the normal success path.
-- Confirm the final job results. Accept a cancelled run only when this
-  deliberate cancellation affected exactly the recorded queued job IDs
-  and all other expected jobs passed. Record the run link, job IDs, queue
-  durations and local evidence. Any failure, unexpected cancellation or
-  missing evidence triggers the stop rule above. Stage one verified DMG per
-  target alongside the CI installers and continue at publication step 2,
-  including both mounted-image checks and draft download verification.
-
 ## Upgrade this Mac
 
 - Identify the installed JAB.app by bundle ID com.mkay1375.jab in Applications
   or the user's Applications folder. Resolve multiple copies or an unexpected
   target before replacing anything. Check the installed version and avoid downgrades.
-- Download the published DMG for the physical CPU (aarch64 on Apple Silicon,
-  including under Rosetta, x86_64 on Intel). Verify its hash against the release
-  manifest and available build evidence. Mount read-only with hdiutil, stage the
+- Use the verified local DMG for community Apple Silicon upgrades (including
+  under Rosetta). Recheck its recorded hash. For signed or Intel installs,
+  download the matching published DMG and verify its release checksum.
+  Mount read-only with hdiutil, stage the
   bundle beside the destination with ditto and verify Info.plist identity and
   version, executable architecture and codesign --verify --deep --strict.
   Respect Gatekeeper and quarantine. Stop on security warnings.
@@ -152,6 +146,6 @@ the issue and rechecking the exact candidate, including any rebuilt packages.
   installed path and verify the running executable and version without capturing
   live board content. If replacement or launch fails, stop the new copy safely
   and restore the old bundle. Report any macOS approval still needed.
-- Return the PR or commit, tag, release and workflow links, package checks,
+- Return the PR or commit, intended tag, available release and workflow links, package checks,
   installed path, previous and current versions, launch result and backup location.
   Separate publication success from installation status and identify any blocked step.
