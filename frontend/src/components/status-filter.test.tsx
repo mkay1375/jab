@@ -7,6 +7,7 @@ import {
   StatusFilterChips,
   StatusNoResults,
 } from './status-filter.tsx';
+import { TagContext, useTags } from '../lib/task-tags.ts';
 import type { TaskEntry } from '../lib/types.ts';
 
 let root: Root;
@@ -254,4 +255,57 @@ it('counts each filter group once and resets status, instance, and today togethe
   expect(el<HTMLInputElement>('all-statuses').checked).toBe(true);
   expect(el('status-trigger').getAttribute('aria-label')).toBe('Filters');
   expect(el('status-panel').hidden).toBe(false);
+});
+
+it('keeps tag counts independent of the selected tags and restores keyboard focus after removing a chip', async () => {
+  const tags = [
+    { id: 'api', name: 'API', color: 'Teal' },
+    { id: 'bug', name: 'Bug', color: 'Red' },
+  ];
+  const tagEntries = [
+    { ...entries[0], task: { ...entries[0].task, tagIds: ['api', 'bug'] } },
+    { ...entries[1], task: { ...entries[1].task, tagIds: ['bug'] } },
+    entries[2],
+  ];
+  function TaggedHarness() {
+    const defaults = useTags();
+    const [tagIds, setTags] = useState(['api', 'bug']);
+    return (
+      <TagContext.Provider
+        value={{
+          ...defaults,
+          tags,
+          tagEntries,
+          tagIds,
+          chooseTag: (id) => setTags(tagIds.filter((value) => value !== id)),
+        }}
+      >
+        <Harness />
+      </TagContext.Provider>
+    );
+  }
+  await act(() => root.render(<TaggedHarness />));
+  await click('status-trigger');
+  expect(el('status-trigger').getAttribute('aria-label')).toBe(
+    'Filters, 1 active',
+  );
+  expect(
+    Array.from(
+      container.querySelectorAll('.filter-tags .option-count'),
+      (node) => node.textContent,
+    ),
+  ).toEqual(['1', '2', '1']);
+  await click('done-status');
+  for (const id of ['api', 'bug']) {
+    await act(() =>
+      container
+        .querySelector<HTMLButtonElement>(`[data-remove-tag="${id}"]`)!
+        .click(),
+    );
+    if (id === 'api')
+      expect(document.activeElement?.getAttribute('data-remove-tag')).toBe(
+        'bug',
+      );
+  }
+  expect(document.activeElement?.id).toBe('status-trigger');
 });
