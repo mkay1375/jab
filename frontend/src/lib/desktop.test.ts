@@ -37,3 +37,16 @@ it('keeps profile-specific Codex links available', () => {
     input: { body, id: null, instanceId: null, before: null },
   });
 });
+
+it('passes task and tag identities in the native mutation body', () => {
+  const body = {
+    action: 'assign',
+    taskId: 'demo-one',
+    id: 'urgent',
+    assigned: true,
+  };
+  desktopRequest('/api/tag', { method: 'POST', body: JSON.stringify(body) });
+  expect(invoke).toHaveBeenCalledWith('tag', {
+    input: { body, id: null, instanceId: null, before: null },
+  });
+});

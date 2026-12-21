@@ -42,6 +42,7 @@ export function createSnapshot() {
       widthMode: 'full',
       revision: 1,
     },
+    tags: [],
     tasks: [
       task('demo-running', 'Improve keyboard navigation', 'Codex running', {
         turn: { id: 'turn-running', startedAt: now - 90000 },
@@ -252,6 +253,28 @@ export async function startFixtureServer(port = 4199) {
               ? { number: Number(data.url.split('/').at(-1)), url: data.url }
               : undefined;
           task.statusChangedAt = Math.floor(Date.now() / 1000);
+        }
+        if (url.pathname === '/api/tag') {
+          const { action, name, color, taskId } = data;
+          const id = action === 'create' ? crypto.randomUUID() : data.id;
+          if (action === 'create') board.tags.push({ id, name, color });
+          if (action === 'update')
+            Object.assign(
+              board.tags.find((t) => t.id === id),
+              { name, color },
+            );
+          if (action === 'delete') {
+            board.tags = board.tags.filter((t) => t.id !== id);
+            for (const task of board.tasks)
+              task.tagIds = task.tagIds?.filter((key) => key !== id);
+          }
+          if (action === 'create' || action === 'assign') {
+            const task = board.tasks.find((t) => t.id === taskId);
+            const ids = new Set(task.tagIds);
+            if (action === 'create' || data.assigned) ids.add(id);
+            else ids.delete(id);
+            task.tagIds = [...ids];
+          }
         }
         if (url.pathname === '/api/column-layout')
           board.columnLayout = {

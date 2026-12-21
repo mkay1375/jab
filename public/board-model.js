@@ -119,6 +119,7 @@ function groupAttachedThreads(entries) {
 }
 
 export function boardEntries(board) {
+  const tagNames = new Map((board.tags || []).map(tag => [tag.id, tag.name]));
   const repositories = new Map((board.tasks || []).filter(task => task.repository && task.projectFolder)
     .map(task => [environmentKey(task, task.projectFolder), task]));
   // New chats can sync before their Git metadata. Group them with existing chats in the same folder.
@@ -127,7 +128,7 @@ export function boardEntries(board) {
     return { ...task, repository: task.repository || project?.repository,
       repositoryUrl: task.repositoryUrl || (!task.repository || task.repository === project?.repository ? project?.repositoryUrl : undefined) };
   };
-  return groupAttachedThreads((board.tasks || []).map(task => ({ task: withProject(task), kind: 'chat', lane: isDone(task) ? 'resolved' : task.later ? 'later' : 'open', status: taskStatus(task) })));
+  return groupAttachedThreads((board.tasks || []).map(task => ({ task: withProject(task), tagNames: task.tagIds?.map(id => tagNames.get(id)), kind: 'chat', lane: isDone(task) ? 'resolved' : task.later ? 'later' : 'open', status: taskStatus(task) })));
 }
 
 export const taskStatusFilters = [
@@ -151,7 +152,11 @@ export function entryStatusKey(entry) {
   return 'other';
 }
 
-export function filterEntries(entries, { project = '', instance = '', today = true, showOrphans = false, search = '', attention = false, statuses = null, sort = 'status' } = {}, now = new Date()) {
+export function hasTag(task, id) {
+  return id === 'none' ? !task.tagIds?.length : Boolean(task.tagIds?.includes(id));
+}
+
+export function filterEntries(entries, { project = '', instance = '', today = true, showOrphans = false, search = '', attention = false, statuses = null, tagIds = [], match = 'any', pinned = null, sort = 'status' } = {}, now = new Date()) {
   const day = date => new Date(date).toDateString();
   const sortTime = task => (sort === 'created' ? null : task.statusChangedAt) ?? task.createdAt ?? task.updatedAt ?? 0;
   const query = search.trim().toLocaleLowerCase();
@@ -166,8 +171,11 @@ export function filterEntries(entries, { project = '', instance = '', today = tr
       && (!today || task.later || (Number.isFinite(task.updatedAt ?? task.createdAt)
         && day((task.updatedAt ?? task.createdAt) * 1000) === day(now))
         || entry.children?.some(child => day(child.task.updatedAt * 1000) === day(now)))
-      && (!query || [task.title, task.note, task.branch, task.project, projectLabel(task), task.projectFolder, task.cwd, status.label,
-        ...(entry.children || []).map(child => child.task.title)]
+      && (task.id === pinned || !tagIds.length || (match === 'all'
+        ? tagIds.every(id => hasTag(task, id))
+        : tagIds.some(id => hasTag(task, id))))
+      && (task.id === pinned || !query || [task.title, task.note, task.branch, task.project, projectLabel(task), task.projectFolder, task.cwd, status.label,
+        ...(entry.children || []).map(child => child.task.title), ...(entry.tagNames || [])]
         .filter(Boolean).join(' ').toLocaleLowerCase().includes(query));
   })
     .sort((a, b) => sortTime(b.task) - sortTime(a.task)

@@ -120,6 +120,16 @@ Select fields and their open menus follow the active theme in browsers that supp
 
 ![Dark theme sort picker with synthetic demo data](images/select-picker-dark.jpg)
 
+## Task tags
+
+Use the tag icon on a card, list row or in task details to assign or remove tags. Type a name to find an existing tag, or choose **New tag**, pick a color and select **Create & add**. Changes save immediately in the local board database and leave Codex chats unchanged. Select **Done** to close the picker. If the task no longer matches your filters, it disappears when the picker closes.
+
+Tags are shared across projects and instances on this board. Use the pencil beside a tag in the picker to rename it or change its color everywhere. Deleting a tag removes it from all tasks, including older history. To remove it from just one task, uncheck it instead.
+
+Click a tag on a task or use **Filters → Tags**. **Match any** shows tasks with at least one selected tag. **Match all** requires every selected tag. **Untagged** replaces the selection and shows tasks without tags. Counts reflect your other filters. Search also matches tag names. Board and List share the same selection until you clear it or reload.
+
+[Task tag picker](images/task-tags-dark.jpg) · [Filtering by tags](images/tag-filters-dark.jpg) · [Mobile picker](images/task-tags-mobile.jpg)
+
 ## Renaming tasks
 
 Open a task’s details and choose **Rename task** to change its title. The board keeps your chosen title across syncs and restarts. The Codex conversation keeps its original name.

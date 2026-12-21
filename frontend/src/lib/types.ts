@@ -35,7 +35,19 @@ export interface AutoResolveState {
   delayMs?: number;
 }
 
+export interface TaskTag {
+  id: string;
+  name: string;
+  color: string;
+}
+export type TagChange =
+  | { action: 'create'; taskId: string; name: string; color: string }
+  | ({ action: 'update' } & TaskTag)
+  | { action: 'delete'; id: string }
+  | { action: 'assign'; taskId: string; id: string; assigned: boolean };
+
 export interface Task {
+  tagIds?: string[];
   attachedParentId?: string | null;
   id: string;
   instanceId: string;
@@ -123,6 +135,7 @@ export interface BoardSnapshot {
   instances: Instance[];
   autoResolve: AutoResolveSettings;
   tasks: Task[];
+  tags?: TaskTag[];
   pollSeconds: number;
 }
 
