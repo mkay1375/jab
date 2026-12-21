@@ -1255,9 +1255,6 @@ export function BoardApp() {
                             </option>
                           ))}
                         </select>
-                        <small>
-                          Limited width centers columns and caps each at 560 px.
-                        </small>
                       </div>
                     </div>
                   </details>
