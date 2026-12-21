@@ -131,6 +131,11 @@ impl Board {
         }
         let mut unverified = false;
         for task in self.store.tasks()? {
+            // Mirror the default board: child chats belong to the parent,
+            // and orphans stay hidden. Neither should consume a task slot.
+            if !text(&task["attachedParentId"]).is_empty() {
+                continue;
+            }
             let Ok(source) = profile(&self.profiles, &task["instanceId"]) else {
                 continue;
             };
@@ -390,6 +395,27 @@ mod tests {
         assert_eq!(item["messages"][0]["text"], "Which limit?");
         settings.other = true;
         assert_eq!(b.briefing(&settings, "")?.chats.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn child_threads_and_orphans_do_not_consume_briefing_slots() -> Result<()> {
+        let (_dir, b, mut settings) = fixture()?;
+        settings.chats = true;
+        for (id, parent) in [
+            ("root", None),
+            ("child", Some("root")),
+            ("grandchild", Some("child")),
+            ("orphan", Some("missing")),
+        ] {
+            b.store.put(
+                &json!({"id":id,"instanceId":"work","threadId":id,"attachedParentId":parent}),
+            )?;
+        }
+        let input = b.briefing(&settings, "")?;
+        assert_eq!(input.chats.len(), 1);
+        assert_eq!(input.snapshot["tasks"].as_array().unwrap().len(), 1);
+        assert_eq!(input.snapshot["tasks"][0]["id"], "root");
         Ok(())
     }
 
