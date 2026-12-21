@@ -10,7 +10,7 @@ import { taskStatusFilters } from '../../../public/board-model.js';
 import { post, request } from './api.ts';
 import type { ColumnLayout } from './types.ts';
 
-export const boardLanes = ['open', 'later', 'resolved'] as const;
+export const boardLanes = ['open', 'later', 'resolved'];
 export type BoardLane = (typeof boardLanes)[number];
 export type Notify = (message: string) => void;
 type WidthMode = 'full' | 'limited';
@@ -28,7 +28,7 @@ const collapseKey = 'jab-collapsed-columns';
 const projectKey = 'jab-collapsed-projects';
 const statusKey = 'jab-status-filter';
 const validLane = (lane: string): lane is BoardLane =>
-  boardLanes.includes(lane as BoardLane);
+  boardLanes.includes(lane) || /^custom-[a-zA-Z0-9-]+$/.test(lane);
 
 export function createColumnLayoutController({
   storage = () => preferenceStorage,
@@ -132,8 +132,8 @@ export function createColumnLayoutController({
       if (!next.delete(lane)) next.add(lane);
       setCollapsed(next);
     },
-    focusOpen() {
-      setCollapsed(new Set(['later', 'resolved']));
+    focusOpen(lanes: string[] = boardLanes) {
+      setCollapsed(new Set(lanes.filter((id) => id !== 'open')));
     },
     expandAll() {
       setCollapsed(new Set());

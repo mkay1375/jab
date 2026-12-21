@@ -1,3 +1,12 @@
+import { ColumnMarker } from './components/task-column.tsx';
+import { getColumns, AddColumnContext } from './lib/columns.ts';
+import { useColumns } from './lib/use-columns.ts';
+import {
+  ColumnOptions,
+  ColumnDialog,
+  EmptyColumn,
+} from './components/columns.tsx';
+import { ColumnGrip } from './components/column-grip.tsx';
 import { TagContext, useTagControls } from './lib/task-tags.ts';
 import { preferenceStorage } from '../../public/preferences.js';
 import { usePreferenceError } from './lib/preference-errors.ts';
@@ -21,9 +30,8 @@ import {
 import { useBoard } from './lib/board-query.ts';
 import { post, request } from './lib/api.ts';
 import { usePreferences } from './lib/preferences.ts';
-import { useTaskActions, laneNames, type Notify } from './lib/task-actions.ts';
+import { useTaskActions, type Notify } from './lib/task-actions.ts';
 import {
-  boardLanes,
   useColumnLayout,
   useProjectCollapse,
   useStatusFilterState,
@@ -385,6 +393,12 @@ export function BoardApp() {
     };
   const shown = model.current;
   const shownBoard = shown.board || emptyBoard;
+  const definitions = getColumns(shownBoard);
+  const boardLanes = definitions.map((c) => c.id);
+  const laneNames = Object.fromEntries(definitions.map((c) => [c.id, c.name]));
+  const controls = useColumns(shownBoard, applyBoard, notify, () =>
+    setView('board'),
+  );
   const entries = useMemo(
     () => boardEntries(shown.board || {}) as TaskEntry[],
     [shown.board],
@@ -547,6 +561,7 @@ export function BoardApp() {
     dragging,
     finderOpen,
     mobileLane,
+    boardLanes,
     changeFilters,
     navigation,
     setFinderOpen,
@@ -555,6 +570,7 @@ export function BoardApp() {
     dragging,
     finderOpen,
     mobileLane,
+    boardLanes,
     changeFilters,
     navigation,
     setFinderOpen,
@@ -577,6 +593,7 @@ export function BoardApp() {
           : null;
       if (lane && ['ArrowLeft', 'ArrowRight'].includes(event.key)) {
         event.preventDefault();
+        const { boardLanes } = current;
         const index = boardLanes.indexOf(current.mobileLane);
         const next =
           boardLanes[
@@ -669,6 +686,9 @@ export function BoardApp() {
   function laneGroups(lane: BoardLane) {
     const laneEntries = visible.filter((entry) => entry.lane === lane);
     const grouped = groupProjects(laneEntries) as ProjectGroup[];
+    const custom = definitions.find((c) => c.id === lane && c.color);
+    if (!grouped.length && custom && !entries.some((e) => e.lane === lane))
+      return <EmptyColumn column={custom} controls={controls} />;
     if (!grouped.length)
       return (
         <li className="empty">
@@ -681,11 +701,13 @@ export function BoardApp() {
                   shown.filters.instance ||
                   shown.filters.statuses !== null
                 ? 'No matching tasks. Try changing your filters.'
-                : lane === 'later'
-                  ? 'Tasks you want to revisit will appear here.'
-                  : lane === 'open'
-                    ? 'Active chats will appear here.'
-                    : 'Completed chats will appear here.'}
+                : custom
+                  ? 'No matching tasks. Try changing your filters.'
+                  : lane === 'later'
+                    ? 'Tasks you want to revisit will appear here.'
+                    : lane === 'open'
+                      ? 'Active chats will appear here.'
+                      : 'Completed chats will appear here.'}
         </li>
       );
     return grouped.map((group) => {
@@ -760,7 +782,7 @@ export function BoardApp() {
   const issues = Object.values(board?.sources || {})
     .filter(Boolean)
     .join(' ');
-  return (
+  const contentView = (
     <TagContext.Provider value={{ ...tags, tagEntries: result.tagEntries }}>
       <p id="card-drag-help" className="sr-only">
         Use the grip in the task header to drag a card to another lane. With the
@@ -1121,8 +1143,27 @@ export function BoardApp() {
                         <option value="status">Latest status change</option>
                         <option value="created">Creation date</option>
                       </select>
+                      <div className="column-layout-heading">
+                        <span>
+                          {shown.view === 'board'
+                            ? 'Column layout'
+                            : 'Board columns'}
+                        </span>
+                        <button
+                          id="add-column"
+                          aria-haspopup="dialog"
+                          disabled={!board || controls.busy}
+                          onClick={() => {
+                            display.current!.open = false;
+                            display.current?.querySelector('summary')?.focus();
+                            controls.open({ kind: 'add' });
+                          }}
+                        >
+                          <Icon name="plus" />
+                          Add column
+                        </button>
+                      </div>
                       <div hidden={shown.view !== 'board'}>
-                        <p>Column layout</p>
                         <div
                           className="column-layout"
                           id="column-layout"
@@ -1133,7 +1174,7 @@ export function BoardApp() {
                             aria-pressed={focusOpen}
                             onClick={() => {
                               drag.cancel();
-                              columns.focusOpen();
+                              columns.focusOpen(boardLanes);
                               document
                                 .getElementById('lane-open')
                                 ?.scrollIntoView?.({
@@ -1180,6 +1221,40 @@ export function BoardApp() {
                             </span>
                           </Button>
                         </div>
+                        <label className="panel-label" htmlFor="jump-column">
+                          Go to column
+                        </label>
+                        <select
+                          id="jump-column"
+                          value=""
+                          onChange={(event) => {
+                            const id = event.target.value;
+                            if (!id) return;
+                            if (columns.collapsed.has(id)) columns.toggle(id);
+                            if (display.current) display.current.open = false;
+                            requestAnimationFrame(() => {
+                              const lane = document.getElementById(
+                                'lane-' + id,
+                              );
+                              lane?.scrollIntoView?.({
+                                block: 'nearest',
+                                inline: 'start',
+                              });
+                              lane
+                                ?.querySelector<HTMLButtonElement>(
+                                  '.column-toggle',
+                                )
+                                ?.focus({ preventScroll: true });
+                            });
+                          }}
+                        >
+                          <option value="">Choose a column…</option>
+                          {definitions.map((c) => (
+                            <option key={c.id} value={c.id}>
+                              {c.name}
+                            </option>
+                          ))}
+                        </select>
                         <small>
                           Limited width centers columns and caps each at 560 px.
                         </small>
@@ -1250,6 +1325,7 @@ export function BoardApp() {
                   const attention = laneEntries.filter(
                     (entry) => entry.status.attention,
                   ).length;
+                  const column = definitions[index];
                   const collapsed = columns.collapsed.has(lane);
                   const tasks = laneEntries.map((entry) => entry.task);
                   const busy = tasks.some((task) =>
@@ -1269,6 +1345,18 @@ export function BoardApp() {
                       key={lane}
                     >
                       <header className="lane-header">
+                        <ColumnGrip
+                          id={lane}
+                          name={column.name}
+                          index={index}
+                          count={boardLanes.length}
+                          onMove={(target: number) =>
+                            controls.move(column, target)
+                          }
+                          onInsert={() =>
+                            controls.open({ kind: 'add', after: lane })
+                          }
+                        />
                         <h2 id={lane + '-title'} className="column-heading">
                           <button
                             className="column-toggle"
@@ -1291,11 +1379,7 @@ export function BoardApp() {
                             }}
                           >
                             <div className="lane-heading">
-                              <span className={'lane-symbol ' + lane}>
-                                {lane === 'resolved' && (
-                                  <Icon name="resolved" />
-                                )}
-                              </span>
+                              <ColumnMarker column={column} />
                               <span className="column-name">
                                 {laneNames[lane]}
                               </span>
@@ -1330,6 +1414,14 @@ export function BoardApp() {
                           >
                             <Icon name="check-all" />
                           </button>
+                        )}
+                        {column.color && (
+                          <ColumnOptions
+                            column={column}
+                            index={index}
+                            count={definitions.length}
+                            controls={controls}
+                          />
                         )}
                         <span className="lane-hint">
                           {lane === 'open'
@@ -1460,5 +1552,13 @@ export function BoardApp() {
         </button>
       </div>
     </TagContext.Provider>
+  );
+  return (
+    <AddColumnContext.Provider
+      value={(task) => controls.open({ kind: 'add', task })}
+    >
+      <ColumnDialog controls={controls} visible={visible} />
+      {contentView}
+    </AddColumnContext.Provider>
   );
 }
