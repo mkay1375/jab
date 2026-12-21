@@ -72,6 +72,9 @@ pub struct Snapshot {
     sources: Value,
     poll_seconds: u32,
     column_layout: Value,
+    columns: Vec<crate::columns::Column>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    moved_task_ids: Option<Vec<String>>,
     instances: Value,
     auto_resolve: Settings,
     tags: Vec<crate::tags::Tag>,
@@ -99,6 +102,7 @@ fn activity_status(t: &Value) -> Value {
         t["codexStatus"],
         t["pullState"],
         t["later"] == true,
+        t["columnId"],
         t["manualDone"] == true,
         t["autoResolve"]["state"] == "resolved"
     ])
@@ -213,6 +217,8 @@ impl Board {
             github_refreshing: self.github,
             sources: self.sources.clone(),
             poll_seconds: 60,
+            columns: self.columns()?,
+            moved_task_ids: None,
             column_layout: self.store.setting("column-layout")?,
             instances: platform::public_profiles(&self.profiles),
             auto_resolve: self.settings.clone(),
@@ -287,11 +293,11 @@ impl Board {
             ids.insert(format!("{}-{thread}", text(&p["id"])), local);
         }
         for mut patch in incoming {
-            // Tags belong to the local task, never to discovery records.
-            patch
-                .as_object_mut()
-                .context("Invalid task")?
-                .remove("tagIds");
+            // These fields belong to JAB, never to discovery records.
+            let fields = patch.as_object_mut().context("Invalid task")?;
+            for key in ["tagIds", "columnId", "later"] {
+                fields.remove(key);
+            }
             patch["instanceId"] = p["id"].clone();
             patch["environmentId"] = json!(environment(p));
             let id = &ids[&format!("{}-{}", text(&p["id"]), text(&patch["threadId"]))];
@@ -356,15 +362,13 @@ impl Board {
         Ok(result)
     }
     pub fn layout(&self, input: &Value) -> Result<Value> {
+        let catalog = self.columns()?;
         let mut columns = vec![];
         for id in input["collapsedColumns"]
             .as_array()
             .context("Choose columns")?
         {
-            ensure!(
-                matches!(id.as_str(), Some("later" | "open" | "resolved")),
-                "Invalid column"
-            );
+            ensure!(catalog.iter().any(|c| id == &c.id), "Invalid column");
             if !columns.contains(id) {
                 columns.push(id.clone())
             }

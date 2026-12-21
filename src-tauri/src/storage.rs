@@ -631,9 +631,10 @@ fn validate(name: &str, data: &Value) -> Result<()> {
             .is_none_or(|v| matches!(v.as_str(), Some("full" | "limited")))
             && data["revision"].as_u64().is_some_and(|n| n > 0)
             && data["collapsedColumns"].as_array().is_some_and(|columns| {
-                columns
-                    .iter()
-                    .all(|v| matches!(v.as_str(), Some("todo" | "open" | "later" | "resolved")))
+                columns.iter().all(|v| {
+                    matches!(v.as_str(), Some("todo" | "open" | "later" | "resolved"))
+                        || v.as_str().is_some_and(crate::columns::custom_id)
+                })
             })
     };
     ensure!(valid, "Invalid legacy {name}");
