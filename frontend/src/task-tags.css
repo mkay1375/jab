@@ -1,0 +1,475 @@
+/* Small labels with a consistent color cue across card, picker and filters. */
+[data-color='Red'] {
+  --spot: light-dark(#de5360, #fb8991);
+  --label: light-dark(#a42739, #ffabb1);
+}
+[data-color='Blue'] {
+  --spot: light-dark(#4587e1, #7cb5ff);
+  --label: light-dark(#235ba5, #a2caff);
+}
+[data-color='Teal'] {
+  --spot: light-dark(#159b8a, #55d1ba);
+  --label: light-dark(#106d61, #8be0ce);
+}
+[data-color='Violet'] {
+  --spot: light-dark(#9161dc, #b194fc);
+  --label: light-dark(#693bb0, #ceb6ff);
+}
+[data-color='Amber'] {
+  --spot: light-dark(#dd9323, #efb45e);
+  --label: light-dark(#8f5607, #f6c67e);
+}
+[data-color='Pink'] {
+  --spot: light-dark(#d25898, #f088bf);
+  --label: light-dark(#a33270, #f8afd6);
+}
+[data-color='Green'] {
+  --spot: light-dark(#6f9c38, #acd76a);
+  --label: light-dark(#4e731f, #c2e691);
+}
+[data-color='Gray'] {
+  --spot: var(--muted);
+  --label: light-dark(#535e72, #c3cddf);
+}
+[data-color] {
+  --wash: color-mix(in srgb, var(--spot) 11%, var(--surface));
+}
+.color-dot {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  background: var(--spot);
+  border-radius: 50%;
+}
+.tag-pill,
+.remove-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: 6px;
+  padding: 2px 8px;
+  min-height: 22px;
+  background: var(--wash);
+  color: var(--label);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.45;
+  vertical-align: middle;
+}
+.tag-pill > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.task-card .card-tags {
+  margin: 2px 15px 10px;
+}
+.tag-link {
+  display: inline-flex;
+  padding: 0;
+  border-radius: 6px;
+  min-width: 0;
+  max-width: 100%;
+}
+.tag-link .tag-pill {
+  transition:
+    box-shadow 0.12s,
+    background 0.12s;
+}
+.tag-link:hover .tag-pill,
+.tag-link[aria-pressed='true'] .tag-pill,
+.remove-tag:hover {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--spot) 68%, transparent);
+  background: color-mix(in srgb, var(--spot) 16%, var(--surface));
+}
+.tag-trigger {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.tag-trigger .icon {
+  width: 15px;
+  height: 15px;
+}
+.tag-trigger:hover,
+.tag-trigger[aria-expanded='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.tag-trigger.detail {
+  color: var(--accent);
+}
+.task-card:has(.tag-trigger[aria-expanded='true']) {
+  border-color: color-mix(in srgb, var(--accent) 64%, var(--line));
+}
+.task-card .card-open {
+  min-width: 0;
+}
+.card-context,
+.card-context .instance {
+  white-space: nowrap;
+  overflow: hidden;
+}
+.card-context .instance-letter {
+  flex: none;
+}
+.detail-title-row h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.detail-tags {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 14px;
+  flex-wrap: wrap;
+}
+.list-title {
+  min-width: 0;
+}
+.list-title .list-task {
+  max-width: 100%;
+}
+.list-task .lane-symbol {
+  flex: none;
+}
+.list-title .card-tags {
+  margin: 7px 0 0 23px;
+}
+.tag-trigger:focus-visible,
+.tag-link:focus-visible {
+  outline-offset: 1px;
+}
+dialog.tag-picker {
+  position: fixed;
+  margin: 0;
+  inset: auto;
+  padding: 0;
+  box-sizing: border-box;
+  color: var(--ink);
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
+  box-shadow:
+    0 10px 36px #161b321c,
+    0 2px 8px #161b320d;
+}
+.tag-picker .status-panel-head {
+  padding: 13px 13px 10px 16px;
+}
+.tag-picker {
+  width: 284px;
+}
+.picker-search {
+  flex: none;
+  width: auto;
+  margin: 0 14px 9px;
+}
+.picker-search input,
+.tag-form input[type='text'],
+#tag-name {
+  min-height: 35px;
+  font-size: 12px;
+  width: 100%;
+}
+.picker-search input:focus,
+#tag-name:focus {
+  outline: 0;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--tint);
+}
+.picker-search .icon-btn {
+  position: absolute;
+  right: 3px;
+  width: 26px;
+  height: 26px;
+}
+.picker-search .icon-btn .icon,
+.tag-choice .icon-btn .icon {
+  width: 13px;
+  height: 13px;
+}
+.picker-body {
+  overflow: auto;
+  min-height: 0;
+  padding: 0 8px 8px;
+  overscroll-behavior: contain;
+}
+.tag-choice {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-right: 6px;
+  border-radius: 6px;
+}
+.tag-choice + .tag-choice {
+  margin-top: 2px;
+}
+.tag-choice .status-option {
+  flex: 1;
+  min-width: 0;
+  min-height: 37px;
+  gap: 10px;
+  padding: 6px 8px;
+}
+.tag-choice .status-option:has(input:checked) {
+  background: none;
+}
+.tag-choice .icon-btn {
+  width: 26px;
+  height: 26px;
+  flex: none;
+  opacity: 0;
+}
+.tag-choice:hover,
+.tag-choice:focus-within {
+  background: var(--hover);
+}
+.tag-choice:is(:hover, :focus-within) .icon-btn {
+  opacity: 1;
+}
+.tag-choice .icon-btn:hover {
+  background: var(--surface);
+  color: var(--accent);
+}
+.create-row {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 9px;
+  color: var(--accent);
+  padding: 9px;
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  border-radius: 6px;
+  width: 100%;
+  overflow-wrap: anywhere;
+}
+.create-row .icon {
+  width: 16px;
+  height: 16px;
+}
+.create-row:hover {
+  background: var(--tint);
+}
+.no-match {
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+  padding: 8px;
+}
+.tag-picker .status-panel-footer > span {
+  margin: 0;
+  font-size: 12px;
+}
+.tag-form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.form-content {
+  padding: 0 16px 16px;
+  overflow: auto;
+  min-height: 0;
+}
+.form-content p {
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.form-content .panel-label {
+  margin: 0 0 7px;
+  padding: 0;
+}
+.tag-form .duplicate,
+.tag-form .danger {
+  color: light-dark(#ae2440, #ffabb1);
+}
+.swatches {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 15px 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+.swatches label {
+  position: relative;
+  cursor: pointer;
+  padding: 3px;
+  display: inline-flex;
+}
+.swatches .color-dot {
+  width: 21px;
+  height: 21px;
+}
+.swatches input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+  min-height: 0;
+  width: 100%;
+}
+.swatches .icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 3;
+  color: light-dark(white, #161e33);
+  visibility: hidden;
+}
+.swatches input:checked + i .icon {
+  visibility: visible;
+}
+.swatches input:checked + i {
+  outline: 1.5px solid var(--spot);
+  outline-offset: 2px;
+}
+.swatches input:focus-visible + i {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.preview {
+  display: grid;
+  justify-items: center;
+  border-radius: 7px;
+  background: var(--bg);
+  padding: 14px;
+}
+.preview .tag-pill {
+  max-width: 218px;
+}
+.tag-form .cancel {
+  margin-left: auto;
+}
+.btn.delete {
+  background: #bc3047;
+  color: #fff;
+  border: 0;
+}
+.picker-heading {
+  min-width: 0;
+}
+.picker-heading p {
+  display: none;
+}
+.more-tags {
+  padding: 2px 6px;
+  min-height: 22px;
+  background: var(--hover);
+  border-radius: 6px;
+  font-size: 11.5px;
+  color: var(--muted);
+  font-weight: 600;
+}
+.more-tags:hover {
+  color: var(--accent);
+  background: var(--tint);
+}
+
+dialog.tag-picker:not([open]) {
+  display: none;
+}
+dialog.tag-picker::backdrop {
+  background: transparent;
+  backdrop-filter: none;
+}
+.tag-picker[aria-busy='true'] {
+  cursor: wait;
+}
+.tag-picker[aria-busy='true'] > * {
+  pointer-events: none;
+}
+.tag-picker .form-error {
+  margin: 8px;
+  overflow-wrap: anywhere;
+}
+.card-top-row:has(.thread-badge) .tag-trigger span {
+  display: none;
+}
+.list-head {
+  padding-right: 141px;
+}
+.list-task-row > .icon-btn:nth-child(3):last-child {
+  margin-left: 39px;
+}
+@media (max-width: 760px) {
+  .tag-trigger {
+    min-width: 32px;
+    height: 32px;
+  }
+  .tag-pill,
+  .more-tags {
+    min-height: 25px;
+  }
+  .list-task-row {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 3px;
+  }
+  .list-task-row > .list-row {
+    flex-basis: 100%;
+  }
+  .list-title .list-task strong {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+@media (max-width: 600px) {
+  dialog.tag-picker {
+    width: calc(100vw - 24px);
+    max-height: 88dvh;
+    border-radius: 14px;
+  }
+  dialog.tag-picker::backdrop {
+    background: var(--backdrop);
+  }
+  .tag-choice .status-option {
+    min-height: 42px;
+  }
+  .tag-picker .status-panel-footer .btn {
+    min-height: 34px;
+  }
+  .tag-picker .status-panel-head {
+    align-items: flex-start;
+  }
+  .picker-heading p {
+    display: block;
+    margin-top: 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 600px), (hover: none) {
+  .tag-choice .icon-btn {
+    opacity: 1;
+    height: 32px;
+    width: 32px;
+  }
+}

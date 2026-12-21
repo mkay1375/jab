@@ -289,3 +289,22 @@ test('folder metadata and project keys stay inside their environment', () => {
   assert.notEqual(projectKey(linux), projectKey({ ...shared, environmentId: 'wsl:Ubuntu' }));
   assert.equal(projectLabel({ projectFolder: 'C:\\Users\\Zoë\\demo-project' }), 'Demo Project');
 });
+
+test('task tags support any, all, untagged, search and editing through a filter', () => {
+  const entries = boardEntries({
+    tags: [{ id: 'a', name: 'Frontend' }, { id: 'b', name: 'Bug' }],
+    tasks: [
+      { id: 'both', tagIds: ['a', 'b'], manualDone: true },
+      { id: 'one', tagIds: ['b'] },
+      { id: 'empty' },
+    ],
+  });
+  const ids = options => filterEntries(entries, { today: false, ...options }).map(e => e.task.id);
+  const tagIds = ['a', 'b'];
+  assert.deepEqual(ids({ tagIds }), ['both', 'one']);
+  assert.deepEqual(ids({ tagIds, match: 'all' }), ['both']);
+  assert.deepEqual(ids({ tagIds, statuses: ['resolved'] }), ['both']);
+  assert.deepEqual(ids({ tagIds: ['none'] }), ['empty']);
+  assert.deepEqual(ids({ tagIds: ['none'], pinned: 'one' }), ['one', 'empty']);
+  assert.deepEqual(ids({ search: 'FRONTend' }), ['both']);
+});

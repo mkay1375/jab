@@ -1,3 +1,4 @@
+import { TagContext, useTagControls } from './lib/task-tags.ts';
 import { preferenceStorage } from '../../public/preferences.js';
 import { usePreferenceError } from './lib/preference-errors.ts';
 import {
@@ -77,6 +78,9 @@ const emptyBoard: BoardSnapshot = {
   },
 };
 interface Filters {
+  tagIds?: string[];
+  match?: 'any' | 'all';
+  pinned?: string | null;
   project: string;
   instance: string;
   today: boolean;
@@ -117,6 +121,7 @@ export function boardView(
     filter(entries, { ...filters, ...overrides }, now);
   return {
     visible: select(),
+    tagEntries: select({ tagIds: [] }),
     statusEntries: select({ statuses: null }),
     sidebar: select({ project: '' }),
     attention: select({ attention: true }),
@@ -292,6 +297,7 @@ export function BoardApp() {
   const columns = useColumnLayout(board?.columnLayout, notify);
   const projects = useProjectCollapse();
   const statusFilter = useStatusFilterState();
+  const tags = useTagControls(board, applyBoard);
   const [selectedProject, setSelectedProject] = useState('');
   const [instance, setInstance] = useState('');
   const [showOrphans, setShowOrphans] = useState(false);
@@ -357,6 +363,9 @@ export function BoardApp() {
     search,
     attention: attentionOnly,
     statuses: statusFilter.statuses,
+    tagIds: tags.tagIds,
+    match: tags.match,
+    pinned: tags.pinned,
     sort,
   };
   const model = useRef<RenderModel>({
@@ -392,11 +401,41 @@ export function BoardApp() {
       shown.filters.search,
       shown.filters.attention,
       shown.filters.statuses,
+      shown.filters.tagIds,
+      shown.filters.match,
+      shown.filters.pinned,
       shown.filters.sort,
       day,
     ],
   );
   const { visible } = result;
+  // A filter can leave only an offscreen column populated on narrow boards.
+  const tagSelection = JSON.stringify([
+    shown.filters.tagIds,
+    shown.filters.match,
+  ]);
+  useEffect(() => {
+    const board = boardRoot.current;
+    if (
+      !board ||
+      !shown.filters.tagIds?.length ||
+      board.scrollWidth <= board.clientWidth
+    )
+      return;
+    const frame = board.getBoundingClientRect();
+    const lanes = Array.from(
+      board.querySelectorAll<HTMLElement>('.lane:not(.column-collapsed)'),
+    ).filter((lane) => lane.querySelector('.task-card'));
+    if (
+      !lanes.length ||
+      lanes.some((lane) => {
+        const bounds = lane.getBoundingClientRect();
+        return bounds.left >= frame.left && bounds.right <= frame.right;
+      })
+    )
+      return;
+    board.scrollLeft += lanes[0].getBoundingClientRect().left - frame.left - 3;
+  }, [tagSelection, shown.view]);
   const groups = groupProjects(entries) as ProjectGroup[];
   const currentProject = groups.find(
     (group) => group.key === shown.filters.project,
@@ -406,7 +445,10 @@ export function BoardApp() {
   const folder =
     target?.mainProjectFolder || target?.projectFolder || target?.cwd;
   const noStatusMatches =
-    shown.filters.statuses !== null && Boolean(shown.board) && !visible.length;
+    (shown.filters.statuses !== null ||
+      Boolean(shown.filters.tagIds?.length)) &&
+    Boolean(shown.board) &&
+    !visible.length;
   const contextKey = JSON.stringify([
     shown.filters,
     shown.view,
@@ -449,6 +491,7 @@ export function BoardApp() {
       setSearch('');
       setAttentionOnly(false);
       statusFilter.reset();
+      tags.clearTags();
       searchInput.current?.focus();
     });
   const openDetails = (entry: TaskEntry) => {
@@ -718,7 +761,7 @@ export function BoardApp() {
     .filter(Boolean)
     .join(' ');
   return (
-    <>
+    <TagContext.Provider value={{ ...tags, tagEntries: result.tagEntries }}>
       <p id="card-drag-help" className="sr-only">
         Use the grip in the task header to drag a card to another lane. With the
         keyboard, press Enter or Space to pick up, use arrow keys to choose a
@@ -1028,6 +1071,7 @@ export function BoardApp() {
                         setShowOrphans(false);
                         setInstance('');
                         statusFilter.reset();
+                        tags.clearTags();
                       })
                     }
                   />
@@ -1415,6 +1459,6 @@ export function BoardApp() {
           Undo
         </button>
       </div>
-    </>
+    </TagContext.Provider>
   );
 }

@@ -8,6 +8,7 @@ mod lifecycle;
 mod notifications;
 mod platform;
 mod storage;
+mod tags;
 mod wsl;
 
 use anyhow::{ensure, Context, Result};
@@ -79,6 +80,7 @@ commands!(
     history_more(Option<ipc::Fields>) -> board::Snapshot,
     refresh(Option<ipc::Fields>) -> ipc::Refreshing,
     open_terminal(Option<ipc::Fields>) -> ipc::Requested,
+    tag(tags::Change) -> board::Snapshot,
     note(ipc::Note) -> board::Snapshot,
     rename(ipc::Title) -> board::Snapshot,
     auto_resolve(ipc::Override) -> board::Snapshot,

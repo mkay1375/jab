@@ -3,9 +3,13 @@ import {
   entryStatusKey,
   taskStatusFilters,
 } from '../../../public/board-model.js';
+import { Tag } from 'lucide-react';
+import { useTags } from '../lib/task-tags.ts';
+import { Pill } from './task-tags.tsx';
+import '../tag-filters.css';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
-import type { Instance, TaskEntry } from '../lib/types.ts';
+import type { Instance, TaskEntry, TaskTag } from '../lib/types.ts';
 
 interface SelectionProps {
   statuses: string[] | null;
@@ -31,6 +35,92 @@ const normalize = (statuses: string[]) =>
 const total = (count: number) => `${count} ${count === 1 ? 'task' : 'tasks'}`;
 const focusTrigger = () => document.getElementById('status-trigger')?.focus();
 
+const untagged: TaskTag = { id: 'none', name: 'Untagged', color: 'Gray' };
+
+function TagMatch() {
+  const { match, setMatch } = useTags();
+  return (
+    <select
+      className="tag-match"
+      aria-label="Match selected tags"
+      value={match}
+      onChange={(event) =>
+        setMatch(event.target.value === 'all' ? 'all' : 'any')
+      }
+    >
+      <option value="any">Match any</option>
+      <option value="all">Match all</option>
+    </select>
+  );
+}
+
+function TagOptions({
+  query,
+  setQuery,
+}: {
+  query: string;
+  setQuery: (query: string) => void;
+}) {
+  const { tags, tagIds, tagEntries, chooseTag, clearTags } = useTags();
+  const search = tags.length > 7 ? query.trim().toLowerCase() : '';
+  const shown = [...tags, untagged].filter((tag) =>
+    tag.name.toLowerCase().includes(search),
+  );
+  const counts = new Map<string, number>();
+  for (const { task } of tagEntries) {
+    for (const id of task.tagIds?.length ? task.tagIds : [untagged.id]) {
+      counts.set(id, (counts.get(id) || 0) + 1);
+    }
+  }
+  return (
+    <>
+      <div className="tag-label">
+        <h3 className="panel-label" id="filter-tags-title">
+          Tags
+        </h3>
+        {tagIds.length > 0 && (
+          <button type="button" className="reset-statuses" onClick={clearTags}>
+            Clear tags
+          </button>
+        )}
+        <TagMatch />
+      </div>
+      {tags.length > 7 && (
+        <input
+          className="filter-tag-search"
+          aria-label="Find tags"
+          placeholder="Find tags…"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      )}
+      <div
+        className="filter-tags"
+        role="group"
+        aria-labelledby="filter-tags-title"
+      >
+        {shown.map((tag) => (
+          <label
+            key={tag.id}
+            title={tag.name}
+            className={'status-option' + (tag === untagged ? ' no-tags' : '')}
+          >
+            <input
+              type="checkbox"
+              aria-label={tag.name}
+              checked={tagIds.includes(tag.id)}
+              onChange={() => chooseTag(tag.id)}
+            />
+            <Pill tag={tag} />
+            <span className="option-count">{counts.get(tag.id) || 0}</span>
+          </label>
+        ))}
+        {!shown.length && <p role="status">No matching tags</p>}
+      </div>
+    </>
+  );
+}
+
 export function StatusFilter({
   entries,
   visibleCount,
@@ -50,10 +140,14 @@ export function StatusFilter({
   const panel = useRef<HTMLElement>(null);
   const all = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const { tags, tagIds } = useTags();
+  const hasTags = tags.length > 0;
   const selected = selection(statuses);
   const active = selected.length !== ids.length;
   const filterCount =
     Number(active) +
+    Number(tagIds.length > 0) +
     Number(Boolean(instance)) +
     Number(today) +
     Number(showOrphans);
@@ -81,6 +175,7 @@ export function StatusFilter({
   }
   function close(returnFocus = true) {
     setOpen(false);
+    setQuery('');
     if (returnFocus) trigger.current?.focus();
   }
   useLayoutEffect(() => {
@@ -89,7 +184,13 @@ export function StatusFilter({
   useLayoutEffect(() => {
     if (open) {
       position();
-      root.current?.querySelector<HTMLInputElement>('#today-only')?.focus();
+      panel.current
+        ?.querySelector<HTMLElement>(
+          '.filter-tag-search, .filter-tags input, #today-only',
+        )
+        ?.focus({ preventScroll: true });
+      const body = panel.current?.querySelector('.filter-panel-body');
+      if (body) body.scrollTop = 0;
     }
   }, [open]);
   useLayoutEffect(() => {
@@ -179,6 +280,7 @@ export function StatusFilter({
           </Button>
         </header>
         <div className="filter-panel-body">
+          {open && hasTags && <TagOptions query={query} setQuery={setQuery} />}
           <label className="today">
             <span>Today only</span>
             <input
@@ -217,56 +319,78 @@ export function StatusFilter({
               </option>
             ))}
           </select>
-          <h3 className="panel-label">Status</h3>
-          <div className="status-options">
-            <label className="status-option all-option">
-              <input
-                ref={all}
-                id="all-statuses"
-                type="checkbox"
-                checked={!active}
-                onChange={(event) => onChange(event.target.checked ? null : [])}
-              />
-              <span>All statuses</span>
-              <span className="option-count" id="all-status-count">
-                {entries.length}
+          <details
+            className="status-section"
+            open={!hasTags}
+            onToggle={(event) => {
+              if (event.currentTarget.open && hasTags) {
+                const body = event.currentTarget.closest('.filter-panel-body');
+                if (body) body.scrollTop = body.scrollHeight;
+              }
+            }}
+          >
+            <summary className="panel-label">
+              Status
+              <span>
+                {active ? selected.length + ' selected' : 'All statuses'}
               </span>
-            </label>
-            <div className="option-divider" />
-            <fieldset id="status-options">
-              <legend className="visually-hidden">Statuses to show</legend>
-              {taskStatusFilters.map((status) => (
-                <label className="status-option" key={status.id}>
-                  <input
-                    type="checkbox"
-                    value={status.id}
-                    id={`status-${status.id}`}
-                    checked={selected.includes(status.id)}
-                    onChange={(event) =>
-                      toggle(status.id, event.target.checked)
-                    }
-                  />
-                  <span className={`status-mark ${status.id}`}>
-                    <Icon name={status.icon} />
-                  </span>
-                  <span>{status.label}</span>
-                  <span
-                    className="option-count"
-                    id={`status-count-${status.id}`}
-                  >
-                    {counts.get(status.id)}
-                  </span>
-                </label>
-              ))}
-            </fieldset>
-          </div>
+              <Icon name="chevron" />
+            </summary>
+            <div className="status-options">
+              <label className="status-option all-option">
+                <input
+                  ref={all}
+                  id="all-statuses"
+                  type="checkbox"
+                  checked={!active}
+                  onChange={(event) =>
+                    onChange(event.target.checked ? null : [])
+                  }
+                />
+                <span>All statuses</span>
+                <span className="option-count" id="all-status-count">
+                  {entries.length}
+                </span>
+              </label>
+              <div className="option-divider" />
+              <fieldset id="status-options">
+                <legend className="visually-hidden">Statuses to show</legend>
+                {taskStatusFilters.map((status) => (
+                  <label className="status-option" key={status.id}>
+                    <input
+                      type="checkbox"
+                      value={status.id}
+                      id={`status-${status.id}`}
+                      checked={selected.includes(status.id)}
+                      onChange={(event) =>
+                        toggle(status.id, event.target.checked)
+                      }
+                    />
+                    <span className={`status-mark ${status.id}`}>
+                      <Icon name={status.icon} />
+                    </span>
+                    <span>{status.label}</span>
+                    <span
+                      className="option-count"
+                      id={`status-count-${status.id}`}
+                    >
+                      {counts.get(status.id)}
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            </div>
+          </details>
         </div>
         <footer className="status-panel-footer">
           <button
             type="button"
             className="reset-statuses"
             id="reset-all-filters"
-            onClick={onReset}
+            onClick={() => {
+              setQuery('');
+              onReset();
+            }}
           >
             Reset
           </button>
@@ -292,15 +416,23 @@ export function StatusFilterChips({
   const active = selected.length !== ids.length;
   const root = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<number | null>(null);
-  const selectionKey = selected.join(',');
+  const { tags, tagIds, chooseTag, clearTags } = useTags();
+  const allTags = [...tags, untagged];
+  const activeTags = tagIds.flatMap(
+    (id) => allTags.find((tag) => tag.id === id) ?? [],
+  );
+  const selectionKey = JSON.stringify([selected, tagIds]);
   useLayoutEffect(() => {
     if (pendingFocus.current === null) return;
-    const remaining =
-      root.current?.querySelectorAll<HTMLButtonElement>('.status-chip');
-    (
-      remaining?.[Math.min(pendingFocus.current, remaining.length - 1)] ||
-      root.current?.querySelector<HTMLButtonElement>('#reset-statuses')
-    )?.focus();
+    const remaining = root.current?.querySelectorAll<HTMLButtonElement>(
+      '.remove-tag,.status-chip',
+    );
+    if (root.current?.hidden) focusTrigger();
+    else
+      (
+        remaining?.[Math.min(pendingFocus.current, remaining.length - 1)] ||
+        root.current?.querySelector<HTMLButtonElement>('#reset-statuses')
+      )?.focus();
     pendingFocus.current = null;
   }, [selectionKey]);
   return (
@@ -308,45 +440,76 @@ export function StatusFilterChips({
       ref={root}
       className="active-filters"
       id="active-status-filters"
-      hidden={!active}
+      hidden={!active && !activeTags.length}
     >
-      <span className="filter-caption">Status is</span>
-      <div className="status-chips" id="status-chips">
-        {selected.length ? (
-          taskStatusFilters
-            .filter((status) => selected.includes(status.id))
-            .map((status, index) => (
-              <button
-                key={status.id}
-                type="button"
-                className="status-chip"
-                data-remove-status={status.id}
-                aria-label={`Remove ${status.label} filter`}
-                onClick={() => {
-                  pendingFocus.current = index;
-                  onChange(
-                    normalize(selected.filter((id) => id !== status.id)),
-                  );
-                }}
-              >
-                {status.label}
-                <Icon name="close" />
-              </button>
-            ))
-        ) : (
-          <span className="no-status-chip">No statuses selected</span>
-        )}
-      </div>
+      {activeTags.length > 0 && (
+        <>
+          <span className="filter-caption tag-caption">
+            <Tag className="icon" aria-hidden="true" />
+            Tags
+          </span>
+          {activeTags.length > 1 && <TagMatch />}
+          {activeTags.map((tag, index) => (
+            <button
+              key={tag.id}
+              type="button"
+              className="remove-tag"
+              data-color={tag.color}
+              data-remove-tag={tag.id}
+              aria-label={'Remove ' + tag.name + ' filter'}
+              onClick={() => {
+                pendingFocus.current = index;
+                chooseTag(tag.id);
+              }}
+            >
+              <Pill tag={tag} />
+              <Icon name="close" />
+            </button>
+          ))}
+        </>
+      )}
+      {active && (
+        <>
+          <span className="filter-caption">Status is</span>
+          <div className="status-chips" id="status-chips">
+            {selected.length ? (
+              taskStatusFilters
+                .filter((status) => selected.includes(status.id))
+                .map((status, index) => (
+                  <button
+                    key={status.id}
+                    type="button"
+                    className="status-chip"
+                    data-remove-status={status.id}
+                    aria-label={`Remove ${status.label} filter`}
+                    onClick={() => {
+                      pendingFocus.current = activeTags.length + index;
+                      onChange(
+                        normalize(selected.filter((id) => id !== status.id)),
+                      );
+                    }}
+                  >
+                    {status.label}
+                    <Icon name="close" />
+                  </button>
+                ))
+            ) : (
+              <span className="no-status-chip">No statuses selected</span>
+            )}
+          </div>
+        </>
+      )}
       <button
         type="button"
         className="reset-statuses"
         id="reset-statuses"
         onClick={() => {
-          onReset();
+          if (active) onReset();
+          if (activeTags.length) clearTags();
           focusTrigger();
         }}
       >
-        Reset
+        {active ? 'Reset' : 'Clear tags'}
       </button>
       <span className="filtered-total" id="status-filtered-total">
         {total(visibleCount)}
@@ -366,6 +529,14 @@ export function StatusNoResults({
   onClearFilters: () => void;
   hidden?: boolean;
 }) {
+  const { tagIds, match, clearTags } = useTags();
+  const message = !selection(statuses).length
+    ? 'Choose at least one status, or show all statuses.'
+    : match === 'all' && tagIds.length > 1
+      ? 'Try matching any of the selected tags.'
+      : tagIds.length
+        ? 'Try another tag or clear your other filters.'
+        : 'Try another status or clear your other filters.';
   return (
     <section
       className="no-results"
@@ -377,21 +548,29 @@ export function StatusNoResults({
         <Icon name="filter" />
       </span>
       <h2 id="status-empty-title">No tasks match these filters</h2>
-      <p id="status-empty-description">
-        {selection(statuses).length
-          ? 'Try another status or clear your other filters.'
-          : 'Choose at least one status, or show all statuses.'}
-      </p>
+      <p id="status-empty-description">{message}</p>
       <div>
-        <Button
-          id="empty-reset-statuses"
-          onClick={() => {
-            onReset();
-            focusTrigger();
-          }}
-        >
-          Show all statuses
-        </Button>
+        {tagIds.length > 0 && (
+          <Button
+            onClick={() => {
+              clearTags();
+              focusTrigger();
+            }}
+          >
+            Clear tags
+          </Button>
+        )}
+        {statuses !== null && (
+          <Button
+            id="empty-reset-statuses"
+            onClick={() => {
+              onReset();
+              focusTrigger();
+            }}
+          >
+            Show all statuses
+          </Button>
+        )}
         <Button
           variant="quiet"
           id="clear-task-filters"

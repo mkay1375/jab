@@ -1,0 +1,120 @@
+.tag-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 6px;
+}
+.tag-label .panel-label {
+  margin: 0 auto 0 0;
+}
+.tag-match {
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 500;
+  min-height: 26px;
+  padding: 3px 7px;
+  border-radius: 6px;
+}
+.tag-match::picker-icon {
+  width: 6px;
+  height: 6px;
+  margin-inline-start: 4px;
+}
+.filter-tags {
+  padding-bottom: 9px;
+  margin-bottom: 11px;
+  border-bottom: 1px solid var(--line);
+}
+.filter-tags .status-option {
+  padding: 5px 8px;
+  gap: 10px;
+  min-height: 34px;
+}
+.filter-tags .status-option + .status-option {
+  margin-top: 1px;
+}
+.filter-tags .no-tags .tag-pill {
+  background: none;
+  padding-left: 1px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.active-filters .remove-tag {
+  min-height: 27px;
+  padding: 2px 7px;
+  gap: 7px;
+}
+.remove-tag .tag-pill {
+  background: none;
+  padding: 0;
+}
+.remove-tag .icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 2;
+}
+.status-section {
+  margin: 13px 0 0;
+  border-top: 1px solid var(--line);
+}
+.status-section summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  padding: 12px 0 5px;
+  margin: 0;
+  list-style: none;
+}
+.status-section summary::-webkit-details-marker {
+  display: none;
+}
+.status-section summary span {
+  color: var(--muted);
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 400;
+}
+.status-section summary svg {
+  color: var(--muted);
+  width: 13px;
+  height: 13px;
+  transform: rotate(90deg);
+}
+.status-section[open] summary svg {
+  transform: rotate(-90deg);
+}
+.status-section[open] summary {
+  padding-bottom: 11px;
+}
+
+.filter-tag-search {
+  margin: 0 0 8px;
+  min-height: 35px;
+  font-size: 12px;
+  width: 100%;
+}
+.filter-tags p {
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+.active-filters .tag-caption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: auto;
+}
+.tag-caption .icon {
+  width: 14px;
+  height: 14px;
+}
+@media (max-width: 760px) {
+  .filter-tags .status-option {
+    min-height: 42px;
+  }
+  .active-filters .remove-tag {
+    min-height: 32px;
+  }
+}

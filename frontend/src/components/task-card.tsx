@@ -1,3 +1,4 @@
+import { CardTags, TagPicker } from './task-tags.tsx';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { taskClickActions } from '../../../public/card-click.js';
 import { useTaskTextMotion } from '../lib/card-motion.ts';
@@ -206,6 +207,7 @@ export function TaskCard({
             </span>
           </div>
         </TaskOpen>
+        <TagPicker task={task} disabled={!!pending} />
         <ChildThreads entry={entry} board={board} actions={actions} />
         {!taskIsDone(task) && (
           <AutoResolveControl
@@ -292,6 +294,7 @@ export function TaskCard({
           <Icon name={task.note ? 'note' : 'note-add'} />
         </button>
       </div>
+      <CardTags task={task} disabled={!!pending} />
       <TaskNote
         entry={entry}
         actions={actions}
@@ -480,32 +483,35 @@ export function TaskListEntry({
                 ?.click();
           }}
         >
-          <TaskOpen
-            entry={entry}
-            action={choices.primary}
-            className="list-task"
-            actions={actions}
-            onOpenDetails={onOpenDetails}
-            disabled={Boolean(pending)}
-            primary
-          >
-            <span className={'lane-symbol ' + entry.lane}>
-              {entry.lane === 'resolved' && <Icon name="resolved" />}
-            </span>
-            <span>
-              <strong className="task-markdown">
-                <TaskMarkdown
-                  text={task.title}
-                  title
-                  pending={task.titlePending}
-                />
-              </strong>
-              <small>
-                {laneNames[entry.lane]}
-                {task.pull ? ' · PR #' + task.pull.number : ''}
-              </small>
-            </span>
-          </TaskOpen>
+          <div className="list-title">
+            <TaskOpen
+              entry={entry}
+              action={choices.primary}
+              className="list-task"
+              actions={actions}
+              onOpenDetails={onOpenDetails}
+              disabled={Boolean(pending)}
+              primary
+            >
+              <span className={'lane-symbol ' + entry.lane}>
+                {entry.lane === 'resolved' && <Icon name="resolved" />}
+              </span>
+              <span>
+                <strong className="task-markdown">
+                  <TaskMarkdown
+                    text={task.title}
+                    title
+                    pending={task.titlePending}
+                  />
+                </strong>
+                <small>
+                  {laneNames[entry.lane]}
+                  {task.pull ? ' · PR #' + task.pull.number : ''}
+                </small>
+              </span>
+            </TaskOpen>
+            <CardTags task={task} disabled={!!pending} />
+          </div>
           <span className="list-project">
             <ProjectLinks
               entries={[entry]}
@@ -518,6 +524,7 @@ export function TaskListEntry({
           <StatusView entry={entry} board={board} pending={pending} />
           <span className="list-instance">{instanceName(board, task)}</span>
         </div>
+        <TagPicker task={task} disabled={!!pending} location="list" />
         <ChildThreads entry={entry} board={board} actions={actions} />
         {choices.alternate && (
           <TaskOpen

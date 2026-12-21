@@ -208,3 +208,78 @@ fn clearing_a_branch_warning_does_not_repeat_the_github_check() -> Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn task_tags_survive_sync_and_restart_and_delete_across_history() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = json!({"id":"demo","enabled":true,"name":"Demo"});
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![profile.clone()];
+    let mut current =
+        json!({"threadId":"active","title":"Sample","updatedAt":now()/1000,"note":"Keep"});
+    b.merge(
+        &profile,
+        vec![current.clone(), json!({"threadId":"old","updatedAt":1})],
+        &HashMap::new(),
+    )?;
+    let active = b.find("demo-active")?["id"].clone();
+    let old = b.find("demo-old")?["id"].clone();
+    let stale = index(b.visible()?);
+    let engine = Arc::new(Engine {
+        state: Mutex::new(b),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    });
+    let tag = |body| request(&engine, "tag", "", body);
+    let initial = engine.lock().snapshot()?;
+    assert_eq!(initial["tags"], json!([]));
+    assert_eq!(initial["tasks"][0]["tagIds"], json!([]));
+    let create = |task: &Value, name: &str, color: &str| {
+        tag(json!({"action":"create","taskId":task,"name":name,"color":color}))
+    };
+    assert!(create(&json!("missing"), "Bug", "Blue").is_err());
+    let created = create(&active, " Bug  ", "Red")?;
+    let id = &created["tags"][0]["id"];
+    assert_eq!(created["revision"], 1);
+    assert_eq!(created["tags"][0]["name"], "Bug");
+    assert_eq!(created["tasks"][0]["tagIds"], json!([id]));
+    for invalid in ["", "  ", "Untagged", "BUG", &"😀".repeat(17)] {
+        assert!(create(&active, invalid, "Teal").is_err());
+    }
+    assert!(create(&active, "Example", "invalid").is_err());
+    let assign =
+        |assigned| tag(json!({"action":"assign","taskId":old,"id":id,"assigned":assigned}));
+    assign(true)?;
+    assign(true)?;
+    assert_eq!(engine.lock().find("demo-old")?["tagIds"], json!([id]));
+    assign(false)?;
+    assert_eq!(engine.lock().find("demo-old")?["tagIds"], json!([]));
+    assign(true)?;
+    let updated = tag(json!({"action":"update","id":id,"name":"Fix","color":"Amber"}))?;
+    assert_eq!(
+        updated["tags"],
+        json!([{"id":id,"name":"Fix","color":"Amber"}])
+    );
+    let more = create(&active, "UI", "Blue")?;
+    let ui = &more["tags"][1]["id"];
+    current["tagIds"] = json!([]);
+    current["title"] = json!("Synced");
+    engine.lock().merge(&profile, vec![current], &stale)?;
+    drop(engine);
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![profile];
+    let snapshot = b.snapshot()?;
+    assert_eq!(snapshot["tags"], more["tags"]);
+    assert_eq!(snapshot["tasks"][0]["title"], "Synced");
+    assert_eq!(snapshot["tasks"][0]["tagIds"], json!([id, ui]));
+    b.change_tag(serde_json::from_value(json!({"action":"delete","id":id}))?)?;
+    let after = b.snapshot()?;
+    assert_eq!(after["tasks"][0]["note"], "Keep");
+    assert_eq!(after["tasks"][0]["tagIds"], json!([ui]));
+    assert_eq!(after["tags"], json!([more["tags"][1]]));
+    assert_eq!(b.find("demo-old")?["tagIds"], json!([]));
+    Ok(())
+}
