@@ -128,9 +128,15 @@ the issue and rechecking the exact candidate, including any rebuilt packages.
   replacements. If a job starts meanwhile, require its success and use its
   CI artifact. If the run finishes normally, use the normal success path.
 - Confirm the final job results. Accept a cancelled run only when this
-  deliberate cancellation affected exactly the recorded queued job IDs
-  and all other expected jobs passed. Record the run link, job IDs, queue
-  durations and local evidence. Any failure, unexpected cancellation or
+  deliberate cancellation affected exactly the recorded queued macOS
+  package job IDs and all other required jobs passed. For community
+  `mode=release` only, GitHub may also mark the inactive `sign` job
+  cancelled. Verify that the workflow at the release SHA excludes signing
+  in this mode and the job had no runner and no steps. Record its ID and
+  this evidence. Never allow cancellation of an active signing job or
+  apply this exception to signed builds.
+  Record the run link, job IDs, queue durations and local evidence.
+  Any failure, unexpected cancellation or
   missing evidence triggers the stop rule above. Stage one verified DMG per
   target alongside the CI installers and continue at publication step 2,
   including both mounted-image checks and draft download verification.
