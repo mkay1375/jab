@@ -53,6 +53,9 @@ exact candidate after fixes. Never replace published assets.
   tag, draft, published release or active publication reserves it for another
   commit. Otherwise choose the next available appropriate version. Report
   the selected scope and version rationale before dispatch.
+- Prepare a user-facing summary using the [release notes guide](../../../docs/release.md#writing-release-notes).
+  Use it for the signed release notes file. Community publication generates
+  GitHub notes automatically, so include the curated summary in the release report.
 - Synchronize release files and verify the signing statements in README.md
   and docs/setup.md.
 - Check the distribution plan against the current release and docs/release.md.
