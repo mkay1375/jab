@@ -50,3 +50,14 @@ it('passes task and tag identities in the native mutation body', () => {
     input: { body, id: null, instanceId: null, before: null },
   });
 });
+
+it('routes MCP permissions to the native settings command', () => {
+  const body = { enabled: false };
+  desktopRequest('/api/mcp/settings', {
+    method: 'POST',
+    body: JSON.stringify(body),
+  });
+  expect(invoke).toHaveBeenCalledWith('mcp_settings', {
+    input: { body, id: 'settings', instanceId: null, before: null },
+  });
+});

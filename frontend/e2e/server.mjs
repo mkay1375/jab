@@ -23,6 +23,17 @@ export function createSnapshot() {
   });
   return {
     serverNow: now,
+    mcp: {
+      enabled: false,
+      instanceId: '',
+      other: false,
+      projects: [],
+      notes: false,
+      excerpts: false,
+      chats: false,
+      briefings: false,
+      command: '/Applications/JAB.app/Contents/MacOS/jab',
+    },
     lastSync: now,
     refreshing: false,
     githubRefreshing: false,
@@ -206,6 +217,11 @@ export async function startFixtureServer(port = 4199) {
           if (importing) preferencesImported = true;
         }
         return json(preferences);
+      }
+      if (url.pathname === '/api/mcp/settings') {
+        board.mcp = { ...data, command: board.mcp.command };
+        publish();
+        return json(board);
       }
       if (url.pathname === '/api/briefing/settings') {
         board.briefing = data;

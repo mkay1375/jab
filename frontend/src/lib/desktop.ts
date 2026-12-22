@@ -9,6 +9,7 @@ const commands: Record<string, string> = {
   preferences: 'preferences',
   'column-layout': 'column_layout',
   settings: 'settings',
+  'mcp/settings': 'mcp_settings',
   'briefing/settings': 'briefing_settings',
   'briefing/history': 'briefing_history',
   'briefing/generate': 'briefing_generate',

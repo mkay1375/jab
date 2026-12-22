@@ -21,6 +21,7 @@ import type {
 
 import {
   Sunrise,
+  Plug,
   Layers,
   UserRound,
   BriefcaseBusiness,
@@ -34,6 +35,7 @@ import {
   defaults,
   type AutoResolveDraft,
 } from './settings-panels.tsx';
+import { McpPanel, mcpDraft } from './mcp-panel.tsx';
 import '../settings.css';
 
 interface SettingsDialogProps {
@@ -49,7 +51,7 @@ interface SettingsDialogProps {
   notify: (message: string) => void;
 }
 
-const tabs = ['general', 'auto', 'instances', 'briefing'] as const;
+const tabs = ['general', 'auto', 'instances', 'briefing', 'mcp'] as const;
 type Tab = (typeof tabs)[number];
 interface Capabilities {
   os: string;
@@ -85,6 +87,7 @@ export function SettingsDialog({
   notify,
 }: SettingsDialogProps) {
   const [auto, setAuto] = useState<AutoResolveDraft>(defaults);
+  const [mcp, setMcp] = useState(() => mcpDraft(board));
   const [briefing, setBriefing] = useState<BriefingSettings>(briefingOff);
   const [capabilities, setCapabilities] = useState<Capabilities>();
   const [distros, setDistros] = useState<string[]>();
@@ -103,6 +106,7 @@ export function SettingsDialog({
     cardClick,
     theme,
     soundEnabled,
+    mcp: mcpDraft(board),
     briefing: board?.briefing || briefingOff,
     auto: { ...defaults, ...board?.autoResolve },
     instances: instanceDrafts(board?.instances || []),
@@ -120,11 +124,13 @@ export function SettingsDialog({
       cardClick: current.cardClick,
       theme: current.theme,
       soundEnabled: current.soundEnabled,
+      mcp: mcpDraft(current.board),
       briefing: current.board?.briefing || briefingOff,
       auto: { ...defaults, ...current.board?.autoResolve },
       instances: instanceDrafts(current.board?.instances || []),
     });
     setTab(initialTab);
+    setMcp(mcpDraft(current.board));
     setBriefing(current.board?.briefing || briefingOff);
     setExpanded(new Set());
     setRetry(false);
@@ -188,7 +194,33 @@ export function SettingsDialog({
   )
     ? briefing
     : briefingOff;
+  const mcpSources = active.filter(
+    (instance) =>
+      instance.id &&
+      instance.enabled &&
+      initial.instances.some(
+        (saved) =>
+          saved.id === instance.id &&
+          saved.enabled &&
+          saved.home === instance.home &&
+          saved.socket === instance.socket &&
+          saved.distro === instance.distro,
+      ),
+  );
+  const sameSources =
+    mcpSources.length === syncing &&
+    mcpSources.length ===
+      initial.instances.filter((instance) => instance.enabled).length;
+  const effectiveMcp =
+    mcpSources.some((i) => i.id === mcp.instanceId) &&
+    (!mcp.other || sameSources)
+      ? mcp
+      : mcpDraft();
   const changed = {
+    mcp: (Object.keys(mcp) as (keyof typeof mcp)[]).filter(
+      (key) =>
+        JSON.stringify(effectiveMcp[key]) !== JSON.stringify(initial.mcp[key]),
+    ).length,
     briefing: (Object.keys(briefingOff) as (keyof BriefingSettings)[]).filter(
       (key) => effectiveBriefing[key] !== initial.briefing[key],
     ).length,
@@ -216,7 +248,11 @@ export function SettingsDialog({
     ).length,
   };
   const count =
-    changed.general + changed.auto + changed.instances + changed.briefing;
+    changed.general +
+    changed.auto +
+    changed.instances +
+    changed.briefing +
+    changed.mcp;
   function edit(key: string, show: boolean) {
     setExpanded((previous) => {
       const next = new Set(previous);
@@ -327,6 +363,9 @@ export function SettingsDialog({
           },
         );
         initialNotifications.current = notifications;
+      }
+      if (changed.mcp) {
+        await request('/api/mcp/settings', post(effectiveMcp));
       }
       onPreferencesChange(preferences);
       onClose();
@@ -456,6 +495,11 @@ export function SettingsDialog({
                     <span className="hide-narrow">Codex </span>instances
                   </span>
                   <span className="tab-status">{syncing} syncing</span>
+                </>
+              ) : id === 'mcp' ? (
+                <>
+                  <Plug className="icon" />
+                  MCP
                 </>
               ) : (
                 <>
@@ -771,6 +815,23 @@ export function SettingsDialog({
             onChange={setBriefing}
             saving={saving}
           />
+        </section>
+        <section
+          id="mcp"
+          role="tabpanel"
+          hidden={tab !== 'mcp'}
+          aria-labelledby="tab-mcp"
+        >
+          {open && tab === 'mcp' && board && (
+            <McpPanel
+              board={board}
+              value={effectiveMcp}
+              sources={mcpSources}
+              sameSources={sameSources}
+              onChange={setMcp}
+              saving={saving}
+            />
+          )}
         </section>
         <p id="settings-error" role="alert" hidden={!error}>
           {error}
