@@ -22,6 +22,16 @@ export const colors: Record<string, string> = {
 };
 export const columnColor = (color?: string) =>
   colors[color ?? ''] ?? 'var(--accent)';
+
+export function newColumnId() {
+  // Desktop webviews may lack the secure-context-only randomUUID API.
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return (
+    'custom-' +
+    Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+  );
+}
+
 export type Assignment = { id: string; from: string; to: string };
 export type ColumnChange = {
   columns: BoardColumn[];

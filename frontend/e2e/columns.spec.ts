@@ -137,3 +137,42 @@ test('task move buttons switch from direct moves to column choices on cards and 
     'Move to On Hold',
   );
 });
+
+test('Display opens Add column when clicking the button leaves focus unset', async ({
+  page,
+}) => {
+  const summary = page.locator('#display-settings summary');
+  await summary.click();
+  await summary.focus();
+  const add = page.locator('#add-column');
+  await add.evaluate((button) => {
+    // Simulate a macOS webview where clicking a button blurs the summary
+    // without focusing the button.
+    button.addEventListener('mousedown', (event) => {
+      event.preventDefault();
+      (document.activeElement as HTMLElement).blur();
+    });
+  });
+  await add.click();
+  const dialog = page.locator('.column-dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.locator('input[required]').fill('Ready for QA');
+  await page.keyboard.press('Escape');
+  await summary.click();
+  await page.getByRole('searchbox', { name: 'Search tasks' }).focus();
+  await expect(add).toBeHidden();
+});
+
+test('saves a column without crypto.randomUUID', async ({ page }) => {
+  await page.locator('#display-settings summary').click();
+  await page.locator('#add-column').click();
+  const dialog = page.locator('.column-dialog');
+  await dialog.locator('input[required]').fill('Ready for QA');
+  await page.evaluate(() => {
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined });
+  });
+  await dialog.locator('button[type=submit]').click();
+  await expect(
+    page.locator('.lane[id^="lane-custom-"] .column-name'),
+  ).toHaveText('Ready for QA');
+});

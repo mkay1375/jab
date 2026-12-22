@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowLeft, ArrowRight, Inbox, ListChecks, Trash2 } from 'lucide-react';
 import { projectLabel } from '../../../public/board-model.js';
-import { colors, assignTo, reposition } from '../lib/columns.ts';
+import { colors, assignTo, newColumnId, reposition } from '../lib/columns.ts';
 import { useNativeDialog } from '../lib/native-dialog.ts';
 import type { BoardColumn, TaskEntry } from '../lib/types.ts';
 import type { ColumnControls } from '../lib/use-columns.ts';
@@ -217,7 +217,7 @@ function ColumnForm({
         column.id,
       );
     }
-    const id = current?.id ?? 'custom-' + crypto.randomUUID();
+    const id = current?.id ?? newColumnId();
     const index = order.findIndex((c) => c.id === data.get('after')) + 1;
     const columns = reposition(
       initial,

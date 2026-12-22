@@ -665,7 +665,7 @@ export function BoardApp() {
     return () => document.removeEventListener('keydown', keyboard);
   }, [drag.cancel]);
   useEffect(() => {
-    const outside = (event: MouseEvent) => {
+    const outside = (event: Event) => {
       if (
         event.target instanceof Node &&
         !display.current?.contains(event.target) &&
@@ -685,9 +685,11 @@ export function BoardApp() {
       }
     };
     document.addEventListener('click', outside);
+    document.addEventListener('focusin', outside);
     document.addEventListener('keydown', escape);
     return () => {
       document.removeEventListener('click', outside);
+      document.removeEventListener('focusin', outside);
       document.removeEventListener('keydown', escape);
     };
   }, []);
@@ -1211,14 +1213,6 @@ export function BoardApp() {
                     className="display-settings"
                     id="display-settings"
                     ref={display}
-                    onBlur={(event) => {
-                      if (
-                        !event.currentTarget.contains(
-                          event.relatedTarget as Node | null,
-                        )
-                      )
-                        event.currentTarget.open = false;
-                    }}
                   >
                     <summary>
                       <Icon name="theme" />
