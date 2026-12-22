@@ -107,12 +107,27 @@ exact candidate after fixes. Never replace published assets.
    old app on failure. Skip a repeat install if the same SHA was already
    verified locally. A matching version alone is insufficient.
    On Intel use the published Intel DMG instead.
-4. Report local launch and backup details immediately with the Actions link.
-   If still running, label publication pending and return without waiting.
-   GitHub verifies all six packages, tags the dispatch SHA, generates notes,
-   verifies draft asset digests and publishes automatically. Confirm the
-   release URL and eleven assets if complete. Never claim a pending release
-   succeeded. Leave the updater feed unchanged.
+4. After verifying the newly installed app is running, immediately send one
+   interactive Codex prompt with `request_user_input_async`. For example,
+   "🔔 JAB {version} is installed and running on this Mac. I’m watching
+   GitHub for publication. Would you like the local build details? No reply
+   needed." Offer "Show details" and "No thanks". Include the backup location
+   and Actions link in the update. Adapt the status if publication already
+   finished. If prompts are unavailable, send the update in chat. Continue
+   immediately without waiting for a reply.
+5. Watch the recorded release run through completion, even if the local
+   install was skipped or blocked by a machine-specific issue. Use
+   `gh run watch RUN_ID --interval 30 --exit-status`. If the watch disconnects,
+   check `gh run view RUN_ID --json status,conclusion,jobs` and resume watching
+   or polling while pending. Monitor job results throughout the watch and
+   apply **Failure handling** immediately for failed or cancelled jobs.
+   If GitHub remains unreachable, report the last known status and run
+   link with publication unverified.
+6. Before reporting success, verify the expected tag resolves to the reviewed
+   SHA and `gh release view TAG --json isDraft,url,assets` shows a published
+   release with exactly eleven assets covering all ten expected installers
+   and SHA256SUMS. Report any discrepancy as blocked. Include the verified release URL in the final
+   report and leave the updater feed unchanged.
 
 ## Protected signed releases only
 
