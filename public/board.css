@@ -1011,3 +1011,20 @@ a.thread-row:hover,a.thread-row:focus-visible{background:var(--hover)}
   #detail-dialog .drawer-body { flex: none; overflow: visible; }
   #detail-dialog .drawer-actions { position: static; }
 }
+
+/* Automated chats share the board and keep their origin visible on narrow rows. */
+.card-top-row:has(>.origin-icon)>.card-open{flex:0 1 auto;width:auto;padding-right:4px}
+.card-top-row:has(>.origin-icon) .instance{min-width:0;overflow-wrap:anywhere}
+.card-top-row>.origin-icon{margin-right:auto}
+.origin-icon{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;color:var(--accent);border-radius:5px;padding:0;cursor:help}
+.origin-icon .icon{width:15px;height:15px;stroke-width:1.9}
+.origin-icon:hover,.origin-icon:focus-visible{background:var(--tint)}
+.origin-icon:focus-visible{outline-offset:0}
+.origin-positioner{z-index:50}
+.origin-tooltip{padding:6px 10px;border-radius:6px;color:var(--surface);background:var(--ink);font-size:12px;line-height:1.45;font-weight:500;box-shadow:0 2px 8px #0002}
+.auto-badge{display:inline-flex;align-items:center;gap:4px;color:var(--accent);background:var(--tint);font-size:12px;padding:2px 6px;border-radius:5px;font-weight:500}
+.auto-badge .icon{height:12px;width:12px;stroke-width:1.9}
+.origin-option{width:100%;min-height:34px;padding:6px 8px}
+.origin-option .icon{width:15px;height:15px}
+.origin-option[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:500}
+@media(pointer:coarse){.origin-icon{width:30px;height:30px}.origin-option{min-height:42px}}

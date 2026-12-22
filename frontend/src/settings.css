@@ -101,8 +101,7 @@ html[data-theme='dark'] #settings-dialog {
 }
 #settings-form header,
 #settings-form footer,
-#settings-form .instance-head,
-#settings-form .rule-header {
+#settings-form .instance-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -426,10 +425,6 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form #auto .row {
   padding-block: 15px;
 }
-#settings-form .rule-header {
-  margin: 18px 0 11px;
-  min-height: 25px;
-}
 #settings-form h3 {
   font-size: 15px;
   letter-spacing: -0.15px;
@@ -529,9 +524,6 @@ html[data-theme='dark'] #settings-dialog {
 }
 #settings-form .summary p {
   margin-top: 5px;
-}
-#settings-form .summary p strong {
-  color: var(--accent);
 }
 #settings-form #auto .form-note {
   padding-bottom: 16px;
@@ -800,9 +792,6 @@ html[data-theme='dark'] #settings-dialog {
   #settings-form #auto .row:first-child {
     padding-top: 16px;
   }
-  #settings-form .rule-header {
-    margin-top: 10px;
-  }
   #settings-form .summary {
     padding: 12px;
   }
@@ -963,4 +952,183 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form .briefing-scope.sharing {
   color: var(--amber);
   background: var(--amber-bg);
+}
+
+/* Per-origin rules and their live preview */
+#settings-form #auto > .row {
+  padding-bottom: 10px;
+}
+#settings-form #auto > .row:has(:checked) > .icon {
+  color: var(--accent);
+}
+#settings-form #auto > .row .copy strong {
+  font-size: 15px;
+  letter-spacing: -0.2px;
+}
+#settings-form #your-rules {
+  padding: 0 0 14px 34px;
+}
+#settings-form #your-rules summary {
+  gap: 5px;
+  margin-left: -3px;
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--accent);
+  border-radius: 4px;
+}
+#settings-form #your-rules summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#settings-form #your-rules summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+#settings-form #your-rules .rules {
+  margin-top: 14px;
+}
+#settings-form #your-rules .row {
+  border-top: 0;
+  padding: 14px 0 10px;
+}
+#settings-form #auto #personal-hint {
+  padding-bottom: 0;
+}
+#settings-form .automated-options {
+  display: grid;
+  grid-template-columns: minmax(100px, 160px) 1fr;
+  gap: 32px;
+  margin: 6px 0 16px 34px;
+}
+#settings-form .automated-options legend {
+  font-size: 13px;
+  font-weight: 500;
+}
+#settings-form .automated-options .flex {
+  gap: 20px;
+  min-height: 40px;
+  margin-top: 6px;
+  flex-wrap: wrap;
+}
+#settings-form .automated-options fieldset label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  cursor: pointer;
+  font-size: 13px;
+}
+#settings-form .automated-options input[type='checkbox'] {
+  cursor: pointer;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--accent);
+}
+#settings-form #auto .summary {
+  padding: 12px 16px 10px;
+  margin-top: 14px;
+}
+#settings-form #auto .summary > strong {
+  margin-bottom: 5px;
+}
+#settings-form .rule-outcome {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 5px 0;
+}
+#settings-form .rule-outcome + .rule-outcome {
+  border-top: 1px solid var(--line);
+}
+#settings-form .rule-outcome > :last-child {
+  color: var(--muted);
+  font-weight: 500;
+  text-align: right;
+  flex-shrink: 0;
+  max-width: 48%;
+}
+#settings-form .rule-outcome .icon {
+  color: inherit;
+  width: 15px;
+  height: 15px;
+}
+#settings-form .rule-outcome > span .icon,
+#settings-form .rule-outcome small {
+  color: var(--muted);
+}
+#settings-form .rule-outcome small {
+  font-size: 12px;
+}
+#settings-form .rule-outcome small::before {
+  content: ' · ';
+}
+#settings-form .rule-outcome > strong:last-child {
+  color: var(--green);
+  font-weight: 600;
+}
+#settings-form #auto .form-note button {
+  font-size: 12px;
+}
+@media (max-width: 740px) {
+  #settings-form .automated-options {
+    gap: 20px;
+  }
+  #settings-form .automated-options .flex {
+    gap: 14px;
+  }
+}
+@media (max-width: 620px) {
+  #settings-form #auto > .row .copy strong {
+    font-size: 14px;
+  }
+  #settings-form #your-rules {
+    padding: 0 0 12px;
+  }
+  #settings-form .automated-options {
+    margin: 4px 0 12px;
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+  #settings-form .automated-options .field {
+    display: grid;
+    grid-template-columns: 1fr 130px;
+    align-items: center;
+  }
+  #settings-form .automated-options .input {
+    margin: 0;
+  }
+  #settings-form .automated-options .flex {
+    min-height: 28px;
+    gap: 12px;
+  }
+  #settings-form .automated-options fieldset label {
+    gap: 6px;
+  }
+  #settings-form .rule-outcome small {
+    display: block;
+  }
+  #settings-form .rule-outcome small::before {
+    content: '';
+  }
+  #settings-form #auto .summary {
+    padding: 10px 12px;
+  }
+  #settings-form .rule-outcome {
+    font-size: 12.5px;
+    padding: 4px 0;
+  }
+  #settings-form .rule-outcome > span .icon {
+    display: none;
+  }
+  #settings-form .rule-outcome > strong {
+    gap: 4px;
+  }
+}
+@media (max-width: 375px) {
+  #settings-form .rule-outcome > strong .icon {
+    display: none;
+  }
+  #settings-form .automated-options fieldset label {
+    font-size: 12px;
+  }
 }

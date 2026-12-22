@@ -158,6 +158,7 @@ pub fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Resu
 
 #[derive(Default)]
 struct History {
+    turn_id: Option<String>,
     status: String,
     turn: Value,
     count: Option<u64>,
@@ -190,6 +191,7 @@ fn history(db: &Connection, id: &str) -> Result<History> {
         }
         first = false;
         out.status = row.get("status")?;
+        out.turn_id = row.get("turn_id").ok();
         if let Ok(start) = row.get::<_, f64>("started_at") {
             let id = row.get::<_, String>("turn_id").unwrap_or_else(|_| {
                 row.get::<_, i64>("rollout_ordinal")
@@ -197,7 +199,10 @@ fn history(db: &Connection, id: &str) -> Result<History> {
                     .to_string()
             });
             let mut turn = json!({"id":id,"startedAt":(start*1000.) as i64});
-            if out.status == "inProgress" {
+            if matches!(
+                out.status.as_str(),
+                "inProgress" | "failed" | "waitingForInput" | "waitingForApproval"
+            ) {
                 out.turn = turn
             } else if out.status == "completed" && !text.is_empty() {
                 if let Ok(end) = row.get::<_, f64>("completed_at") {
@@ -219,6 +224,7 @@ fn label(status: &str) -> &'static str {
         "interrupted" => "Last turn interrupted",
         "inProgress" => "Last recorded turn is in progress",
         "waitingForInput" => "Waiting for input",
+        "waitingForApproval" => "Waiting for approval",
         _ => "Activity unavailable",
     }
 }
@@ -312,6 +318,26 @@ fn checkout(cwd: &str) -> Checkout {
     cache.insert(cwd.to_owned(), (Instant::now(), result.clone()));
     result
 }
+// thread_source is separate from the transport (cli, vscode, appServer).
+// Keep unknown internal sources, guardian reviews and subagents off the board.
+fn generated_source(source: Option<&str>) -> Option<bool> {
+    match source {
+        None | Some("" | "user") => Some(false),
+        Some("agent_created_thread" | "agent" | "automation" | "automation_run" | "scheduled") => {
+            Some(true)
+        }
+        _ => None,
+    }
+}
+
+// Codex may record the initiating prompt as a user message. A second user
+// message is evidence of a continuation; never infer origin from prompt text.
+fn apply_origin(task: &mut Value, generated: bool) {
+    task["generatedOrigin"] = json!(generated);
+    task["codexGenerated"] =
+        json!(generated && task["userMessageCount"].as_u64().unwrap_or_default() <= 1);
+}
+
 pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
     if profile["socket"].is_string() {
         match socket::discover(profile, since) {
@@ -328,9 +354,9 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
     let mut tasks = Vec::new();
     while let Some(row) = rows.next()? {
         let field = |key: &str| row.get::<_, String>(key).ok().filter(|v| !v.is_empty());
-        if field("thread_source").is_some_and(|source| source != "user") {
+        let Some(generated) = generated_source(field("thread_source").as_deref()) else {
             continue;
-        }
+        };
         let id: String = row.get("id")?;
         let instance = s(&profile["id"]);
         let cwd = field("cwd");
@@ -352,6 +378,7 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
                 if !scan.status.is_empty() {
                     activity.status = scan.status;
                     activity.turn = scan.turn;
+                    activity.turn_id = scan.turn_id;
                 }
                 if activity.messages.is_empty() {
                     activity.messages = scan.messages
@@ -378,6 +405,13 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
  "repo":github::remote_repo(&json!(field("git_origin_url")),&origin),"branch":field("git_branch"),
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
  "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
+        apply_origin(&mut task, generated);
+        // A successful automation may intentionally have no final reply.
+        if task["codexGenerated"] == true && task["turn"].is_null() {
+            if let Some(id) = activity.turn_id {
+                task["turn"] = json!({"id":id});
+            }
+        }
         link(
             &mut task,
             &attachments(&state, &id).unwrap_or_default(),

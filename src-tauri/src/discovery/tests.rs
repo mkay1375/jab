@@ -11,7 +11,7 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     state.execute_batch("PRAGMA journal_mode=WAL;
  CREATE TABLE threads(id,created_at,updated_at,source,archived,thread_source,name,git_origin_url);
  CREATE TABLE thread_attachments(thread_id,attachment_type,identity_key,payload);
- INSERT INTO threads VALUES ('a',1,2,'cli',0,'user','First','git@github.com:acme/widget.git'),('b',1,2,'cli',1,'user','Archived',NULL),('c',1,2,'cli',0,'agent','Hidden',NULL);")?;
+ INSERT INTO threads VALUES ('a',1,2,'cli',0,'user','First','git@github.com:acme/widget.git'),('b',1,2,'cli',1,'user','Archived',NULL),('c',1,2,'cli',0,'subagent','Hidden',NULL);")?;
     let history = Connection::open(tmp.path().join("thread_history_1.sqlite"))?;
     history.execute_batch("PRAGMA journal_mode=WAL;
  CREATE TABLE thread_turns(thread_id,status,rollout_ordinal,turn_id,started_at,completed_at,final_agent_item_id);
@@ -66,6 +66,7 @@ fn rollout_resets_questions_counts_messages_and_tracks_turns() -> Result<()> {
         json!({"type":"response_item","payload":{"type":"function_call_output","output":"{\"accepted\":true}","call_id":"q"}})
     )?;
     assert_eq!(scan().status, "waitingForInput");
+    assert_eq!(scan().turn["id"], "turn");
     write!(
         f,
         "{}",
@@ -144,4 +145,47 @@ fn unprinted_input_invalidates_pending_creation() {
         ev.record(&json!({"type":"custom_tool_call_output","call_id":id,"output":output}));
     }
     assert!(ev.pulls.is_empty())
+}
+
+#[test]
+fn generated_chats_follow_personal_rules_after_a_follow_up() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let profile = json!({"id":"personal","home":tmp.path()});
+    let state = Connection::open(tmp.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id,created_at,updated_at,source,archived,thread_source);
+         INSERT INTO threads VALUES
+            ('auto',1,5,'vscode',0,'agent_created_thread'),
+            ('review',1,4,'appServer',0,'guardian_review'),
+            ('child',1,3,'subAgent',0,'agent'),
+            ('legacy',1,2,'cli',0,NULL);",
+    )?;
+    let history = Connection::open(tmp.path().join("thread_history_1.sqlite"))?;
+    history.execute_batch(
+        "CREATE TABLE thread_turns(thread_id,status,rollout_ordinal,turn_id,started_at,completed_at,final_agent_item_id);
+         CREATE TABLE thread_items(thread_id,rollout_ordinal,item_id,item_type,item_json);
+         INSERT INTO thread_turns VALUES ('auto','failed',2,'failure',10,20,NULL);
+         INSERT INTO thread_items VALUES ('auto',1,1,'userMessage','{}');"
+    )?;
+    let tasks = discover(&profile, 0)?;
+    assert_eq!(tasks.len(), 2);
+    assert_eq!(tasks[0]["codexGenerated"], true);
+    assert_eq!(tasks[0]["turn"]["id"], "failure");
+    assert_eq!(tasks[0]["codexStatus"], "Last turn failed");
+    history.execute(
+        "UPDATE thread_turns SET status='completed' WHERE thread_id='auto'",
+        [],
+    )?;
+    let silent = discover(&profile, 0)?;
+    assert_eq!(silent[0]["turn"]["id"], "failure");
+    assert_eq!(silent[0]["codexStatus"], "Last turn completed");
+    assert_eq!(tasks[1]["codexGenerated"], false);
+    history.execute(
+        "INSERT INTO thread_items VALUES ('auto',3,2,'userMessage','{}')",
+        [],
+    )?;
+    let continued = discover(&profile, 0)?;
+    assert_eq!(continued[0]["generatedOrigin"], true);
+    assert_eq!(continued[0]["codexGenerated"], false);
+    Ok(())
 }

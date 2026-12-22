@@ -104,7 +104,7 @@ export function SettingsDialog({
     theme,
     soundEnabled,
     briefing: board?.briefing || briefingOff,
-    auto: board?.autoResolve || defaults,
+    auto: { ...defaults, ...board?.autoResolve },
     instances: instanceDrafts(board?.instances || []),
   });
   const [retry, setRetry] = useState(false);
@@ -121,7 +121,7 @@ export function SettingsDialog({
       theme: current.theme,
       soundEnabled: current.soundEnabled,
       briefing: current.board?.briefing || briefingOff,
-      auto: current.board?.autoResolve || defaults,
+      auto: { ...defaults, ...current.board?.autoResolve },
       instances: instanceDrafts(current.board?.instances || []),
     });
     setTab(initialTab);
@@ -135,7 +135,7 @@ export function SettingsDialog({
       ?.querySelectorAll('details')
       .forEach((details) => (details.open = false));
     dialog.ref.current?.querySelector<HTMLElement>('#settings-title')?.focus();
-    setAuto({ ...(current.board?.autoResolve || defaults) });
+    setAuto({ ...defaults, ...current.board?.autoResolve });
     setInstances(instanceDrafts(current.board?.instances || []));
     setClick(current.cardClick);
     setAppearance(current.theme);
@@ -197,9 +197,12 @@ export function SettingsDialog({
       appearance !== initial.theme,
       sound !== initial.soundEnabled,
       notifications !== initialNotifications.current,
+      auto.showGenerated !== initial.auto.showGenerated,
     ].filter(Boolean).length,
     auto: (Object.keys(defaults) as (keyof AutoResolveSettings)[]).filter(
-      (key) => String(auto[key]) !== String(initial.auto[key]),
+      (key) =>
+        key !== 'showGenerated' &&
+        String(auto[key]) !== String(initial.auto[key]),
     ).length,
     instances: instances.filter(
       (instance, index) =>
@@ -304,6 +307,7 @@ export function SettingsDialog({
           autoResolve: {
             ...auto,
             delaySeconds: Number(auto.delaySeconds),
+            generatedDelaySeconds: Number(auto.generatedDelaySeconds),
             shortTaskSeconds: Number(auto.shortTaskSeconds),
             maxUserMessages: Number(auto.maxUserMessages),
           },
@@ -438,7 +442,11 @@ export function SettingsDialog({
                   <Icon name="clock-check" />
                   Auto-resolve
                   <span className="tab-status">
-                    {auto.enabled ? 'On' : 'Off'}
+                    {auto.enabled !== auto.generatedEnabled
+                      ? '1 of 2'
+                      : auto.enabled
+                        ? 'On'
+                        : 'Off'}
                   </span>
                 </>
               ) : id === 'instances' ? (
@@ -478,6 +486,10 @@ export function SettingsDialog({
               setNotifications,
               saving,
             }}
+            showGenerated={auto.showGenerated}
+            setShowGenerated={(showGenerated) =>
+              setAuto({ ...auto, showGenerated })
+            }
             initialNotifications={initialNotifications.current}
             available={capabilities?.notifications !== false}
           />
@@ -488,7 +500,16 @@ export function SettingsDialog({
           hidden={tab !== 'auto'}
           aria-labelledby="tab-auto"
         >
-          <AutoPanel {...{ auto, setAuto, saving }} initial={initial.auto} />
+          <AutoPanel
+            {...{ auto, setAuto, saving }}
+            initial={initial.auto}
+            onVisibility={() => {
+              flushSync(() => setTab('general'));
+              dialog.ref.current
+                ?.querySelector<HTMLInputElement>('#show-generated')
+                ?.focus();
+            }}
+          />
         </section>
         <section
           id="instances"

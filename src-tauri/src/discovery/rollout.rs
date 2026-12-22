@@ -11,6 +11,7 @@ pub(super) struct Scan {
     pub count: u64,
     pub status: String,
     pub turn: Value,
+    pub turn_id: Option<String>,
     pub created: Vec<Value>,
     pub messages: Vec<String>,
 }
@@ -113,7 +114,7 @@ impl Parser {
             if self.id.is_empty() {
                 self.id = start.to_string()
             }
-            if out.status == "inProgress" {
+            if matches!(out.status.as_str(), "inProgress" | "waitingForInput") {
                 out.turn = json!({"id":self.id,"startedAt":start})
             }
             if out.status == "completed" && !self.answer.is_empty() {
@@ -122,6 +123,7 @@ impl Parser {
                 }
             }
         }
+        out.turn_id = (!self.id.is_empty()).then_some(self.id);
         out.created = self.evidence.pulls;
         self.result
     }

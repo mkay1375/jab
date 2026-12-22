@@ -706,3 +706,46 @@ it('selects a custom destination from List without opening details and explains 
   expect(controller.moveTask).toHaveBeenCalledWith(item.task, 'open');
   expect(onOpenDetails).not.toHaveBeenCalled();
 });
+
+it.each([TaskCard, TaskListEntry])(
+  'marks generated chats with an icon and uses their independent clock default %#',
+  async (Surface) => {
+    const item = entry();
+    item.task.codexGenerated = true;
+    const board = snapshot();
+    board.autoResolve.generatedEnabled = true;
+    const onOpenDetails = vi.fn();
+    const render = () =>
+      act(() =>
+        root.render(
+          <Surface
+            entry={item}
+            board={board}
+            cardClick="details"
+            actions={actions()}
+            onOpenDetails={onOpenDetails}
+          />,
+        ),
+      );
+    await render();
+    const marker = container.querySelector<HTMLButtonElement>('.origin-icon')!;
+    expect(marker.getAttribute('aria-label')).toBe('Codex-generated chat');
+    expect(marker.textContent).toBe('');
+    expect(
+      container.querySelector('.task-auto-icon')?.getAttribute('aria-pressed'),
+    ).toBe('true');
+    await act(() => marker.click());
+    expect(onOpenDetails).not.toHaveBeenCalled();
+    expect(document.querySelector('[role=tooltip]')?.textContent).toBe(
+      'Codex-generated chat',
+    );
+    item.task.autoResolveOverride = false;
+    await render();
+    expect(
+      container.querySelector('.task-auto-icon')?.getAttribute('aria-pressed'),
+    ).toBe('false');
+    item.task.codexGenerated = false;
+    await render();
+    expect(container.querySelector('.origin-icon')).toBeNull();
+  },
+);

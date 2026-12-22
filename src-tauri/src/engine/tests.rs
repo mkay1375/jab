@@ -475,3 +475,54 @@ fn task_tags_bulk_save_rollback_and_merge_across_history() -> Result<()> {
     assert_eq!(b.find("demo-old")?["note"], "Keep");
     Ok(())
 }
+
+#[test]
+fn generated_defaults_visibility_and_takeover_survive_sync() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = json!({"id":"demo","enabled":true,"name":"Demo"});
+    let open = || -> Result<Board> {
+        let mut b = Board::new(Store::open(dir.path(), None)?)?;
+        b.profiles = vec![profile.clone()];
+        Ok(b)
+    };
+    let mut b = open()?;
+    let sync = |b: &Board, row: &Value| -> Result<()> {
+        b.merge(&profile, vec![row.clone()], &index(b.visible()?))?;
+        Ok(())
+    };
+    let mut row = json!({"threadId":"run","updatedAt":now()/1000,"generatedOrigin":true,"codexGenerated":true,
+        "codexStatus":"Last turn completed","turn":{"id":"a","completedAt":now(),"startedAt":now()-2700000}});
+    sync(&b, &row)?;
+    assert!(b.store.tasks()?.is_empty());
+    let mut options =
+        json!({"showGenerated":true,"enabled":false,"delaySeconds":10,"generatedDelaySeconds":42});
+    b.configure(&options)?;
+    sync(&b, &row)?;
+    let t = &b.snapshot()?["tasks"][0];
+    assert_eq!(t["autoResolveEnabled"], true);
+    assert_eq!(t["autoResolve"]["delayMs"], 42000);
+    assert_eq!(t["resolvePulls"], false);
+    options["maxUserMessages"] = json!(0);
+    options["resolvePulls"] = json!(false);
+    b.configure(&options)?;
+    assert_eq!(b.find("demo-run")?["autoResolve"]["state"], "pending");
+    drop(b);
+    let mut b = open()?;
+    assert_eq!(b.settings.generated_delay_seconds, 42);
+    options["showGenerated"] = json!(false);
+    b.configure(&options)?;
+    assert!(b.visible()?.is_empty());
+    assert_eq!(b.find("demo-run")?["autoResolve"]["state"], "cancelled");
+    row["codexGenerated"] = json!(false);
+    row["userMessageCount"] = json!(2);
+    row["turn"]["id"] = json!("b");
+    sync(&b, &row)?;
+    row["codexGenerated"] = json!(true);
+    row["userMessageCount"] = Value::Null;
+    sync(&b, &row)?;
+    let t = &b.snapshot()?["tasks"][0];
+    assert_eq!(t["codexGenerated"], false);
+    assert_eq!(t["autoResolveEnabled"], false);
+    assert_eq!(t["autoResolve"]["state"], "skipped");
+    Ok(())
+}

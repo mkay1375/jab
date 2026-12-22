@@ -98,6 +98,7 @@ export interface Task {
   match?: string | null;
   resolvePulls?: boolean;
   autoResolve?: AutoResolveState | null;
+  codexGenerated?: boolean;
   autoResolveOverride?: boolean | null;
   autoResolveEnabled?: boolean;
   turn?: TaskTurn | null;
@@ -125,6 +126,11 @@ export interface PendingTaskAction {
 }
 
 export interface AutoResolveSettings {
+  showGenerated?: boolean;
+  generatedEnabled?: boolean;
+  generatedDelaySeconds?: number;
+  keepFailedOpen?: boolean;
+  keepWaitingOpen?: boolean;
   enabled: boolean;
   resolvePulls: boolean;
   delaySeconds: number;

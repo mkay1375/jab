@@ -174,7 +174,9 @@ impl Board {
             .recent(self.since())?
             .into_iter()
             .filter(|t| {
-                t["instanceId"].is_null() || profile(&self.profiles, &t["instanceId"]).is_ok()
+                self.settings.visible(t)
+                    && (t["instanceId"].is_null()
+                        || profile(&self.profiles, &t["instanceId"]).is_ok())
             })
             .collect())
     }
@@ -195,7 +197,7 @@ impl Board {
                 t["title"] = t["customTitle"].clone();
                 t["titlePending"] = json!(false)
             }
-            t["resolvePulls"] = json!(self.settings.resolve_pulls);
+            t["resolvePulls"] = json!(self.settings.resolve_pulls && t["codexGenerated"] != true);
             t["autoResolveEnabled"] = json!(self.settings.enabled_for(t));
             if let Some(name) = repository_name(t) {
                 let url = format!("https://{}/{}", text(&t["repo"]["host"]), name);
@@ -220,6 +222,7 @@ impl Board {
                 "skills",
                 "resolutionEvents",
                 "briefingSource",
+                "generatedOrigin",
             ] {
                 t.as_object_mut().unwrap().remove(k);
             }
@@ -331,6 +334,17 @@ impl Board {
             // Several sessions may refer to one local task. Only the latest session
             // supplies the display fields for this batch. Never drop manual fields.
             let old = self.store.row(id)?.unwrap_or_default();
+            // A partial history read must not undo a detected takeover.
+            if old["threadId"] == patch["threadId"]
+                && old["generatedOrigin"] == true
+                && old["codexGenerated"] == false
+                && patch["generatedOrigin"] == true
+            {
+                patch["codexGenerated"] = json!(false);
+            }
+            if !self.settings.visible(&patch) {
+                continue;
+            }
             if (old["instanceId"] != patch["instanceId"] || old["threadId"] != patch["threadId"])
                 && old["updatedAt"].as_f64() > patch["updatedAt"].as_f64()
             {
@@ -380,7 +394,7 @@ impl Board {
                 t["briefingSource"] = source;
             }
             extend(&mut t, patch);
-            if unchanged {
+            if unchanged || old["codexGenerated"] != t["codexGenerated"] && !old.is_null() {
                 reconcile(&mut t, &old, &self.settings, now())
             }
             result.notify |= active(&old) && !active(&t);
@@ -425,15 +439,7 @@ impl Board {
         self.store
             .save_setting("settings", &json!({"autoResolve":settings}))?;
         for mut task in self.store.tasks()? {
-            if task["autoResolve"]["state"] == "pending"
-                && (!settings.enabled_for(&task)
-                    || (!settings.resolve_pulls
-                        && (closed(&task) || task["autoResolve"]["reason"].is_string()))
-                    || (task["autoResolve"]["reason"].is_null()
-                        && task["userMessageCount"]
-                            .as_i64()
-                            .is_none_or(|n| n > settings.max_user_messages)))
-            {
+            if task["autoResolve"]["state"] == "pending" && !settings.keep_countdown(&task) {
                 cancel(&mut task);
                 self.store.put(&task)?;
             }
