@@ -7,7 +7,7 @@ description: Ship JAB changes through main, publish a versioned GitHub release, 
 
 For a community release, start GitHub publication and upgrade this Apple
 Silicon Mac in parallel. Finish the local upgrade without waiting for CI. Honor
-narrower requests and dry runs. Resume retries at the same version and commit.
+narrower requests and dry runs.
 
 ## Failure handling
 
@@ -42,9 +42,19 @@ exact candidate after fixes. Never replace published assets.
   authentication and the origin repository (normally mkay1375/jab). Fetch main and tags.
   Inspect GitHub releases including drafts and compare the last published tag with
   the proposed changes. Resolve ambiguous scope before including unrelated work.
-- Follow the [versioning guide](../../../docs/release.md#versioning) to select
-  the version, check for collisions and synchronize release files. Verify the
-  signing statements in README.md and docs/setup.md.
+- After a failed release, compare the failed run's head SHA with fetched
+  `origin/main` and check for additional changes intended for this release.
+  If unchanged, resume the same version and commit. Honor explicit requests
+  to retry a specific commit. Otherwise, when new changes exist, include
+  them in a fresh candidate and review the full diff from the last published
+  stable tag. Resolve divergent history before proceeding.
+- Apply the [versioning guide](../../../docs/release.md#versioning) to the combined changes.
+  Reuse the prepared version only if it covers the required bump and no
+  tag, draft, published release or active publication reserves it for another
+  commit. Otherwise choose the next available appropriate version. Report
+  the selected scope and version rationale before dispatch.
+- Synchronize release files and verify the signing statements in README.md
+  and docs/setup.md.
 - Check the distribution plan against the current release and docs/release.md.
   The existing community packages use ad hoc macOS signing and unsigned Windows
   and Linux builds. Keep that channel clearly labeled when continuing it.
@@ -74,8 +84,10 @@ exact candidate after fixes. Never replace published assets.
    `gh workflow run desktop.yml --ref main -f mode=release -f expected_sha="$SHA"`.
    Record the returned run URL and ID. Verify the event is workflow_dispatch,
    branch main, head SHA exactly matches and title is `Desktop packages (release)`.
-   If main raced the dispatch, stop and review the new commit. On retries reuse
-   a matching active run or rerun failed jobs for the same SHA. Check for an
+   If main raced the dispatch, stop and review the new commit. For an unchanged
+   candidate, reuse a matching active run or rerun its failed jobs. For a new
+   SHA, run all preparation checks and dispatch a fresh workflow even when
+   reusing the version. Never rerun the superseded workflow. Check for an
    already published matching release before dispatch. Never create a second
    tag or manually publish a community draft.
 2. Immediately start the local Apple Silicon build in a clean checkout of SHA.
@@ -90,7 +102,8 @@ exact candidate after fixes. Never replace published assets.
    replacing the old app, run `scripts/smoke-desktop.sh` on the staged app
    with its temporary synthetic home and no other board running. Relaunch the
    old app on failure. Skip a repeat install if the same SHA was already
-   verified locally. On Intel use the published Intel DMG instead.
+   verified locally. A matching version alone is insufficient.
+   On Intel use the published Intel DMG instead.
 4. Report local launch and backup details immediately with the Actions link.
    If still running, label publication pending and return without waiting.
    GitHub verifies all six packages, tags the dispatch SHA, generates notes,
