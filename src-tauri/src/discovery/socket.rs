@@ -68,33 +68,45 @@ fn activity(request: &mut Request, thread: &Value, task: &mut Value) -> Vec<Stri
     task["codexStatus"] = json!(status);
     if let (Some(start), Some(turn_id)) = (latest["startedAt"].as_i64(), latest["id"].as_str()) {
         let mut info = json!({"id":turn_id,"startedAt":start.saturating_mul(1000)});
-        if latest["status"] == "inProgress" && status == "Codex running" {
+        if (latest["status"] == "inProgress" && status == "Codex running")
+            || matches!(
+                status,
+                "Waiting for input"
+                    | "Waiting for approval"
+                    | "Last turn failed"
+                    | "Codex reported an error"
+            )
+        {
             task["turn"] = info
         } else if status == "Last turn completed" && !answers(latest).trim().is_empty() {
             if let Some(end) = latest["completedAt"].as_i64() {
                 info["completedAt"] = json!(end.saturating_mul(1000));
                 info["durationMs"] = latest["durationMs"].clone();
                 task["turn"] = info;
-                let mut count = 0;
-                if pages(
-                    request,
-                    "thread/turns/list",
-                    json!({"threadId":id,"limit":100,"itemsView":"full"}),
-                    |entry| {
-                        count += arr(&turn(entry)["items"])
-                            .iter()
-                            .filter(|i| i["type"] == "userMessage")
-                            .count();
-                        true
-                    },
-                )
-                .is_ok()
-                {
-                    task["userMessageCount"] = json!(count)
-                }
             }
         }
     }
+    let generated = task["generatedOrigin"] == true;
+    if generated || task["turn"]["completedAt"].is_number() {
+        let mut count = 0;
+        if pages(
+            request,
+            "thread/turns/list",
+            json!({"threadId":id,"limit":100,"itemsView":"full"}),
+            |entry| {
+                count += arr(&turn(entry)["items"])
+                    .iter()
+                    .filter(|i| i["type"] == "userMessage")
+                    .count();
+                true
+            },
+        )
+        .is_ok()
+        {
+            task["userMessageCount"] = json!(count)
+        }
+    }
+    apply_origin(task, generated);
     arr(&page["data"]).iter().map(answers).collect()
 }
 pub(super) fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
@@ -117,6 +129,9 @@ pub(super) fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
     )?;
     let mut tasks = vec![];
     for t in threads {
+        let Some(generated) = generated_source(t["threadSource"].as_str()) else {
+            continue;
+        };
         let cwd = s(&t["cwd"]);
         let (main, origin) = checkout(cwd);
         let project = Path::new(main.as_deref().unwrap_or(cwd))
@@ -127,7 +142,7 @@ pub(super) fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
             .into_iter()
             .map(str::trim)
             .find(|s| !s.is_empty());
-        let mut task = json!({"threadId":t["id"],"instanceId":profile["id"],"turn":null,"userMessageCount":null,
+        let mut task = json!({"threadId":t["id"],"generatedOrigin":generated,"instanceId":profile["id"],"turn":null,"userMessageCount":null,
  "titlePending":title.is_none(),"title":title.unwrap_or("Untitled Codex chat").chars().take(240).collect::<String>(),
  "attachedParentId":t["attachedThreadParentId"].as_str().map(|id|format!("{}-{id}",s(&profile["id"]))),
  "project":project,"projectFolder":t["cwd"],"mainProjectFolder":main,
@@ -153,4 +168,27 @@ pub(super) fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
         tasks.push(task);
     }
     Ok(tasks)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_waiting_turn_keeps_its_id_and_counts_follow_ups() {
+        let thread =
+            json!({"id":"run","status":{"type":"active","activeFlags":["waitingOnApproval"]}});
+        for count in [1, 2] {
+            let mut task = json!({"generatedOrigin":true});
+            let items = vec![json!({"type":"userMessage"}); count];
+            activity(
+                &mut |_, _| Ok(json!({"data":[{"id":"turn","startedAt":2,"items":items}]})),
+                &thread,
+                &mut task,
+            );
+            assert_eq!(task["codexGenerated"], count == 1);
+            assert_eq!(task["turn"]["id"], "turn");
+            assert_eq!(task["codexStatus"], "Waiting for approval");
+        }
+    }
 }

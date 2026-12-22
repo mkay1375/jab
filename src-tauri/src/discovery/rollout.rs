@@ -113,7 +113,7 @@ impl Parser {
             if self.id.is_empty() {
                 self.id = start.to_string()
             }
-            if out.status == "inProgress" {
+            if matches!(out.status.as_str(), "inProgress" | "waitingForInput") {
                 out.turn = json!({"id":self.id,"startedAt":start})
             }
             if out.status == "completed" && !self.answer.is_empty() {
