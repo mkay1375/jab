@@ -54,7 +54,7 @@ jobs:
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        shard: [1, 2, 3, 4, 5, 6]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@v4
         with:
@@ -69,7 +69,10 @@ jobs:
       - run: npm run test:e2e -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   native:
-    runs-on: macos-15
+    runs-on: macos-15-intel
+    strategy:
+      matrix:
+        task: [clippy, test]
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -77,23 +80,30 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: rustup component add clippy rustfmt
+      # Restore only this task's dependencies while Node prepares the embedded assets.
+      - id: rust_cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        background: true
+        with:
+          workspaces: src-tauri
+          key: ${{ runner.os }}-${{ runner.arch }}-${{ matrix.task }}
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
           cache: npm
-      - run: rustup component add clippy rustfmt
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
-        with:
-          workspaces: src-tauri
-          key: ${{ runner.os }}-${{ runner.arch }}
-          cache-bin: false
-          save-if: ${{ github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository }}
       - run: npm ci --no-audit
       # Tauri embeds frontend/dist. TypeScript runs in the frontend job.
       - run: npm run build:assets
-      - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
-      - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
-      - run: npm run test:desktop
+      - wait: rust_cache
+      - if: matrix.task == 'clippy'
+        run: |
+          cargo fmt --manifest-path src-tauri/Cargo.toml --check
+          cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+      - if: matrix.task == 'test'
+        run: npm run test:desktop
 
   # Preserve the required status and the protected signing dependency.
   check:

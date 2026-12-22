@@ -79,7 +79,9 @@ Homebrew handles installation and upgrades. [Gatekeeper](https://support.apple.c
 
 The [GitHub Actions workflow](../.github/workflows/desktop.yml) uses read-only repository permissions except for the community publication job. Pull requests and pushes to `main` skip CI when every changed file is under `docs/` (including screenshots), ends in `.md`, or is the root `LICENSE` file.
 
-For other changes, Linux runs type checking, formatting and unit tests alongside six Playwright jobs. Each job runs one worker against its own synthetic board. To reproduce a shard locally, run `npm run test:e2e -- --fully-parallel --workers=1 --shard=1/6` with the matching shard number. Apple Silicon runners build the frontend assets for Tauri and run the native checks in parallel with Linux. The native job can reuse compiled Rust dependencies from `main` or an earlier run of the same in-repository pull request. The required `check` waits for every job in these three groups to pass.
+For other changes, Linux runs type checking, formatting and unit tests alongside eight Playwright jobs. Each browser job runs one worker against its own synthetic board. To reproduce a shard locally, run `npm run test:e2e -- --fully-parallel --workers=1 --shard=1/8` with the matching shard number.
+
+Two Intel Mac jobs run Rust formatting and Clippy in parallel with the native tests. Each builds the frontend assets for Tauri while restoring its own Rust dependency cache from `main` or an earlier run of the same in-repository pull request. The required `check` waits for every frontend, browser and native job to pass.
 
 Only manual runs also build the WSL helper and package and smoke-test all desktop targets. Only a manual Desktop run with `mode=release` on main publishes a community release. Use `mode=comparison` for size comparisons. The signed workflow retains separate publication and approval steps.
 
