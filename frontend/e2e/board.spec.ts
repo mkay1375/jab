@@ -423,6 +423,7 @@ test('searches saved projects and opens the selected project in Codex', async ({
   await page.locator('#project-query').fill('sample');
   await expect(page.locator('#project-results [role="option"]')).toHaveCount(1);
   await page.locator('#project-query').press('Enter');
+  await expect(page.locator('#project-finder')).toBeHidden();
   await expect
     .poll(async () => {
       const state = await (
@@ -435,6 +436,13 @@ test('searches saved projects and opens the selected project in Codex', async ({
       );
     })
     .toBe(true);
+});
+
+test('closes project search when a project is clicked', async ({ page }) => {
+  await openBoard(page);
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.locator('#project-results [role="option"]').first().click();
+  await expect(page.locator('#project-finder')).toBeHidden();
 });
 
 test('keeps full transcript pagination and safe Markdown rendering', async ({
