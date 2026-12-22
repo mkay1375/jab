@@ -44,15 +44,32 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm run typecheck
       - run: npm run format:check
       - run: python3 -B scripts/test_publish_release.py
       - run: node --test test/*.test.mjs
       - run: npm run test:frontend
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+
+  browser:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npx playwright install --only-shell chromium
+      # Split individual tests, including board.spec.ts. Each runner owns one mutable board.
+      - run: npm run test:e2e -- --fully-parallel --workers=1 --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
   native:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     env:
       CARGO_PROFILE_DEV_DEBUG: "0"
       CARGO_PROFILE_TEST_DEBUG: "0"
@@ -69,21 +86,25 @@ jobs:
         with:
           workspaces: src-tauri
           key: ${{ runner.os }}-${{ runner.arch }}
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: npm ci
-      # Tauri embeds frontend/dist during native compilation.
-      - run: npm run build
+          cache-bin: false
+          save-if: ${{ github.ref == 'refs/heads/main' || github.event.pull_request.head.repo.full_name == github.repository }}
+      - run: npm ci --no-audit
+      # Tauri embeds frontend/dist. TypeScript runs in the frontend job.
+      - run: npm run build:assets
       - run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
       - run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
       - run: npm run test:desktop
 
   # Preserve the required status and the protected signing dependency.
   check:
-    needs: [frontend, native]
+    needs: [frontend, browser, native]
     if: always()
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-slim
     steps:
-      - run: test "${{ needs.frontend.result }}" = success && test "${{ needs.native.result }}" = success
+      - run: |
+          test "${{ needs.frontend.result }}" = success
+          test "${{ needs.browser.result }}" = success
+          test "${{ needs.native.result }}" = success
 
   package:
     if: github.event_name == 'workflow_dispatch'
