@@ -523,6 +523,17 @@ fn generated_defaults_visibility_and_takeover_survive_sync() -> Result<()> {
     drop(b);
     let mut b = open()?;
     assert_eq!(b.settings.generated_delay_seconds, 42);
+    options["keepRunningOpen"] = json!(true);
+    b.configure(&options)?;
+    assert!(b.find("demo-run")?["autoResolve"].is_null());
+    drop(b);
+    let mut b = open()?;
+    assert!(b.settings.keep_running_open);
+    sync(&b, &row)?;
+    assert!(b.find("demo-run")?["autoResolve"].is_null());
+    row["codexStatus"] = json!("Last turn completed");
+    sync(&b, &row)?;
+    assert_eq!(b.find("demo-run")?["autoResolve"]["delayMs"], 42000);
     options["showGenerated"] = json!(false);
     b.configure(&options)?;
     assert!(b.visible()?.is_empty());
@@ -538,5 +549,24 @@ fn generated_defaults_visibility_and_takeover_survive_sync() -> Result<()> {
     assert_eq!(t["codexGenerated"], false);
     assert_eq!(t["autoResolveEnabled"], false);
     assert_eq!(t["autoResolve"]["state"], "skipped");
+    Ok(())
+}
+
+#[test]
+fn keep_running_records_reopening_of_an_auto_resolved_chat() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.store.put(&json!({
+        "id":"run","instanceId":"local","codexGenerated":true,
+        "codexStatus":"Codex running","statusChangedAt":1,
+        "autoResolve":{"state":"resolved","generatedStatus":"Codex running"}
+    }))?;
+    b.configure(&json!({
+        "enabled":false,"delaySeconds":30,"showGenerated":true,"keepRunningOpen":true
+    }))?;
+    let task = b.find("run")?;
+    assert_eq!(b.task_column(&task), "open");
+    assert!(task["statusChangedAt"].as_f64().unwrap() > 1.);
+    assert_eq!(task["resolutionEvents"][0]["event"], "reopened");
     Ok(())
 }

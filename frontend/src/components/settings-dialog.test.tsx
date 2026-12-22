@@ -358,7 +358,11 @@ it('separates generated chat visibility and auto-resolve and previews the saved 
   expect(el('tab-auto').classList.contains('changed')).toBe(false);
   await click('tab-auto');
   expect(preview()).toContain('Your chatStays open');
-  expect(preview()).toContain('Automated chatResolves in 30s');
+  expect(preview()).toContain('runningResolves in 30s');
+  expect(preview()).toContain('completedTimer continues');
+  await click('keep-running-open');
+  expect(preview()).toContain('runningStays open');
+  expect(preview()).toContain('completedResolves in 30s');
   expect(preview()).toContain('failed or waitingStays open');
   expect(preview()).not.toMatch(/45|sec|min/);
   await click('generated-enabled');
@@ -367,7 +371,7 @@ it('separates generated chat visibility and auto-resolve and previews the saved 
   await click('keep-failed-open');
   expect(preview()).toContain('failedResolves in 30s');
   expect(preview()).toContain('waitingStays open');
-  expect(el('changes').textContent).toBe('2 unsaved changes');
+  expect(el('changes').textContent).toBe('3 unsaved changes');
   await submit();
   const body = vi
     .mocked(fetch)
@@ -378,6 +382,7 @@ it('separates generated chat visibility and auto-resolve and previews the saved 
       showGenerated: true,
       generatedEnabled: true,
       generatedDelaySeconds: 30,
+      keepRunningOpen: true,
       keepFailedOpen: false,
       keepWaitingOpen: true,
     },

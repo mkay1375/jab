@@ -439,7 +439,17 @@ impl Board {
         self.store
             .save_setting("settings", &json!({"autoResolve":settings}))?;
         for mut task in self.store.tasks()? {
-            if task["autoResolve"]["state"] == "pending" && !settings.keep_countdown(&task) {
+            if settings.protects_running(&task)
+                && matches!(
+                    task["autoResolve"]["state"].as_str(),
+                    Some("pending" | "resolved")
+                )
+            {
+                // A manual cancellation would also suppress the timer on completion.
+                let mut open = task.clone();
+                open["autoResolve"] = Value::Null;
+                self.write(&task, open)?;
+            } else if task["autoResolve"]["state"] == "pending" && !settings.keep_countdown(&task) {
                 cancel(&mut task);
                 self.store.put(&task)?;
             }
