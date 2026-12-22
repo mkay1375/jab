@@ -65,12 +65,18 @@ impl Settings {
             && t["later"] != true
             && !t["columnId"].is_string()
             && t["manualDone"] != true
-            && match t["codexStatus"].as_str() {
-                Some("Last turn completed") => true,
-                Some("Last turn failed" | "Codex reported an error") => !self.keep_failed_open,
-                Some("Waiting for input" | "Waiting for approval") => !self.keep_waiting_open,
-                _ => false,
+            && self.generated_status_allowed(t)
+    }
+
+    fn generated_status_allowed(&self, t: &Value) -> bool {
+        match t["codexStatus"].as_str() {
+            Some("Codex running" | "Last recorded turn is in progress" | "Last turn completed") => {
+                true
             }
+            Some("Last turn failed" | "Codex reported an error") => !self.keep_failed_open,
+            Some("Waiting for input" | "Waiting for approval") => !self.keep_waiting_open,
+            _ => false,
+        }
     }
 
     pub fn keep_countdown(&self, task: &Value) -> bool {
@@ -148,40 +154,57 @@ pub fn pull_change(t: &mut Value, old: &Value, s: &Settings, now: i64) {
     countdown["sourceTurnId"] = t["turn"]["id"].clone();
     t["autoResolve"] = countdown;
 }
-// A request for input can resume and complete within the same turn. Tie
-// cancellation and expiry to the observed phase as well as the turn ID.
+// A generated run has one countdown across running, completion and any
+// unchecked exceptions. A protected pause ends it so resuming starts fresh.
 fn reconcile_generated(t: &mut Value, s: &Settings, now: i64) {
-    let current = &t["autoResolve"];
-    // A transient history failure is not a new turn.
-    if current["state"] == "resolved" && t["codexStatus"] == "Activity unavailable" {
+    if t["autoResolve"]["state"] == "resolved" && t["codexStatus"] == "Activity unavailable" {
         return;
     }
-    let same = t["turn"]["id"] == current["sourceTurnId"]
-        && t["codexStatus"] == current["generatedStatus"];
-    let eligible =
-        s.generated_eligible(t) && t["turn"]["id"].as_str().is_some_and(|id| !id.is_empty());
+    // The live socket can report an active thread before its turn is listed.
+    // Bind that timer (even a cancelled one) when its ID becomes available.
+    let id = t["turn"]["id"].clone();
+    let current = &t["autoResolve"];
+    let same = current["generatedStatus"].is_string()
+        && (id == current["sourceTurnId"] || current["sourceTurnId"].is_null() || id.is_null());
     if same {
-        if current["state"] == "pending" {
-            if !eligible {
+        if !id.is_null() {
+            t["autoResolve"]["sourceTurnId"] = id;
+        }
+        let state = &t["autoResolve"]["state"];
+        if state == "cancelled" {
+            return;
+        }
+        if !s.generated_status_allowed(t) {
+            // Clear the timer instead of recording a user cancellation.
+            t["autoResolve"] = Value::Null;
+            return;
+        }
+        if state == "pending" {
+            if !s.generated_eligible(t) {
                 cancel(t);
-            } else if current["deadline"].as_i64().is_some_and(|d| now >= d) {
+            } else if t["autoResolve"]["deadline"]
+                .as_i64()
+                .is_some_and(|d| now >= d)
+            {
                 t["autoResolve"]["state"] = json!("resolved");
             }
         }
         return;
     }
     cancel(t);
-    if eligible {
-        // Use a fresh cancellation token for each phase, just as for PR changes.
-        let mut countdown = pending(
-            json!(Uuid::new_v4().to_string()),
-            s.generated_delay_seconds,
-            now,
-        );
-        countdown["sourceTurnId"] = t["turn"]["id"].clone();
-        countdown["generatedStatus"] = t["codexStatus"].clone();
-        t["autoResolve"] = countdown;
+    if !s.generated_eligible(t)
+        || (id.as_str().is_none_or(str::is_empty) && t["codexStatus"] != "Codex running")
+    {
+        return;
     }
+    let mut countdown = pending(
+        json!(Uuid::new_v4().to_string()),
+        s.generated_delay_seconds,
+        now,
+    );
+    countdown["sourceTurnId"] = id;
+    countdown["generatedStatus"] = t["codexStatus"].clone();
+    t["autoResolve"] = countdown;
 }
 
 pub fn reconcile(t: &mut Value, old: &Value, s: &Settings, now: i64) {
@@ -192,8 +215,9 @@ pub fn reconcile(t: &mut Value, old: &Value, s: &Settings, now: i64) {
         t["reopened"] = json!(true);
     }
     let turn = &t["turn"];
-    let resumed = (active(t) && !active(old))
-        || (!turn.is_null() && !old["turn"].is_null() && turn["id"] != old["turn"]["id"]);
+    let resumed =
+        (active(t) && !active(old) && (t["codexGenerated"] != true || t["manualDone"] == true))
+            || (!turn.is_null() && !old["turn"].is_null() && turn["id"] != old["turn"]["id"]);
     if !old.is_null()
         && resumed
         && (t["manualDone"] == true || t["autoResolve"]["state"] == "resolved" || closed(t))
@@ -318,7 +342,6 @@ mod generated_tests {
             "Last turn failed",
             "Waiting for input",
             "Waiting for approval",
-            "Codex running",
         ] {
             status(&mut t, state, &s, 1);
             assert!(t["autoResolve"].is_null());
@@ -328,11 +351,10 @@ mod generated_tests {
         assert_eq!(t["autoResolve"]["deadline"], 30002);
         let waiting_token = t["autoResolve"]["turnId"].clone();
         status(&mut t, "Codex running", &s, 30003);
-        assert_eq!(t["autoResolve"]["state"], "cancelled");
+        assert_eq!(t["autoResolve"]["state"], "resolved");
         status(&mut t, "Last turn completed", &s, 40000);
-        assert_eq!(t["autoResolve"]["deadline"], 70000);
-        assert_ne!(t["autoResolve"]["turnId"], waiting_token);
-        status(&mut t, "Last turn completed", &s, 70000);
+        assert_eq!(t["autoResolve"]["deadline"], 30002);
+        assert_eq!(t["autoResolve"]["turnId"], waiting_token);
         assert_eq!(t["autoResolve"]["state"], "resolved");
         status(&mut t, "Activity unavailable", &s, 70001);
         assert_eq!(t["autoResolve"]["state"], "resolved");
@@ -347,6 +369,63 @@ mod generated_tests {
         cancel(&mut t);
         status(&mut t, "Last turn failed", &s, 120000);
         assert_eq!(t["autoResolve"]["state"], "cancelled");
+    }
+
+    #[test]
+    fn running_countdown_respects_each_keep_open_setting() {
+        for (exception, failed) in [
+            ("Last turn failed", true),
+            ("Codex reported an error", true),
+            ("Waiting for input", false),
+            ("Waiting for approval", false),
+        ] {
+            for keep in [true, false] {
+                let s = Settings {
+                    show_generated: true,
+                    enabled: false,
+                    keep_failed_open: failed == keep,
+                    keep_waiting_open: failed != keep,
+                    ..Default::default()
+                };
+                let mut t = json!({"codexGenerated":true,"turn":{"id":"a"}});
+                status(&mut t, "Codex running", &s, 0);
+                let token = t["autoResolve"]["turnId"].clone();
+                status(&mut t, "Last recorded turn is in progress", &s, 30000);
+                assert_eq!(t["autoResolve"]["state"], "resolved");
+                status(&mut t, exception, &s, 31000);
+                assert_eq!(t["autoResolve"]["state"] == "resolved", !keep);
+                status(&mut t, "Codex running", &s, 32000);
+                assert_eq!(t["autoResolve"]["turnId"] != token, keep);
+                assert_eq!(t["autoResolve"]["state"] == "pending", keep);
+            }
+        }
+    }
+
+    #[test]
+    fn early_completion_preserves_deadline_and_cancel() {
+        let s = Settings {
+            show_generated: true,
+            ..Default::default()
+        };
+        let mut t = json!({"codexGenerated":true});
+        status(&mut t, "Codex running", &s, 10);
+        let mut cancelled = t.clone();
+        cancel(&mut cancelled);
+        t["turn"] = json!({"id":"a"});
+        cancelled["turn"] = t["turn"].clone();
+        status(&mut t, "Codex running", &s, 20);
+        status(&mut cancelled, "Last turn completed", &s, 100);
+        assert_eq!(cancelled["autoResolve"]["state"], "cancelled");
+        cancelled["turn"]["id"] = json!("b");
+        status(&mut cancelled, "Codex running", &s, 110);
+        assert_eq!(cancelled["autoResolve"]["state"], "pending");
+        status(&mut t, "Last turn completed", &s, 100);
+        assert_eq!(t["autoResolve"]["deadline"], 30010);
+        status(&mut t, "Last turn completed", &s, 30010);
+        assert_eq!(t["autoResolve"]["state"], "resolved");
+        t["turn"]["id"] = json!("b");
+        status(&mut t, "Codex running", &s, 40000);
+        assert_eq!(t["autoResolve"]["deadline"], 70000);
     }
 
     #[test]

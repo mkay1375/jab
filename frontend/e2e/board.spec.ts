@@ -1338,9 +1338,22 @@ test('generated chats use independent defaults and an icon-only origin filter', 
     keepWaitingOpen: true,
   });
   await request.post(`${fixtureUrl}/__fixture/update`, {
-    data: { task: { id: 'demo-running', codexGenerated: true } },
+    data: {
+      task: {
+        id: 'demo-running',
+        codexGenerated: true,
+        autoResolve: {
+          state: 'pending',
+          deadline: Date.now() + 12000,
+          delayMs: 12000,
+          turnId: 'running-countdown',
+        },
+      },
+    },
   });
   const card = taskCard(page, 'demo-running');
+  await expect(card.locator('.running-time')).toBeVisible();
+  await expect(card.locator('.auto-resolve-panel')).toBeVisible();
   const icon = card.getByRole('button', { name: 'Codex-generated chat' });
   await expect(icon).toHaveText('');
   await expect(card.locator('.task-auto-icon')).toHaveAttribute(

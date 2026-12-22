@@ -509,8 +509,8 @@ export function AutoPanel({
         title="Auto-resolve Codex-generated chats"
         help={
           auto.generatedEnabled
-            ? 'Resolve completed runs of any length, with no message limit.'
-            : 'Automated chats stay open, even after a successful run.'
+            ? 'The countdown starts while Codex runs. Keep open rules bring resolved chats back to Open.'
+            : 'Automated chats stay open by default.'
         }
         checked={auto.generatedEnabled}
         disabled={saving}
