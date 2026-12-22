@@ -13,14 +13,23 @@ import {
 import type {
   AutoResolveSettings,
   BoardSnapshot,
+  BriefingSettings,
   CardClickPreference,
   Instance,
   ThemePreference,
 } from '../lib/types.ts';
 
-import { Layers, UserRound, BriefcaseBusiness, Trash2 } from 'lucide-react';
+import {
+  Sunrise,
+  Layers,
+  UserRound,
+  BriefcaseBusiness,
+  Trash2,
+} from 'lucide-react';
 import {
   GeneralPanel,
+  BriefingPanel,
+  briefingOff,
   AutoPanel,
   defaults,
   type AutoResolveDraft,
@@ -30,6 +39,7 @@ import '../settings.css';
 interface SettingsDialogProps {
   board: BoardSnapshot | undefined;
   open: boolean;
+  initialTab?: Tab;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
   cardClick: CardClickPreference;
@@ -39,7 +49,7 @@ interface SettingsDialogProps {
   notify: (message: string) => void;
 }
 
-const tabs = ['general', 'auto', 'instances'] as const;
+const tabs = ['general', 'auto', 'instances', 'briefing'] as const;
 type Tab = (typeof tabs)[number];
 interface Capabilities {
   os: string;
@@ -65,6 +75,7 @@ const instanceDrafts = (instances: Instance[]) =>
 export function SettingsDialog({
   board,
   open,
+  initialTab = 'general',
   onClose,
   onSaved,
   cardClick,
@@ -74,6 +85,7 @@ export function SettingsDialog({
   notify,
 }: SettingsDialogProps) {
   const [auto, setAuto] = useState<AutoResolveDraft>(defaults);
+  const [briefing, setBriefing] = useState<BriefingSettings>(briefingOff);
   const [capabilities, setCapabilities] = useState<Capabilities>();
   const [distros, setDistros] = useState<string[]>();
   const [listing, setListing] = useState(false);
@@ -91,6 +103,7 @@ export function SettingsDialog({
     cardClick,
     theme,
     soundEnabled,
+    briefing: board?.briefing || briefingOff,
     auto: board?.autoResolve || defaults,
     instances: instanceDrafts(board?.instances || []),
   });
@@ -107,10 +120,12 @@ export function SettingsDialog({
       cardClick: current.cardClick,
       theme: current.theme,
       soundEnabled: current.soundEnabled,
+      briefing: current.board?.briefing || briefingOff,
       auto: current.board?.autoResolve || defaults,
       instances: instanceDrafts(current.board?.instances || []),
     });
-    setTab('general');
+    setTab(initialTab);
+    setBriefing(current.board?.briefing || briefingOff);
     setExpanded(new Set());
     setRetry(false);
     dialog.ref.current
@@ -152,7 +167,7 @@ export function SettingsDialog({
     return () => {
       cancelled = true;
     };
-  }, [open]);
+  }, [open, initialTab]);
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = open ? appearance : theme;
@@ -160,7 +175,23 @@ export function SettingsDialog({
 
   const active = instances.filter((instance) => !instance.removed);
   const syncing = active.filter((instance) => instance.enabled).length;
+  const generators = active.filter(
+    (instance) =>
+      instance.id &&
+      instance.enabled &&
+      !instance.distro &&
+      instance.home ===
+        initial.instances.find((saved) => saved.id === instance.id)?.home,
+  );
+  const effectiveBriefing = generators.some(
+    (instance) => instance.id === briefing.instanceId,
+  )
+    ? briefing
+    : briefingOff;
   const changed = {
+    briefing: (Object.keys(briefingOff) as (keyof BriefingSettings)[]).filter(
+      (key) => effectiveBriefing[key] !== initial.briefing[key],
+    ).length,
     general: [
       click !== initial.cardClick,
       appearance !== initial.theme,
@@ -181,7 +212,8 @@ export function SettingsDialog({
         ),
     ).length,
   };
-  const count = changed.general + changed.auto + changed.instances;
+  const count =
+    changed.general + changed.auto + changed.instances + changed.briefing;
   function edit(key: string, show: boolean) {
     setExpanded((previous) => {
       const next = new Set(previous);
@@ -277,6 +309,9 @@ export function SettingsDialog({
           },
         }),
       );
+      if (changed.briefing) {
+        await request('/api/briefing/settings', post(effectiveBriefing));
+      }
       await savePreferences({ cardClick, theme, soundEnabled }, preferences);
       if (
         notifications !== null &&
@@ -406,13 +441,20 @@ export function SettingsDialog({
                     {auto.enabled ? 'On' : 'Off'}
                   </span>
                 </>
-              ) : (
+              ) : id === 'instances' ? (
                 <>
                   <Layers className="icon" />
                   <span>
                     <span className="hide-narrow">Codex </span>instances
                   </span>
                   <span className="tab-status">{syncing} syncing</span>
+                </>
+              ) : (
+                <>
+                  <Sunrise className="icon" />
+                  <span>
+                    <span className="hide-narrow">Daily </span>briefing
+                  </span>
                 </>
               )}
             </button>
@@ -695,6 +737,19 @@ export function SettingsDialog({
               </p>
             </details>
           )}
+        </section>
+        <section
+          id="briefing"
+          role="tabpanel"
+          hidden={tab !== 'briefing'}
+          aria-labelledby="tab-briefing"
+        >
+          <BriefingPanel
+            generators={generators}
+            value={effectiveBriefing}
+            onChange={setBriefing}
+            saving={saving}
+          />
         </section>
         <p id="settings-error" role="alert" hidden={!error}>
           {error}

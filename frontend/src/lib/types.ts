@@ -139,6 +139,7 @@ export interface ColumnLayout {
 }
 
 export interface BoardSnapshot {
+  briefing?: BriefingSettings;
   revision?: number;
   serverNow: number;
   historySince: number;
@@ -180,4 +181,38 @@ export interface Project {
 export interface SyncStatus {
   text: string;
   busy: boolean;
+}
+
+export interface BriefingSettings {
+  instanceId: string;
+  notes: boolean;
+  chats: boolean;
+  other: boolean;
+}
+export interface BriefingItem {
+  id: string;
+  project: string;
+  title: string;
+  state: string;
+  detail: string;
+  evidence: string;
+  at: number | null;
+}
+export interface BriefingStep extends BriefingItem {
+  level: 'Confirmed' | 'Likely' | 'Suggested';
+}
+export interface DailyBriefing {
+  date: string;
+  generatedAt: number;
+  instance: string;
+  heading: string;
+  lead: string;
+  warning: string;
+  done: BriefingItem[];
+  open: BriefingItem[];
+  next: BriefingStep[];
+}
+export interface BriefingHistory {
+  today: string;
+  reports: DailyBriefing[];
 }

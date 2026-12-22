@@ -1,6 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 #![recursion_limit = "256"]
 mod board;
+mod briefing;
 mod columns;
 mod discovery;
 mod engine;
@@ -70,6 +71,9 @@ macro_rules! commands {
 
 commands!(
     board(()) -> board::Snapshot,
+    briefing_settings(briefing::Settings) -> board::Snapshot,
+    briefing_history(briefing::Scope) -> ipc::Fields,
+    briefing_generate(briefing::Scope) -> ipc::Fields,
     preferences(()) -> ipc::Preferences,
     save_preferences(ipc::PreferencePatch) -> ipc::Preferences,
     columns(columns::Change) -> board::Snapshot,

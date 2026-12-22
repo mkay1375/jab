@@ -6,6 +6,7 @@ A native macOS, Windows and Linux board for Codex chats and GitHub pull requests
 
 ## Features
 
+- **[Daily briefing](docs/usage.md#daily-briefing)** — Choose a Codex instance to summarize yesterday’s results, explain open work and suggest next steps with evidence.
 - 📋 **Task tracking** — Group chats by project and move tasks between Open, On Hold and Resolved. [See lane controls](docs/images/card-drag-light.png).
 - 🖥️ **Multiple Codex instances** — Follow work across profiles including individually selected WSL distributions.
 - ⚡ **Live updates** — See running tasks, completed turns, failures and requests for input. Opt in to private desktop alerts when tasks stop running.

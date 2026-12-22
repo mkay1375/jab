@@ -1,3 +1,5 @@
+import { Sunrise } from 'lucide-react';
+import { BriefingView } from './components/briefing.tsx';
 import { ManageButton, TagManager } from './components/tag-manager.tsx';
 import { ColumnMarker } from './components/task-column.tsx';
 import { getColumns, AddColumnContext } from './lib/columns.ts';
@@ -328,6 +330,13 @@ export function BoardApp() {
   const [managerOpen, setManagerOpen] = useState(false);
   const [lastTag, setLastTag] = useState<string>();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [briefing, setBriefing] = useState(false);
+  const [briefingSettings, setBriefingSettings] = useState(false);
+  function showBriefing(show: boolean) {
+    drag.cancel();
+    navigation.close();
+    setBriefing(show);
+  }
   const [finderOpen, setFinderOpen] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -518,6 +527,7 @@ export function BoardApp() {
     setManagerOpen(true);
   }
   function viewTag(id: string) {
+    setBriefing(false);
     setSelectedTask(null);
     clearFilters();
     setShowOrphans(
@@ -871,6 +881,30 @@ export function BoardApp() {
             <span>Go to project</span>
             <kbd>⌘ K</kbd>
           </button>
+          <nav className="workspace-views" aria-label="Views">
+            <button
+              type="button"
+              className={'nav-item' + (!briefing ? ' active' : '')}
+              aria-current={!briefing ? 'page' : undefined}
+              aria-label="Task board"
+              title="Task board"
+              onClick={() => showBriefing(false)}
+            >
+              <Icon name="board" />
+              Task board
+            </button>
+            <button
+              type="button"
+              className={'nav-item' + (briefing ? ' active' : '')}
+              aria-current={briefing ? 'page' : undefined}
+              aria-label="Daily briefing"
+              title="Daily briefing"
+              onClick={() => showBriefing(true)}
+            >
+              <Sunrise aria-hidden="true" className="icon" />
+              Daily briefing
+            </button>
+          </nav>
           <p className="section-label">Projects</p>
           <nav className="project-nav" id="project-nav" aria-label="Projects">
             {groups.map((group) => (
@@ -985,7 +1019,11 @@ export function BoardApp() {
               <span className="separator">/</span>
               <strong id="breadcrumb">
                 {currentProject?.name ||
-                  (shown.filters.attention ? 'Needs attention' : 'All tasks')}
+                  (briefing
+                    ? 'All projects'
+                    : shown.filters.attention
+                      ? 'Needs attention'
+                      : 'All tasks')}
               </strong>
             </div>
             <div className="sync-controls">
@@ -1011,7 +1049,31 @@ export function BoardApp() {
               </button>
             </div>
           </header>
-          <main className="main">
+          {briefing &&
+            (board ? (
+              <BriefingView
+                key={JSON.stringify([
+                  day,
+                  selectedProject,
+                  board.briefing,
+                  board.instances,
+                ])}
+                settings={board.briefing}
+                instances={board.instances}
+                project={selectedProject}
+                projectName={currentProject?.name}
+                openSettings={() => {
+                  setBriefingSettings(true);
+                  setSettingsOpen(true);
+                }}
+                entries={liveEntries}
+                openDetails={openDetails}
+                notify={notify}
+              />
+            ) : (
+              <p role="status">{sync.text}</p>
+            ))}
+          <main className="main" hidden={briefing}>
             <section className="board-controls" aria-label="Board controls">
               <div className="board-controls-row">
                 <div className="compact-heading">
@@ -1551,7 +1613,11 @@ export function BoardApp() {
       <SettingsDialog
         board={board}
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        initialTab={briefingSettings ? 'briefing' : undefined}
+        onClose={() => {
+          setSettingsOpen(false);
+          setBriefingSettings(false);
+        }}
         onSaved={load}
         cardClick={preferences.cardClick}
         theme={preferences.theme}

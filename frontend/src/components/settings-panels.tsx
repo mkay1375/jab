@@ -1,8 +1,18 @@
-import { Bell, LockKeyhole, MousePointer2, Volume2 } from 'lucide-react';
+import {
+  Bell,
+  Layers,
+  MessageSquare,
+  StickyNote,
+  LockKeyhole,
+  MousePointer2,
+  Volume2,
+} from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
 import { desktop } from '../lib/desktop.ts';
 import type {
   AutoResolveSettings,
+  BriefingSettings,
+  Instance,
   CardClickPreference,
   ThemePreference,
 } from '../lib/types.ts';
@@ -366,6 +376,107 @@ export function AutoPanel({
         ))}
       </div>
       <RulePreview auto={auto} initial={initial} />
+    </>
+  );
+}
+
+export const briefingOff: BriefingSettings = {
+  instanceId: '',
+  notes: false,
+  chats: false,
+  other: false,
+};
+
+export function BriefingPanel({
+  generators,
+  value,
+  onChange,
+  saving,
+}: {
+  generators: Instance[];
+  value: BriefingSettings;
+  onChange: (value: BriefingSettings) => void;
+  saving: boolean;
+}) {
+  const selected = generators.find(
+    (instance) => instance.id === value.instanceId,
+  );
+  return (
+    <>
+      <h3 id="briefing-generator">Generate with</h3>
+      <p className="help" id="briefing-help">
+        {generators.length
+          ? 'Choose a saved local Codex instance to write your briefing.'
+          : 'Enable and save a local Codex instance to generate briefings.'}
+      </p>
+      <div
+        className="segments"
+        role="radiogroup"
+        aria-labelledby="briefing-generator"
+        aria-describedby="briefing-help"
+      >
+        {[{ id: '', name: 'Off' }, ...generators].map(({ id, name }) => (
+          <label key={id}>
+            <input
+              type="radio"
+              className="hidden-radio"
+              name="briefingInstance"
+              value={id}
+              checked={value.instanceId === id}
+              disabled={saving}
+              onChange={() => onChange({ ...briefingOff, instanceId: id })}
+            />
+            {id && <Icon name="chatgpt" />}
+            <span>{name}</span>
+          </label>
+        ))}
+      </div>
+      <h3>Board context</h3>
+      <SettingSwitch
+        id="briefing-notes"
+        title="Task notes"
+        icon={<StickyNote className="icon" aria-hidden="true" />}
+        help="Include notes saved on the board."
+        disabled={saving || !selected}
+        checked={value.notes}
+        onChange={(notes) => onChange({ ...value, notes })}
+      />
+      <SettingSwitch
+        id="briefing-chats"
+        title="Recent chat excerpts"
+        icon={<MessageSquare className="icon" aria-hidden="true" />}
+        help="Include recent Codex messages to help explain decisions and blockers."
+        disabled={saving || !selected}
+        checked={value.chats}
+        onChange={(chats) => onChange({ ...value, chats })}
+      />
+      <SettingSwitch
+        id="briefing-other"
+        title="Include other instances"
+        icon={<Layers className="icon" aria-hidden="true" />}
+        help="Include all currently syncing instances. Changes require a new selection."
+        disabled={saving || !selected}
+        checked={value.other}
+        onChange={(other) => onChange({ ...value, other })}
+      />
+      <p
+        role="status"
+        className={'briefing-scope' + (value.other ? ' sharing' : '')}
+      >
+        <LockKeyhole className="icon" aria-hidden="true" />
+        <span>
+          {selected ? (
+            <>
+              When you generate a briefing, JAB sends task details and selected
+              context from{' '}
+              {value.other ? 'all enabled instances' : 'this instance only'} to{' '}
+              <strong>{selected.name}</strong> for processing.
+            </>
+          ) : (
+            'Briefings are off. Choose an instance to enable on-demand generation.'
+          )}
+        </span>
+      </p>
     </>
   );
 }

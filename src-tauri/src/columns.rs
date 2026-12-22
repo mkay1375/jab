@@ -20,7 +20,7 @@ const BUILTINS: [(&str, &str); 3] = [
 #[derive(Deserialize, Serialize, PartialEq)]
 pub struct Column {
     pub id: String,
-    name: String,
+    pub(crate) name: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     color: Option<String>,
 }
@@ -134,7 +134,7 @@ impl Board {
         Ok(columns)
     }
 
-    fn task_column<'a>(&self, t: &'a Value) -> &'a str {
+    pub(crate) fn task_column<'a>(&self, t: &'a Value) -> &'a str {
         if t["manualDone"] == true
             || t["autoResolve"]["state"] == "resolved"
             || (self.settings.resolve_pulls

@@ -1,3 +1,4 @@
+pub(crate) mod briefing;
 use crate::{discovery, lifecycle::*, platform, storage::Store};
 use anyhow::{ensure, Context, Result};
 use chrono::{Days, Local, TimeZone};
@@ -78,8 +79,13 @@ pub struct Snapshot {
     moved_task_ids: Option<Vec<String>>,
     instances: Value,
     auto_resolve: Settings,
+    briefing: crate::briefing::Settings,
     tags: Vec<crate::tags::SnapshotTag>,
     tasks: Vec<Value>,
+}
+fn repository_name(task: &Value) -> Option<String> {
+    let repo = task["repo"].as_object()?;
+    Some(format!("{}/{}", text(&repo["owner"]), text(&repo["name"])))
 }
 fn public_pull(p: &Value) -> Value {
     if p.is_null() {
@@ -150,14 +156,16 @@ impl Board {
         })
     }
     pub fn since(&self) -> i64 {
-        let date = Local::now().date_naive() - Days::new(self.days);
+        Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
+    }
+    fn day_start(date: chrono::NaiveDate) -> i64 {
         (0..24)
             .find_map(|h| {
                 Local
                     .from_local_datetime(&date.and_hms_opt(h, 0, 0)?)
                     .earliest()
             })
-            .map(|d| d.timestamp())
+            .map(|d| d.timestamp_millis())
             .unwrap_or_default()
     }
     pub fn visible(&self) -> Result<Vec<Value>> {
@@ -189,9 +197,8 @@ impl Board {
             }
             t["resolvePulls"] = json!(self.settings.resolve_pulls);
             t["autoResolveEnabled"] = json!(self.settings.enabled_for(t));
-            if let Some(repo) = t["repo"].as_object() {
-                let name = format!("{}/{}", text(&repo["owner"]), text(&repo["name"]));
-                let url = format!("https://{}/{}", text(&repo["host"]), name);
+            if let Some(name) = repository_name(t) {
+                let url = format!("https://{}/{}", text(&t["repo"]["host"]), name);
                 t["repository"] = json!(name);
                 t["repositoryUrl"] = json!(url);
             }
@@ -204,7 +211,16 @@ impl Board {
                     .map(public_pull)
                     .collect(),
             );
-            for k in ["repo", "threadId", "revision", "reply", "prompt", "skills"] {
+            for k in [
+                "repo",
+                "threadId",
+                "revision",
+                "reply",
+                "prompt",
+                "skills",
+                "resolutionEvents",
+                "briefingSource",
+            ] {
                 t.as_object_mut().unwrap().remove(k);
             }
         }
@@ -224,6 +240,7 @@ impl Board {
             column_layout: self.store.setting("column-layout")?,
             instances: platform::public_profiles(&self.profiles),
             auto_resolve: self.settings.clone(),
+            briefing: crate::briefing::settings(self)?,
             tags,
             tasks,
         })?)
@@ -270,7 +287,9 @@ impl Board {
         let warning_changed = old["match"] != t["match"]
             || (old["githubError"] == true) != (t["githubError"] == true);
         if !old.is_null() && (activity_changed || warning_changed) {
-            t["statusChangedAt"] = json!(now() as f64 / 1000.)
+            let at = now();
+            t["statusChangedAt"] = json!(at as f64 / 1000.);
+            self.record_resolution(old, &mut t, at);
         }
         self.store.put(&t)?;
         Ok(t["pullState"] != "merged"
@@ -297,7 +316,13 @@ impl Board {
         for mut patch in incoming {
             // These fields belong to JAB, never to discovery records.
             let fields = patch.as_object_mut().context("Invalid task")?;
-            for key in ["tagIds", "columnId", "later"] {
+            for key in [
+                "tagIds",
+                "columnId",
+                "later",
+                "resolutionEvents",
+                "briefingSource",
+            ] {
                 fields.remove(key);
             }
             patch["instanceId"] = p["id"].clone();
@@ -350,6 +375,10 @@ impl Board {
                 }
             }
             patch["pullSuggestions"] = json!(suggestions);
+            // Only a fresh discovery, never an instance edit, proves the source.
+            if let Some(source) = briefing::source_key(p) {
+                t["briefingSource"] = source;
+            }
             extend(&mut t, patch);
             if unchanged {
                 reconcile(&mut t, &old, &self.settings, now())
