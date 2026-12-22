@@ -569,8 +569,12 @@ mod mcp {
             ("c", "personal", "demo"),
             ("d", "work", "demo"),
         ] {
+            let thread = match id {
+                "d" => "00000000-0000-0000-0000-000000000004".to_owned(),
+                _ => format!("thread-{id}"),
+            };
             b.store.put(&json!({"id":id,"instanceId":source,"project":project,"projectFolder":format!("/workspace/{project}"),
-                "title":format!("Task {id}"),"note":"Sensitive","prompt":"Private","reply":"Private","threadId":format!("thread-{id}"),
+                "title":format!("Task {id}"),"note":"Sensitive","prompt":"Private","reply":"Private","threadId":thread,
                 "updatedAt":if id=="a"{5}else{10},"later":id=="d","codexStatus":"Waiting for input",
                 "resolutionEvents":[{"at":4,"event":"reopened"}]}))?;
         }
@@ -599,6 +603,24 @@ mod mcp {
         }
         serde_json::from_str(text(&r["result"]["content"][0]["text"])).unwrap()
     }
+    #[test]
+    fn task_links_use_valid_thread_ids_without_profile_routing() -> Result<()> {
+        let (_dir, e) = fixture()?;
+        request(&e, "mcp_settings", "", grant())?;
+        let url = "codex://threads/00000000-0000-0000-0000-000000000004";
+        let list = call(&e, "list_tasks", json!({}));
+        assert_eq!(list["items"][0]["codexUrl"], url);
+        let search = call(&e, "search_tasks", json!({"query":"Task d"}));
+        assert_eq!(search["items"][0]["codexUrl"], url);
+        let args = json!({"taskId":"d"});
+        assert_eq!(call(&e, "get_task", args.clone())["codexUrl"], url);
+        assert_eq!(call(&e, "get_task_context", args)["task"]["codexUrl"], url);
+        let invalid = call(&e, "get_task", json!({"taskId":"a"}));
+        assert_eq!(invalid["id"], "a");
+        assert!(invalid.get("codexUrl").is_none());
+        Ok(())
+    }
+
     #[test]
     fn read_only_catalog_and_scope_on_every_path() -> Result<()> {
         let (_dir, e) = fixture()?;

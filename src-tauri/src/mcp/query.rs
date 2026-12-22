@@ -111,13 +111,18 @@ fn scoped(b: &Board, cfg: &Settings) -> Result<Vec<Row>> {
         let title = task["customTitle"]
             .as_str()
             .unwrap_or_else(|| text(&task["title"]));
-        let item = json!({"id":task["id"],"title":title,"projectId":alias(&key),"project":task["project"],
+        let mut item = json!({"id":task["id"],"title":title,"projectId":alias(&key),"project":task["project"],
             "repository":repository_name(&task),"repositoryHost":task["repo"]["host"],"instanceId":p["id"],"instance":p["name"],
             "column":columns.iter().find(|c|c.id==lane).map(|c|&c.name),"columnId":lane,
             "codexStatus":task["codexStatus"],"attention":attention(&task,lane),
             "tags":tag_names,"generated":task["codexGenerated"]==true,
             "updatedAt":task["updatedAt"],"pullState":task["pullState"].as_str().unwrap_or("none"),
             "pull":public_pull(&task["pull"]),"child":task["attachedParentId"].is_string()});
+        let thread = text(&task["threadId"]);
+        if uuid::Uuid::parse_str(thread).is_ok_and(|id| id.to_string().eq_ignore_ascii_case(thread))
+        {
+            item["codexUrl"] = json!(format!("codex://threads/{thread}"));
+        }
         rows.push(Row { task, item, key });
     }
     let ids: HashSet<_> = rows.iter().map(|r| r.task["id"].clone()).collect();
