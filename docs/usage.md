@@ -51,6 +51,10 @@ In **Task details**, choose **Copy Codex link** on either tab to copy the chatâ€
 ![Copy Codex link in the task details header](images/copy-codex-link.png)
 ![Link copied confirmation](images/codex-link-copied.png)
 
+Select **All projects** at the top of the project list to clear the project selection. Its count includes tasks across projects that match your other board filters.
+
+![All projects in the expanded sidebar](images/all-projects.png)
+
 Use **Go to project** in the sidebar (or **âŒ˜K / Ctrl+K**) to search by name or folder across enabled Codex instances. Results combine the live and saved project lists with existing folders from Codex configuration and chat history, including archived chats. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Project lists are cached for one minute; **Refresh** reloads them immediately. If an instance is unavailable, available projects remain searchable.
 
 [View project search results ordered by recent activity](images/project-finder.png).
