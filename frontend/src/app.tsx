@@ -596,11 +596,13 @@ export function BoardApp() {
     priorSnapshot.current = board;
     if (resolved.length === 1)
       notify(
-        'Quick task automatically moved to Resolved.',
+        resolved[0].codexGenerated
+          ? 'Automated chat moved to Resolved.'
+          : 'Quick task automatically moved to Resolved.',
         () => void actions.moveTask(resolved[0], 'open'),
       );
     else if (resolved.length > 1)
-      notify(`${resolved.length} quick tasks automatically moved to Resolved.`);
+      notify(`${resolved.length} tasks automatically moved to Resolved.`);
   }, [board, notify, actions.moveTask]);
   const shortcuts = useRef({
     dragging,

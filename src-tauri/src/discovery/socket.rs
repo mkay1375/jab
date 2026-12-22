@@ -107,6 +107,9 @@ fn activity(request: &mut Request, thread: &Value, task: &mut Value) -> Vec<Stri
         }
     }
     apply_origin(task, generated);
+    if task["codexGenerated"] == true && task["turn"].is_null() && latest["id"].is_string() {
+        task["turn"] = json!({"id":latest["id"]});
+    }
     arr(&page["data"]).iter().map(answers).collect()
 }
 pub(super) fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {

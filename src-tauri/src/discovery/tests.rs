@@ -172,6 +172,13 @@ fn generated_chats_follow_personal_rules_after_a_follow_up() -> Result<()> {
     assert_eq!(tasks[0]["codexGenerated"], true);
     assert_eq!(tasks[0]["turn"]["id"], "failure");
     assert_eq!(tasks[0]["codexStatus"], "Last turn failed");
+    history.execute(
+        "UPDATE thread_turns SET status='completed' WHERE thread_id='auto'",
+        [],
+    )?;
+    let silent = discover(&profile, 0)?;
+    assert_eq!(silent[0]["turn"]["id"], "failure");
+    assert_eq!(silent[0]["codexStatus"], "Last turn completed");
     assert_eq!(tasks[1]["codexGenerated"], false);
     history.execute(
         "INSERT INTO thread_items VALUES ('auto',3,2,'userMessage','{}')",

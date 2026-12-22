@@ -158,6 +158,7 @@ pub fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Resu
 
 #[derive(Default)]
 struct History {
+    turn_id: Option<String>,
     status: String,
     turn: Value,
     count: Option<u64>,
@@ -190,6 +191,7 @@ fn history(db: &Connection, id: &str) -> Result<History> {
         }
         first = false;
         out.status = row.get("status")?;
+        out.turn_id = row.get("turn_id").ok();
         if let Ok(start) = row.get::<_, f64>("started_at") {
             let id = row.get::<_, String>("turn_id").unwrap_or_else(|_| {
                 row.get::<_, i64>("rollout_ordinal")
@@ -376,6 +378,7 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
                 if !scan.status.is_empty() {
                     activity.status = scan.status;
                     activity.turn = scan.turn;
+                    activity.turn_id = scan.turn_id;
                 }
                 if activity.messages.is_empty() {
                     activity.messages = scan.messages
@@ -403,6 +406,12 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
  "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
         apply_origin(&mut task, generated);
+        // A successful automation may intentionally have no final reply.
+        if task["codexGenerated"] == true && task["turn"].is_null() {
+            if let Some(id) = activity.turn_id {
+                task["turn"] = json!({"id":id});
+            }
+        }
         link(
             &mut task,
             &attachments(&state, &id).unwrap_or_default(),

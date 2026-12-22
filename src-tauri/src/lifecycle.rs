@@ -152,8 +152,12 @@ pub fn pull_change(t: &mut Value, old: &Value, s: &Settings, now: i64) {
 // cancellation and expiry to the observed phase as well as the turn ID.
 fn reconcile_generated(t: &mut Value, s: &Settings, now: i64) {
     let current = &t["autoResolve"];
-    let same =
-        t["turn"]["id"] == current["turnId"] && t["codexStatus"] == current["generatedStatus"];
+    // A transient history failure is not a new turn.
+    if current["state"] == "resolved" && t["codexStatus"] == "Activity unavailable" {
+        return;
+    }
+    let same = t["turn"]["id"] == current["sourceTurnId"]
+        && t["codexStatus"] == current["generatedStatus"];
     let eligible =
         s.generated_eligible(t) && t["turn"]["id"].as_str().is_some_and(|id| !id.is_empty());
     if same {
@@ -168,7 +172,13 @@ fn reconcile_generated(t: &mut Value, s: &Settings, now: i64) {
     }
     cancel(t);
     if eligible {
-        let mut countdown = pending(t["turn"]["id"].clone(), s.generated_delay_seconds, now);
+        // Use a fresh cancellation token for each phase, just as for PR changes.
+        let mut countdown = pending(
+            json!(Uuid::new_v4().to_string()),
+            s.generated_delay_seconds,
+            now,
+        );
+        countdown["sourceTurnId"] = t["turn"]["id"].clone();
         countdown["generatedStatus"] = t["codexStatus"].clone();
         t["autoResolve"] = countdown;
     }
@@ -316,11 +326,15 @@ mod generated_tests {
         s.keep_waiting_open = false;
         status(&mut t, "Waiting for input", &s, 2);
         assert_eq!(t["autoResolve"]["deadline"], 30002);
+        let waiting_token = t["autoResolve"]["turnId"].clone();
         status(&mut t, "Codex running", &s, 30003);
         assert_eq!(t["autoResolve"]["state"], "cancelled");
         status(&mut t, "Last turn completed", &s, 40000);
         assert_eq!(t["autoResolve"]["deadline"], 70000);
+        assert_ne!(t["autoResolve"]["turnId"], waiting_token);
         status(&mut t, "Last turn completed", &s, 70000);
+        assert_eq!(t["autoResolve"]["state"], "resolved");
+        status(&mut t, "Activity unavailable", &s, 70001);
         assert_eq!(t["autoResolve"]["state"], "resolved");
         t["turn"]["id"] = json!("b");
         status(&mut t, "Last turn failed", &s, 71000);
