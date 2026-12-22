@@ -41,6 +41,17 @@ impl Settings {
             .collect();
         json!(sources)
     }
+    fn binding(&self, b: &Board) -> Value {
+        // Older releases reject unknown config fields during board startup.
+        // Keep a disabled legacy config in the same record so any legacy save
+        // replaces the entire selection, including on revocation.
+        json!({
+            "selection":self, "sources":self.sources(b),
+            "config":{"enabled":false,"instanceId":"","other":false,
+                "projects":[],"notes":false,"excerpts":false,"chats":false,"briefings":false}
+        })
+    }
+
     fn load(b: &Board) -> Result<Self> {
         let saved = b.store.setting(CONFIG)?;
         if saved.is_null() {
@@ -91,15 +102,7 @@ impl Settings {
 
 pub fn configure(b: &Board, cfg: Settings) -> Result<()> {
     cfg.validate(b)?;
-    // Older releases reject unknown config fields during board startup.
-    // Keep a disabled legacy config in the same record so any legacy save
-    // replaces the entire selection, including on revocation.
-    let saved = json!({
-        "selection":cfg, "sources":cfg.sources(b),
-        "config":{"enabled":false,"instanceId":"","other":false,
-            "projects":[],"notes":false,"excerpts":false,"chats":false,"briefings":false}
-    });
-    b.store.save_setting(CONFIG, &saved)
+    b.store.save_setting(CONFIG, &cfg.binding(b))
 }
 
 pub fn snapshot(b: &Board) -> Result<Value> {
