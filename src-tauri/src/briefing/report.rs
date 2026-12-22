@@ -49,13 +49,27 @@ pub(super) fn assemble(snapshot: &Value, answer: Value) -> Result<Value> {
         let detail = details
             .remove(text(&t["id"]))
             .context("Codex omitted tasks. Try a smaller project.")?;
-        let section = if t["done"] == true {
-            &mut done
+        if t["done"] == true {
+            done.push(item(t, detail));
         } else {
-            &mut open
-        };
-        section.push(item(t, detail));
+            // A merge is a dated outcome even when the owner keeps the
+            // task open. Keep the current lane and next steps independent.
+            if t["at"].is_number() && t["at"] == t["mergedAt"] {
+                let reference = t["pr"]
+                    .as_u64()
+                    .map(|n| format!("PR #{n}"))
+                    .unwrap_or_else(|| "Pull request".into());
+                let mut merged = item(t, "Task remains open.");
+                merged["state"] = json!("Merged");
+                merged["title"] = json!(format!("{reference} · {}", text(&t["title"])));
+                merged["evidence"] =
+                    json!(format!("{} · {reference} merged", text(&t["instance"])));
+                done.push(merged);
+            }
+            open.push(item(t, detail));
+        }
     }
+    done.sort_by_key(|row| std::cmp::Reverse(row["at"].as_i64()));
     ensure!(details.is_empty(), "Unknown task in briefing.");
     let mut next = vec![];
     let mut seen = HashSet::new();
@@ -80,4 +94,16 @@ pub(super) fn assemble(snapshot: &Value, answer: Value) -> Result<Value> {
         json!({"heading":field(&answer["heading"],200)?,"lead":field(&answer["lead"],600)?,
       "done":done,"open":open,"next":next}),
     )
+}
+
+#[cfg(test)]
+#[test]
+fn dated_merge_is_visible_even_when_task_remains_open() -> Result<()> {
+    let input = json!({"tasks":[{"id":"one","title":"Export","state":"Open","done":false,"at":1200,"mergedAt":1200,"pr":7}]});
+    let answer = json!({"heading":"Export merged","lead":"Review the follow-up.","items":[{"id":"one","detail":"Follow-up required"}],"next":[]});
+    let report = assemble(&input, answer)?;
+    assert_eq!(report["done"][0]["state"], "Merged");
+    assert_eq!(report["done"][0]["at"], 1200);
+    assert_eq!(report["open"][0]["state"], "Open");
+    Ok(())
 }

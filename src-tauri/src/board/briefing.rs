@@ -178,7 +178,7 @@ impl Board {
             } else {
                 state(&task, lane, &columns)
             };
-            let priority = resolved
+            let priority = at.is_some()
                 || matches!(
                     status.as_str(),
                     "Waiting for input" | "Waiting for approval" | "Failed"
@@ -195,7 +195,7 @@ impl Board {
             let mut item = json!({
                 "id":task["id"], "instance":source["name"], "title":clipped(title,240),
                 "project":clipped(&task["project"],120), "state":status, "done":resolved,
-                "at":at.filter(|_|resolved), "updatedAt":updated, "mergedAt":merged,
+                "at":at, "updatedAt":updated, "mergedAt":merged,
                 "pullState":task["pullState"], "pr":task["pull"]["number"],
                 "pullTitle":clipped(&task["pullTitle"],240), "codexStatus":task["codexStatus"],
                 "reopened":task["reopened"]==true, "events":recent_events,
@@ -339,6 +339,18 @@ mod tests {
         assert_eq!(rows[0]["at"], today - 1);
         assert_eq!(rows[1]["state"], "Merged");
         assert_eq!(rows[1]["at"], yesterday);
+
+        let mut b = b;
+        b.settings.resolve_pulls = false;
+        let mixed = b.briefing(&settings, "")?.finish();
+        let merge = mixed["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t["id"] == "during")
+            .unwrap();
+        assert_eq!(merge["done"], false);
+        assert_eq!(merge["at"], yesterday);
 
         let mut reopened = manual.clone();
         place(&mut reopened, "later");
