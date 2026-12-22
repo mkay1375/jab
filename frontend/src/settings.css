@@ -919,24 +919,24 @@ html[data-theme='dark'] #settings-dialog {
   }
 }
 
-#settings-form :is(#briefing, #mcp) h3 {
+#settings-form #briefing h3 {
   margin: 20px 0 0;
   font-size: 15px;
 }
-#settings-form :is(#briefing, #mcp) .segments {
+#settings-form #briefing .segments {
   margin-top: 12px;
   flex-wrap: wrap;
 }
-#settings-form :is(#briefing, #mcp) .segments label {
+#settings-form #briefing .segments label {
   flex: 1 1 100px;
   min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
 }
-#settings-form :is(#briefing, #mcp) h3 + .row {
+#settings-form #briefing h3 + .row {
   border-top: 0;
 }
-#settings-form :is(#briefing, #mcp) .row {
+#settings-form #briefing .row {
   padding-block: 14px;
 }
 #settings-form .briefing-scope {
@@ -1146,13 +1146,124 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form #mcp .row {
   padding-block: 10px;
 }
-#settings-form .mcp-projects {
+#settings-form #mcp .mcp-access {
+  border: 0;
+  padding-block: 17px;
+}
+#settings-form .mcp-access strong {
+  font-size: 16px;
+  letter-spacing: -0.3px;
+}
+.mcp-access > [aria-hidden] {
+  margin-right: -5px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.mcp-access:has(:checked) > [aria-hidden],
+.mcp-projects summary:hover strong,
+.mcp-config button[aria-expanded]:hover {
+  color: var(--accent);
+}
+#mcp fieldset:disabled {
+  opacity: 0.58;
+}
+#mcp .mcp-sources {
+  border-top: 1px solid var(--line);
   padding-block: 14px;
 }
+#mcp .help[data-error='true'] {
+  color: var(--red);
+}
+.mcp-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 9px 7px;
+}
+.mcp-choices label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 13px;
+  font-weight: 500;
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.mcp-choices .icon {
+  color: var(--muted);
+  width: 17px;
+  height: 17px;
+}
+.mcp-choices label:has(:checked) {
+  background: color-mix(in srgb, var(--tint) 62%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 72%, var(--line));
+  color: var(--accent);
+}
+.mcp-choices label:has(:checked) .icon {
+  color: inherit;
+}
+.mcp-choices label:has(:enabled):hover {
+  border-color: var(--accent);
+}
+#mcp label:has(:enabled),
+#mcp input:enabled {
+  cursor: pointer;
+}
+#settings-form #mcp input:not(.switch) {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+#settings-form .mcp-choices input {
+  appearance: none;
+  margin-left: auto;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1.5px solid var(--control);
+  display: grid;
+  place-items: center;
+}
+#settings-form .mcp-choices input:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+.mcp-choices input:checked::after {
+  content: '';
+  width: 5px;
+  height: 10px;
+  border: solid var(--accent-ink);
+  border-width: 0 2px 2px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+#settings-form .mcp-projects summary {
+  width: 100%;
+  min-height: 50px;
+  font-weight: 400;
+  color: var(--ink);
+}
+#settings-form .mcp-projects .muted {
+  margin-left: auto;
+  font-size: 13px;
+}
+#settings-form .mcp-projects .arrow {
+  margin-left: -6px;
+  color: var(--muted);
+}
+#settings-form .mcp-projects[open] {
+  padding-bottom: 13px;
+}
+#settings-form .mcp-projects > :not(summary) {
+  margin-left: 34px;
+  font-size: 13px;
+}
+
 #settings-form .mcp-projects label {
   display: flex;
-  gap: 8px;
-  padding-top: 8px;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
   overflow-wrap: anywhere;
 }
 #settings-form .mcp-projects input {
@@ -1175,4 +1286,68 @@ html[data-theme='dark'] #settings-dialog {
   user-select: text;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+#settings-form .mcp-config .btn {
+  padding: 6px 11px;
+  min-height: 33px;
+  font-size: 13px;
+}
+#settings-form .mcp-config button[aria-expanded] {
+  gap: 5px;
+  margin-left: -3px;
+  min-height: 32px;
+}
+.mcp-config button[aria-expanded] .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.mcp-config button[aria-expanded='true'] .icon {
+  transform: rotate(90deg);
+}
+@media (max-width: 620px) {
+  #settings-dialog:has(#mcp:not([hidden])) {
+    height: calc(100dvh - 24px);
+  }
+  #settings-form .mcp-access strong {
+    font-size: 15px;
+  }
+  .mcp-choices {
+    gap: 8px;
+  }
+  .mcp-choices label {
+    padding: 10px;
+    gap: 6px;
+    font-size: 13px;
+  }
+  #settings-form .mcp-projects > :not(summary) {
+    margin-left: 0;
+  }
+  #settings-form .mcp-projects summary > .icon {
+    align-self: center;
+    margin-top: 0;
+  }
+}
+@media (max-width: 425px) {
+  #settings-form .mcp-config {
+    padding-inline: 10px;
+  }
+  #settings-form .mcp-config .instance-head {
+    gap: 6px;
+  }
+  #settings-form .mcp-config .btn {
+    font-size: 12px;
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  #settings-form .mcp-config button[aria-expanded] {
+    font-size: 13px;
+    gap: 2px;
+  }
+}
+@media (max-width: 380px) {
+  .mcp-choices .icon {
+    display: none;
+  }
 }

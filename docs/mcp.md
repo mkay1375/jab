@@ -4,10 +4,12 @@ Ask Codex “Which tasks are waiting for my input in this repository?” or “F
 
 ## Connect
 
-1. Open **Board settings → MCP**. Choose a syncing instance. This selects the data source. Any local client running as your OS user can request the data you share. Only enable access on a computer where you trust those clients.
-2. Expand **Projects** to limit the scope. The default includes future projects on the chosen instance. Enable only the additional content you want to share. **Include other instances** includes every currently syncing instance.
+1. Open **Board settings → MCP**. Turn on **Read-only MCP access** and check each Codex instance whose tasks you want to share. These choices determine which tasks are available. Any local client running as your OS user can request the data you share. Only enable access on a computer where you trust those clients.
+2. Expand **Projects** to limit the scope. By default, all projects on the selected instances are included, even future projects. The same project and content permissions apply to every selected instance. New instances stay private until you select them.
 3. Choose **Copy configuration**, then **Save settings**. Add the copied table to the intended Codex [MCP configuration](https://developers.openai.com/codex/mcp/), usually `~/.codex/config.toml`. Restart the client. If the app moves, copy the configuration again.
-4. Keep JAB running. Use `/mcp` to check the connection, then ask for the board summary. To revoke access, choose **Off** and save. This blocks future reads. Previously returned data can remain in client conversations.
+4. Keep JAB running. Use `/mcp` to check the connection, then ask for the board summary. To revoke access, turn off **Read-only MCP access** and save. This blocks future reads and keeps your choices for next time. Previously returned data can remain in client conversations.
+
+When upgrading, JAB keeps valid existing permissions. If you previously used **Include other instances**, check the selected instances before saving. If the original sources no longer match, access stays off until you choose them again.
 
 [Light settings](images/mcp-settings-light.png) · [Dark settings](images/mcp-settings-dark.png)
 

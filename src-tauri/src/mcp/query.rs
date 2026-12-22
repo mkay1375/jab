@@ -209,7 +209,12 @@ fn report(b: &Board, cfg: &Settings, rows: &[Row], a: &Value) -> Result<Value> {
     ensure!(
         cfg.briefings
             && cfg.projects.is_empty()
-            && (cfg.other || (!source.other && source.instance_id == cfg.instance_id))
+            && cfg.instance_ids.contains(&source.instance_id)
+            && (!source.other
+                || b.profiles
+                    .iter()
+                    .filter(|p| p["enabled"] == true)
+                    .all(|p| cfg.allows(p)))
             && (!source.notes || cfg.notes)
             && (!source.chats || cfg.excerpts || cfg.chats),
         DENIED
@@ -348,7 +353,7 @@ fn repository_grants_and_in_flight_reads_are_host_specific() -> Result<()> {
     b.profiles = vec![json!({"id":"work","enabled":true})];
     let cfg = Settings {
         enabled: true,
-        instance_id: "work".into(),
+        instance_ids: vec!["work".into()],
         projects: vec!["https://github.com/acme/demo".into()],
         ..Default::default()
     };

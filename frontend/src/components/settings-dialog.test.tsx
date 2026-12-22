@@ -389,7 +389,7 @@ it('separates generated chat visibility and auto-resolve and previews the saved 
   });
 });
 
-it('resets MCP permissions on source change and excludes unsaved and paused instances', async () => {
+it('keeps shared MCP permissions and excludes paused instances', async () => {
   const snapshot = board();
   const base = snapshot.instances[0];
   snapshot.instances.push(
@@ -398,16 +398,19 @@ it('resets MCP permissions on source change and excludes unsaved and paused inst
   );
   await act(() => root.render(<Harness snapshot={snapshot} />));
   await click('tab-mcp');
-  const radios = Array.from(
-    el('mcp').querySelectorAll<HTMLInputElement>('input[type=radio]'),
-  );
-  expect(radios.map((radio) => radio.value)).toEqual(['', 'demo', 'linux']);
-  await act(() => radios[1].click());
-  await click('mcp-other');
+  await click('mcp-enabled');
+  await submit();
+  expect(fetch).not.toHaveBeenCalled();
+  const sources = () =>
+    Array.from(
+      el('mcp').querySelectorAll<HTMLInputElement>('[name=mcpInstance]'),
+    );
+  expect(sources().map((source) => source.value)).toEqual(['demo', 'linux']);
+  await act(() => sources()[0].click());
   await click('mcp-notes');
-  await act(() => radios[2].click());
-  expect(el<HTMLInputElement>('mcp-other').checked).toBe(false);
-  expect(el<HTMLInputElement>('mcp-notes').checked).toBe(false);
+  await act(() => sources()[1].click());
+  expect(sources().every((source) => source.checked)).toBe(true);
+  expect(el<HTMLInputElement>('mcp-notes').checked).toBe(true);
   await click('tab-instances');
   await act(() =>
     el('instances')
@@ -415,14 +418,17 @@ it('resets MCP permissions on source change and excludes unsaved and paused inst
       .click(),
   );
   await click('tab-mcp');
-  expect(
-    el('mcp').querySelector<HTMLInputElement>('input:checked')?.value,
-  ).toBe('');
+  expect(sources().map((source) => source.value)).toEqual(['demo']);
+  expect(sources()[0].checked).toBe(true);
   await submit();
-  expect(fetch).not.toHaveBeenCalledWith(
-    '/api/mcp/settings',
-    expect.anything(),
-  );
+  const call = vi
+    .mocked(fetch)
+    .mock.calls.find(([url]) => url === '/api/mcp/settings');
+  expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+    enabled: true,
+    instanceIds: ['demo'],
+    notes: true,
+  });
 });
 
 it('separates MCP project grants by Git host', async () => {
@@ -436,6 +442,7 @@ it('separates MCP project grants by Git host', async () => {
   }));
   await act(() => root.render(<Harness snapshot={snapshot} />));
   await click('tab-mcp');
+  await click('mcp-enabled');
   await act(() =>
     el('mcp').querySelector<HTMLInputElement>('input[value="demo"]')!.click(),
   );

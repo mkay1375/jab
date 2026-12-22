@@ -17,8 +17,7 @@ use std::{collections::BTreeMap, sync::Arc};
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Settings {
     enabled: bool,
-    instance_id: String,
-    other: bool,
+    instance_ids: Vec<String>,
     projects: Vec<String>,
     notes: bool,
     excerpts: bool,
@@ -30,44 +29,80 @@ const CONFIG: &str = "mcp-access";
 
 impl Settings {
     fn allows(&self, p: &Value) -> bool {
-        p["enabled"] == true && (self.other || p["id"] == self.instance_id)
+        p["enabled"] == true && self.instance_ids.iter().any(|id| p["id"] == *id)
     }
-    // Changing a home or adding an instance to a shared set requires fresh consent.
-    fn binding(&self, b: &Board) -> Value {
+    // Changing a selected home requires fresh consent.
+    fn sources(&self, b: &Board) -> Value {
         let sources: BTreeMap<_, _> = b
             .profiles
             .iter()
             .filter(|p| self.allows(p))
             .map(|p| (text(&p["id"]), json!([p["home"], p["distro"], p["socket"]])))
             .collect();
-        json!({"config":self,"sources":sources})
+        json!(sources)
     }
+    fn binding(&self, b: &Board) -> Value {
+        // Older releases reject unknown config fields during board startup.
+        // Keep a disabled legacy config in the same record so any legacy save
+        // replaces the entire selection, including on revocation.
+        json!({
+            "selection":self, "sources":self.sources(b),
+            "config":{"enabled":false,"instanceId":"","other":false,
+                "projects":[],"notes":false,"excerpts":false,"chats":false,"briefings":false}
+        })
+    }
+
     fn load(b: &Board) -> Result<Self> {
         let saved = b.store.setting(CONFIG)?;
         if saved.is_null() {
             return Ok(Self::default());
         }
-        let cfg: Self = serde_json::from_value(saved["config"].clone())?;
-        if profile(&b.profiles, &saved["config"]["instanceId"]).is_err() || cfg.binding(b) != saved
-        {
+        // Recreate the legacy selection before verifying its original binding.
+        // Never reinterpret "other" as consent for newly added profiles.
+        let mut config = saved.get("selection").unwrap_or(&saved["config"]).clone();
+        if let Some(other) = config["other"].as_bool() {
+            if config.get("instanceIds").is_some()
+                || profile(&b.profiles, &config["instanceId"]).is_err()
+            {
+                return Ok(Self::default());
+            }
+            let ids: Vec<_> = b
+                .profiles
+                .iter()
+                .filter(|p| p["enabled"] == true && (other || p["id"] == config["instanceId"]))
+                .map(|p| text(&p["id"]))
+                .collect();
+            let fields = config.as_object_mut().unwrap();
+            fields.remove("instanceId");
+            fields.remove("other");
+            fields.insert("instanceIds".into(), json!(ids));
+        }
+        let cfg: Self = serde_json::from_value(config)?;
+        if cfg.validate(b).is_err() || cfg.sources(b) != saved["sources"] {
             return Ok(Self::default());
         }
         Ok(cfg)
     }
+
+    fn validate(&self, b: &Board) -> Result<()> {
+        ensure!(
+            !self.enabled || !self.instance_ids.is_empty(),
+            "Choose at least one Codex instance."
+        );
+        for id in &self.instance_ids {
+            profile(&b.profiles, &json!(id))?;
+        }
+        ensure!(
+            self.projects.iter().all(|p| !p.is_empty()),
+            "Invalid MCP projects"
+        );
+        Ok(())
+    }
 }
 
 pub fn configure(b: &Board, cfg: Settings) -> Result<()> {
-    let saved = if cfg.enabled {
-        profile(&b.profiles, &json!(cfg.instance_id))?;
-        ensure!(
-            cfg.projects.iter().all(|p| !p.is_empty()),
-            "Invalid MCP projects"
-        );
-        cfg.binding(b)
-    } else {
-        Value::Null
-    };
-    b.store.save_setting(CONFIG, &saved)
+    cfg.validate(b)?;
+    b.store.save_setting(CONFIG, &cfg.binding(b))
 }
 
 pub fn snapshot(b: &Board) -> Result<Value> {
