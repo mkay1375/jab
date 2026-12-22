@@ -345,3 +345,41 @@ it('disables the briefing when its generator stops syncing and restores the draf
   expect(el<HTMLInputElement>('briefing-other').checked).toBe(true);
   expect(fetch).not.toHaveBeenCalled();
 });
+
+it('separates generated chat visibility and auto-resolve and previews the saved defaults without sample durations', async () => {
+  await act(() => root.render(<Harness snapshot={board()} />));
+  await click('tab-auto');
+  const preview = () => el('auto').querySelector('.summary')!.textContent!;
+  expect(preview()).toContain('Hidden');
+  await act(() => el('consequences').querySelector('button')!.click());
+  expect(document.activeElement).toBe(el('show-generated'));
+  await click('show-generated');
+  expect(el('tab-general').classList.contains('changed')).toBe(true);
+  expect(el('tab-auto').classList.contains('changed')).toBe(false);
+  await click('tab-auto');
+  expect(preview()).toContain('Your chatStays open');
+  expect(preview()).toContain('Automated chatResolves in 30s');
+  expect(preview()).toContain('failed or waitingStays open');
+  expect(preview()).not.toMatch(/45|sec|min/);
+  await click('generated-enabled');
+  expect(preview()).not.toContain('Resolves in');
+  await click('generated-enabled');
+  await click('keep-failed-open');
+  expect(preview()).toContain('failedResolves in 30s');
+  expect(preview()).toContain('waitingStays open');
+  expect(el('changes').textContent).toBe('2 unsaved changes');
+  await submit();
+  const body = vi
+    .mocked(fetch)
+    .mock.calls.find(([path]) => path === '/api/settings')![1]?.body;
+  expect(JSON.parse(String(body))).toMatchObject({
+    autoResolve: {
+      enabled: false,
+      showGenerated: true,
+      generatedEnabled: true,
+      generatedDelaySeconds: 30,
+      keepFailedOpen: false,
+      keepWaitingOpen: true,
+    },
+  });
+});

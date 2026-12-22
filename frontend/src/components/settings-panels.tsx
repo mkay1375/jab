@@ -1,5 +1,8 @@
 import {
   Bell,
+  CircleAlert,
+  Sparkles,
+  MessageSquareText,
   Layers,
   MessageSquare,
   StickyNote,
@@ -67,6 +70,8 @@ export function GeneralPanel({
   setClick,
   sound,
   setSound,
+  showGenerated,
+  setShowGenerated,
   notifications,
   setNotifications,
   available,
@@ -79,6 +84,8 @@ export function GeneralPanel({
   setClick: (v: CardClickPreference) => void;
   sound: boolean;
   setSound: (v: boolean) => void;
+  showGenerated: boolean;
+  setShowGenerated: (value: boolean) => void;
   notifications: boolean | null;
   setNotifications: (v: boolean) => void;
   available: boolean;
@@ -124,6 +131,15 @@ export function GeneralPanel({
           ))}
         </div>
       </div>
+      <SettingSwitch
+        id="show-generated"
+        icon={<Sparkles className="icon" aria-hidden="true" />}
+        title="Show Codex-generated chats"
+        help="Include automated chats on the board and in List view."
+        checked={showGenerated}
+        disabled={saving}
+        onChange={setShowGenerated}
+      />
       <SettingSwitch
         id="sound-enabled"
         icon={<Volume2 className="icon" aria-hidden="true" />}
@@ -186,28 +202,75 @@ const limits = [
     max: 1000000,
   },
 ] as const;
-type Limit = (typeof limits)[number]['key'];
-export type AutoResolveDraft = Omit<AutoResolveSettings, Limit> &
+const generatedLimit = {
+  key: 'generatedDelaySeconds',
+  id: 'generated-delay',
+  title: 'Countdown',
+  min: 1,
+  max: 3600,
+} as const;
+type Limit = (typeof limits)[number]['key'] | typeof generatedLimit.key;
+export type AutoResolveDraft = Omit<Required<AutoResolveSettings>, Limit> &
   Record<Limit, number | string>;
 const defaultLimits = {
   delaySeconds: 30,
   shortTaskSeconds: 120,
   maxUserMessages: 3,
 };
-export const defaults: AutoResolveSettings = {
+export const defaults: Required<AutoResolveSettings> = {
+  showGenerated: false,
+  generatedEnabled: true,
+  generatedDelaySeconds: 30,
+  keepWaitingOpen: true,
+  keepFailedOpen: true,
   enabled: false,
   resolvePulls: true,
   ...defaultLimits,
 };
 
+function Outcome({
+  icon,
+  title,
+  description,
+  seconds,
+  hidden,
+}: {
+  icon: ReactNode;
+  title: string;
+  description?: string;
+  seconds?: number;
+  hidden?: boolean;
+}) {
+  return (
+    <div className="rule-outcome">
+      <span className="flex">
+        {icon}
+        <span>
+          {title}
+          {description && <small>{description}</small>}
+        </span>
+      </span>
+      {hidden ? (
+        <span>Hidden</span>
+      ) : seconds ? (
+        <strong className="flex">
+          <Icon name="clock-check" />
+          Resolves in {seconds}s
+        </strong>
+      ) : (
+        <span>Stays open</span>
+      )}
+    </div>
+  );
+}
+
 function RulePreview({
   auto,
   initial,
-}: {
-  auto: AutoResolveDraft;
-  initial: AutoResolveSettings;
-}) {
-  const valid = limits.every(({ key, min, max }) => {
+  onVisibility,
+  saving,
+}: Pick<AutoPanelProps, 'auto' | 'initial' | 'onVisibility' | 'saving'>) {
+  const valid = [...limits, generatedLimit].every(({ key, min, max }) => {
     const value = Number(auto[key]);
     return (
       auto[key] !== '' &&
@@ -216,119 +279,185 @@ function RulePreview({
       value <= max
     );
   });
-  const delay = Number(auto.delaySeconds);
-  const seconds = Number(auto.shortTaskSeconds);
-  const messages = Number(auto.maxUserMessages);
-  const wait = (
-    <>
-      {' '}
-      after a <strong>{delay.toLocaleString()}-second countdown</strong>.
-    </>
-  );
+  const generated = auto.generatedEnabled
+    ? Number(auto.generatedDelaySeconds)
+    : undefined;
   const notes = [];
+  if (auto.showGenerated && auto.generatedEnabled && !auto.keepWaitingOpen)
+    notes.push(
+      'Automated chats awaiting input or approval can move to Resolved.',
+    );
   if (initial.enabled && !auto.enabled)
     notes.push(
-      'Saving cancels countdowns for tasks that follow the board default. Individual overrides stay in effect.',
+      'Saving cancels countdowns for your chats that follow the default.',
+    );
+  if (initial.generatedEnabled && !auto.generatedEnabled)
+    notes.push(
+      'Saving cancels countdowns for automated chats that follow the default.',
     );
   if (initial.resolvePulls && !auto.resolvePulls)
     notes.push(
       'Saving cancels pending PR countdowns. Resolved tasks stay resolved.',
     );
-  if (valid && messages < initial.maxUserMessages)
+  if (valid && Number(auto.maxUserMessages) < initial.maxUserMessages)
     notes.push(
       'Saving cancels quick-answer countdowns above this message limit.',
     );
-  if (valid && delay !== initial.delaySeconds)
-    notes.push('The new delay applies to future countdowns.');
+  if (
+    valid &&
+    (Number(auto.delaySeconds) !== initial.delaySeconds ||
+      Number(auto.generatedDelaySeconds) !== initial.generatedDelaySeconds)
+  )
+    notes.push('New delays apply to future countdowns.');
   return (
     <>
       <div className="summary" aria-live="polite">
-        <strong className="flex" id="summary-title">
+        <strong className="flex">
           <Icon name="info" />
-          {auto.enabled
-            ? 'How tasks move to Resolved'
-            : 'For tasks with auto-resolve turned on'}
+          Rule preview
         </strong>
-        <p id="summary-text">
-          {!valid ? (
-            'Enter valid limits to preview the rule.'
-          ) : messages === 0 ? (
-            <>
-              Sessions with user messages stay open.
-              {auto.resolvePulls && (
-                <>
-                  {' '}
-                  Closing or merging a linked PR still resolves the task{wait}
-                </>
-              )}
-            </>
-          ) : (
-            <>
-              If an answer takes less than{' '}
-              <strong>
-                {seconds.toLocaleString()}{' '}
-                {seconds === 1 ? 'second' : 'seconds'}
-              </strong>{' '}
-              and the session has at most{' '}
-              <strong>
-                {messages.toLocaleString()}{' '}
-                {messages === 1 ? 'user message' : 'user messages'}
-              </strong>
-              , the task moves to Resolved{wait}
-            </>
-          )}
-        </p>
+        {!valid ? (
+          <p>Enter valid limits to preview the rules.</p>
+        ) : (
+          <>
+            <Outcome
+              icon={<MessageSquareText className="icon" aria-hidden="true" />}
+              title="Your chat"
+              description={
+                auto.enabled && Number(auto.maxUserMessages) > 0
+                  ? 'within limits'
+                  : undefined
+              }
+              seconds={
+                auto.enabled && Number(auto.maxUserMessages) > 0
+                  ? Number(auto.delaySeconds)
+                  : undefined
+              }
+            />
+            <Outcome
+              icon={<Sparkles className="icon" aria-hidden="true" />}
+              title="Automated chat"
+              seconds={generated}
+              hidden={!auto.showGenerated}
+            />
+            <Outcome
+              icon={<CircleAlert className="icon" aria-hidden="true" />}
+              title="Automated chat"
+              description={
+                auto.keepFailedOpen === auto.keepWaitingOpen
+                  ? 'failed or waiting'
+                  : 'failed'
+              }
+              seconds={auto.keepFailedOpen ? undefined : generated}
+              hidden={!auto.showGenerated}
+            />
+            {auto.keepFailedOpen !== auto.keepWaitingOpen && (
+              <Outcome
+                icon={<Icon name="clock" />}
+                title="Automated chat"
+                description="waiting"
+                seconds={auto.keepWaitingOpen ? undefined : generated}
+                hidden={!auto.showGenerated}
+              />
+            )}
+          </>
+        )}
       </div>
       <p className="form-note" id="consequences">
+        {!auto.showGenerated && (
+          <>
+            Automated chats are hidden.{' '}
+            <button
+              type="button"
+              className="text-btn"
+              disabled={saving}
+              onClick={onVisibility}
+            >
+              Change visibility in General
+            </button>{' '}
+          </>
+        )}
         {notes.join(' ') ||
-          'Set the message limit to 0 to keep user conversations open. You can cancel a countdown on the task card.'}
+          (auto.showGenerated
+            ? 'Use the clock on a card to override its default.'
+            : '')}
       </p>
     </>
   );
 }
+
+type AutoPanelProps = {
+  auto: AutoResolveDraft;
+  setAuto: (v: AutoResolveDraft) => void;
+  initial: Required<AutoResolveSettings>;
+  saving: boolean;
+  onVisibility: () => void;
+};
 
 export function AutoPanel({
   auto,
   setAuto,
   initial,
   saving,
-}: {
-  auto: AutoResolveDraft;
-  setAuto: (v: AutoResolveDraft) => void;
-  initial: AutoResolveSettings;
-  saving: boolean;
-}) {
+  onVisibility,
+}: AutoPanelProps) {
   const countdown = useRef<HTMLInputElement>(null);
+  const numberField = ({
+    key,
+    id,
+    title,
+    min,
+    max,
+  }: (typeof limits)[number] | typeof generatedLimit) => (
+    <label key={key} className="field">
+      {title}
+      <span className="input">
+        <input
+          id={id}
+          ref={key === 'delaySeconds' ? countdown : undefined}
+          type="number"
+          step={1}
+          min={min}
+          max={max}
+          required
+          disabled={saving}
+          value={auto[key]}
+          onChange={(event) => setAuto({ ...auto, [key]: event.target.value })}
+          aria-label={
+            key === 'generatedDelaySeconds'
+              ? 'Codex-generated chat countdown in seconds'
+              : key === 'maxUserMessages'
+                ? 'Maximum user messages per session'
+                : title + ' in seconds'
+          }
+        />
+        <span className="unit">
+          {key === 'maxUserMessages' ? 'per session' : 'sec'}
+        </span>
+      </span>
+    </label>
+  );
   return (
     <>
       <SettingSwitch
         id="auto-resolve-enabled"
-        icon={<Icon name="clock-check" />}
-        title="Auto-resolve tasks by default"
+        icon={<MessageSquareText className="icon" aria-hidden="true" />}
+        title="Auto-resolve your chats"
         help={
           auto.enabled
-            ? 'Use the clock icon to keep individual tasks open.'
-            : 'Only tasks you enable with the clock icon can auto-resolve.'
+            ? 'Apply your limits to chats you start or take over.'
+            : 'Chats you start or take over stay open.'
         }
         checked={auto.enabled}
         disabled={saving}
         onChange={(enabled) => setAuto({ ...auto, enabled })}
       />
-      <SettingSwitch
-        id="resolve-pulls"
-        icon={<Icon name="merge" />}
-        title="Auto-resolve closed or merged PRs"
-        help={
-          auto.resolvePulls
-            ? 'Skip the time and message limits when a linked PR closes or merges.'
-            : 'Tasks with closed or merged PRs stay open, even after a quick answer.'
-        }
-        checked={auto.resolvePulls}
-        disabled={saving}
-        onChange={(resolvePulls) => setAuto({ ...auto, resolvePulls })}
-      />
-      <div className="rule-header">
-        <h3>Countdown and limits</h3>
+      <details id="your-rules">
+        <summary>
+          <Icon name="chevron" className="arrow" />
+          Countdown, limits and PRs
+        </summary>
+        <div className="rules">{limits.map(numberField)}</div>
         {limits.some(({ key }) => Number(auto[key]) !== defaultLimits[key]) && (
           <button
             type="button"
@@ -343,39 +472,81 @@ export function AutoPanel({
             Restore defaults
           </button>
         )}
-      </div>
-      <div className="rules">
-        {limits.map(({ key, id, min, max, title }) => (
-          <label key={key} className="field">
-            {title}
-            <span className="input">
+        <SettingSwitch
+          id="resolve-pulls"
+          icon={<Icon name="merge" />}
+          title="Auto-resolve closed or merged PRs"
+          help={
+            auto.resolvePulls
+              ? 'Skip the time and message limits when a linked PR closes or merges.'
+              : 'Tasks with closed or merged PRs stay open, even after a quick answer.'
+          }
+          checked={auto.resolvePulls}
+          disabled={saving}
+          onChange={(resolvePulls) => setAuto({ ...auto, resolvePulls })}
+        />
+
+        <p className="form-note" id="personal-hint">
+          {auto.maxUserMessages === '' ||
+          auto.shortTaskSeconds === '' ||
+          auto.delaySeconds === '' ? (
+            'Enter valid limits to preview the rule.'
+          ) : Number(auto.maxUserMessages) === 0 ? (
+            'Chats with user messages stay open unless a PR rule applies.'
+          ) : (
+            <>
+              When enabled, answers under {auto.shortTaskSeconds}s in chats with
+              up to {auto.maxUserMessages} user{' '}
+              {Number(auto.maxUserMessages) === 1 ? 'message' : 'messages'}{' '}
+              resolve after a {auto.delaySeconds}s countdown.
+            </>
+          )}
+        </p>
+      </details>
+      <SettingSwitch
+        id="generated-enabled"
+        icon={<Sparkles className="icon" aria-hidden="true" />}
+        title="Auto-resolve Codex-generated chats"
+        help={
+          auto.generatedEnabled
+            ? 'Resolve completed runs of any length, with no message limit.'
+            : 'Automated chats stay open, even after a successful run.'
+        }
+        checked={auto.generatedEnabled}
+        disabled={saving}
+        onChange={(generatedEnabled) => setAuto({ ...auto, generatedEnabled })}
+      />
+      <div className="automated-options">
+        {numberField(generatedLimit)}
+        <fieldset disabled={saving}>
+          <legend>Keep open</legend>
+          <div className="flex">
+            <label>
               <input
-                id={id}
-                ref={key === 'delaySeconds' ? countdown : undefined}
-                type="number"
-                step={1}
-                min={min}
-                max={max}
-                required
-                disabled={saving}
-                value={auto[key]}
-                onChange={(event) =>
-                  setAuto({ ...auto, [key]: event.target.value })
-                }
-                aria-label={
-                  key === 'maxUserMessages'
-                    ? 'Maximum user messages per session'
-                    : title + ' in seconds'
+                id="keep-failed-open"
+                type="checkbox"
+                checked={auto.keepFailedOpen}
+                onChange={(e) =>
+                  setAuto({ ...auto, keepFailedOpen: e.target.checked })
                 }
               />
-              <span className="unit">
-                {key === 'maxUserMessages' ? 'per session' : 'sec'}
-              </span>
-            </span>
-          </label>
-        ))}
+              Failed runs
+            </label>
+            <label>
+              <input
+                id="keep-waiting-open"
+                type="checkbox"
+                checked={auto.keepWaitingOpen}
+                onChange={(e) =>
+                  setAuto({ ...auto, keepWaitingOpen: e.target.checked })
+                }
+              />
+              Waiting for input
+            </label>
+          </div>
+        </fieldset>
       </div>
-      <RulePreview auto={auto} initial={initial} />
+      <RulePreview {...{ auto, initial, onVisibility, saving }} />
     </>
   );
 }
