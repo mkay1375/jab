@@ -1,11 +1,33 @@
 use crate::board::{field, text};
 use anyhow::{ensure, Context, Result};
+use chrono::{Local, TimeZone};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
 
 // Keep status, references, evidence and timestamps under board control.
 fn evidence(t: &Value) -> String {
-    let mut parts = vec![format!("{} · {}", text(&t["instance"]), text(&t["state"]))];
+    let mut parts = vec![format!(
+        "{} · {} · {}",
+        text(&t["instance"]),
+        text(&t["title"]),
+        text(&t["state"])
+    )];
+    let status = text(&t["codexStatus"]);
+    if !status.is_empty() && status != text(&t["state"]) {
+        parts.push(format!("Codex — {status}"));
+    }
+    for event in t["events"].as_array().into_iter().flatten() {
+        if let Some(at) = event["at"]
+            .as_i64()
+            .and_then(|v| Local.timestamp_millis_opt(v).single())
+        {
+            parts.push(format!(
+                "{} · {}",
+                at.format("%Y-%m-%d %H:%M %:z"),
+                text(&event["event"])
+            ));
+        }
+    }
     if let Some(number) = t["pr"].as_u64() {
         parts.push(format!(
             "PR #{number} {} {}",
@@ -62,8 +84,6 @@ pub(super) fn assemble(snapshot: &Value, answer: Value) -> Result<Value> {
                 let mut merged = item(t, "Task remains open.");
                 merged["state"] = json!("Merged");
                 merged["title"] = json!(format!("{reference} · {}", text(&t["title"])));
-                merged["evidence"] =
-                    json!(format!("{} · {reference} merged", text(&t["instance"])));
                 done.push(merged);
             }
             open.push(item(t, detail));
@@ -99,11 +119,14 @@ pub(super) fn assemble(snapshot: &Value, answer: Value) -> Result<Value> {
 #[cfg(test)]
 #[test]
 fn dated_merge_is_visible_even_when_task_remains_open() -> Result<()> {
-    let input = json!({"tasks":[{"id":"one","title":"Export","state":"Open","done":false,"at":1200,"mergedAt":1200,"pr":7}]});
-    let answer = json!({"heading":"Export merged","lead":"Review the follow-up.","items":[{"id":"one","detail":"Follow-up required"}],"next":[]});
+    let input = json!({"tasks":[{"id":"one","title":"Export","state":"Open","codexStatus":"Last turn interrupted","events":[{"event":"reopened","at":1201}],"done":false,"at":1200,"mergedAt":1200,"pr":7}]});
+    let answer = json!({"heading":"Export merged","lead":"Review the follow-up.","items":[{"id":"one","detail":"Follow-up required"}],"next":[{"id":"one","title":"Review remaining work","detail":"Check why it reopened.","level":"Suggested"}]});
     let report = assemble(&input, answer)?;
     assert_eq!(report["done"][0]["state"], "Merged");
     assert_eq!(report["done"][0]["at"], 1200);
     assert_eq!(report["open"][0]["state"], "Open");
+    for source in ["Export", "Last turn interrupted", "reopened"] {
+        assert!(text(&report["next"][0]["evidence"]).contains(source));
+    }
     Ok(())
 }
