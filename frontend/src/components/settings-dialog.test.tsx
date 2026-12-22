@@ -388,3 +388,58 @@ it('separates generated chat visibility and auto-resolve and previews the saved 
     },
   });
 });
+
+it('resets MCP permissions on source change and excludes unsaved and paused instances', async () => {
+  const snapshot = board();
+  const base = snapshot.instances[0];
+  snapshot.instances.push(
+    { ...base, id: 'linux', name: 'Linux', distro: 'Demo' },
+    { ...base, id: 'paused', name: 'Paused', enabled: false },
+  );
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-mcp');
+  const radios = Array.from(
+    el('mcp').querySelectorAll<HTMLInputElement>('input[type=radio]'),
+  );
+  expect(radios.map((radio) => radio.value)).toEqual(['', 'demo', 'linux']);
+  await act(() => radios[1].click());
+  await click('mcp-other');
+  await click('mcp-notes');
+  await act(() => radios[2].click());
+  expect(el<HTMLInputElement>('mcp-other').checked).toBe(false);
+  expect(el<HTMLInputElement>('mcp-notes').checked).toBe(false);
+  await click('tab-instances');
+  await act(() =>
+    el('instances')
+      .querySelector<HTMLInputElement>('[data-id=linux] .switch')!
+      .click(),
+  );
+  await click('tab-mcp');
+  expect(
+    el('mcp').querySelector<HTMLInputElement>('input:checked')?.value,
+  ).toBe('');
+  await submit();
+  expect(fetch).not.toHaveBeenCalledWith(
+    '/api/mcp/settings',
+    expect.anything(),
+  );
+});
+
+it('separates MCP project grants by Git host', async () => {
+  const snapshot = board();
+  snapshot.tasks = ['github.com', 'git.example.org'].map((host) => ({
+    id: host,
+    instanceId: 'demo',
+    title: 'Demo',
+    repository: 'acme/demo',
+    repositoryUrl: 'https://' + host + '/acme/demo',
+  }));
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-mcp');
+  await act(() =>
+    el('mcp').querySelector<HTMLInputElement>('input[value="demo"]')!.click(),
+  );
+  const projects = el('mcp').querySelector('.mcp-projects')!;
+  expect(projects.textContent).toContain('https://github.com/acme/demo');
+  expect(projects.textContent).toContain('https://git.example.org/acme/demo');
+});

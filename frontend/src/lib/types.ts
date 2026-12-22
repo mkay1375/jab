@@ -63,6 +63,7 @@ export type TagChange =
   | { action: 'assign'; taskId: string; id: string; assigned: boolean };
 
 export interface Task {
+  environmentId?: string;
   tagIds?: string[];
   attachedParentId?: string | null;
   id: string;
@@ -147,6 +148,7 @@ export interface ColumnLayout {
 
 export interface BoardSnapshot {
   briefing?: BriefingSettings;
+  mcp?: McpSettings & { command: string };
   revision?: number;
   serverNow: number;
   historySince: number;
@@ -222,4 +224,15 @@ export interface DailyBriefing {
 export interface BriefingHistory {
   today: string;
   reports: DailyBriefing[];
+}
+
+export interface McpSettings {
+  enabled: boolean;
+  instanceId: string;
+  other: boolean;
+  projects: string[];
+  notes: boolean;
+  excerpts: boolean;
+  chats: boolean;
+  briefings: boolean;
 }

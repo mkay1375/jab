@@ -22,7 +22,7 @@ import type {
 import { Icon } from './icon.tsx';
 import { ThemeOptions } from './theme-options.tsx';
 
-function SettingSwitch({
+export function SettingSwitch({
   id,
   icon,
   title,

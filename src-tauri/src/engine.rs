@@ -251,6 +251,7 @@ impl Engine {
         match action {
             "board" => return b.snapshot(),
             "briefing_settings" => crate::briefing::configure(&b, serde_json::from_value(v)?)?,
+            "mcp_settings" => crate::mcp::configure(&b, serde_json::from_value(v)?)?,
             "briefing_history" => return crate::briefing::history(&b, text(&v["project"])),
             "briefing_generate" => {
                 drop(b);

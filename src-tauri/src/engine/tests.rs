@@ -552,6 +552,181 @@ fn generated_defaults_visibility_and_takeover_survive_sync() -> Result<()> {
     Ok(())
 }
 
+mod mcp {
+    use super::*;
+    use crate::mcp::handle;
+
+    fn fixture() -> Result<(tempfile::TempDir, Arc<Engine>)> {
+        let dir = tempfile::tempdir()?;
+        let mut b = Board::new(Store::open(dir.path(), None)?)?;
+        b.profiles = vec![
+            json!({"id":"work","home":dir.path(),"enabled":true,"name":"Work"}),
+            json!({"id":"personal","home":"/private/other","enabled":true,"name":"Hidden"}),
+        ];
+        for (id, source, project) in [
+            ("a", "work", "demo"),
+            ("b", "work", "other"),
+            ("c", "personal", "demo"),
+            ("d", "work", "demo"),
+        ] {
+            b.store.put(&json!({"id":id,"instanceId":source,"project":project,"projectFolder":format!("/workspace/{project}"),
+                "title":format!("Task {id}"),"note":"Sensitive","prompt":"Private","reply":"Private","threadId":format!("thread-{id}"),
+                "updatedAt":if id=="a"{5}else{10},"later":id=="d","codexStatus":"Waiting for input",
+                "resolutionEvents":[{"at":4,"event":"reopened"}]}))?;
+        }
+        let engine = Arc::new(Engine {
+            state: Mutex::new(b),
+            change: Box::new(|_| {}),
+            notify: Box::new(|| {}),
+            local: mpsc::sync_channel(1).0,
+            git: mpsc::sync_channel(1).0,
+            refresh_remote: Default::default(),
+        });
+        Ok((dir, engine))
+    }
+    fn grant() -> Value {
+        json!({"enabled":true,"instanceId":"work","other":false,"projects":["/workspace/demo"],
+        "notes":false,"excerpts":false,"chats":false,"briefings":false})
+    }
+    fn call(e: &Arc<Engine>, name: &str, args: Value) -> Value {
+        let r=handle(e,json!({"jsonrpc":"2.0","id":13,"method":"tools/call","params":{"name":name,"arguments":args}})).unwrap();
+        assert_eq!(r["id"], 13);
+        if r["error"].is_object() {
+            return r["error"].clone();
+        }
+        if r["result"]["isError"] == true {
+            return json!("denied");
+        }
+        serde_json::from_str(text(&r["result"]["content"][0]["text"])).unwrap()
+    }
+    #[test]
+    fn read_only_catalog_and_scope_on_every_path() -> Result<()> {
+        let (_dir, e) = fixture()?;
+        let init=handle(&e,json!({"jsonrpc":"2.0","id":"a","method":"initialize","params":{"protocolVersion":"2025-06-18"}})).unwrap();
+        assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
+        assert!(handle(
+            &e,
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+        )
+        .is_none());
+        let list = handle(&e, json!({"jsonrpc":"2.0","id":1,"method":"tools/list"})).unwrap();
+        let tools = list["result"]["tools"].as_array().unwrap();
+        assert_eq!(tools.len(), 12);
+        assert!(tools
+            .iter()
+            .all(|t| t["annotations"]["readOnlyHint"] == true));
+        assert_eq!(call(&e, "list_tasks", json!({})), "denied");
+        let s = request(&e, "mcp_settings", "", grant())?;
+        assert_eq!(s["mcp"]["enabled"], true);
+        assert_eq!(call(&e, "note", json!({"taskId":"a"}))["code"], -32602);
+        assert_eq!(call(&e, "list_tasks", json!({"limit":0}))["code"], -32602);
+        for id in ["b", "c", "unknown"] {
+            for name in [
+                "get_task",
+                "get_task_context",
+                "get_task_activity",
+                "get_task_messages",
+            ] {
+                assert_eq!(call(&e, name, json!({"taskId":id})), "denied")
+            }
+        }
+        let task = call(&e, "get_task_context", json!({"taskId":"a"}));
+        assert_eq!(task["task"]["title"], "Task a");
+        for private in ["Private", "Sensitive", "/workspace", "thread-a"] {
+            assert!(!task.to_string().contains(private))
+        }
+        assert_eq!(
+            call(&e, "search_tasks", json!({"query":"sensitive"}))["total"],
+            0
+        );
+        assert_eq!(call(&e, "search_messages", json!({"query":"x"})), "denied");
+        let mut cfg = grant();
+        cfg["notes"] = json!(true);
+        request(&e, "mcp_settings", "", cfg)?;
+        assert_eq!(
+            call(&e, "search_tasks", json!({"query":"Sensitive"}))["total"],
+            2
+        );
+        assert_eq!(
+            call(&e, "get_task", json!({"taskId":"a"}))["note"],
+            "Sensitive"
+        );
+        e.lock().profiles[0]["home"] = json!("/new");
+        assert_eq!(call(&e, "get_task", json!({"taskId":"a"})), "denied");
+        Ok(())
+    }
+
+    #[test]
+    fn scoped_board_queries_and_paging() -> Result<()> {
+        let (_dir, e) = fixture()?;
+        request(&e, "mcp_settings", "", grant())?;
+        let projects = call(&e, "list_projects", json!({}));
+        assert_eq!(projects["total"], 1);
+        assert_eq!(projects["items"][0]["count"], 2);
+        let summary = call(
+            &e,
+            "get_board_summary",
+            json!({"project":projects["items"][0]["id"]}),
+        );
+        assert_eq!(summary["total"], 2);
+        assert_eq!(summary["columns"]["On Hold"], 1);
+        let result = call(
+            &e,
+            "list_tasks",
+            json!({"limit":1,"attention":true,"since":5}),
+        );
+        assert_eq!(result["nextOffset"], 1);
+        assert_eq!(result["items"][0]["id"], "d");
+        assert_eq!(
+            call(&e, "list_tasks", json!({"offset":1}))["items"][0]["id"],
+            "a"
+        );
+        assert_eq!(
+            call(&e, "list_tasks", json!({"column":"Open","until":6}))["total"],
+            1
+        );
+        assert_eq!(
+            call(&e, "get_task_activity", json!({"taskId":"a"}))["events"][0]["event"],
+            "reopened"
+        );
+        assert_eq!(call(&e, "list_tags", json!({}))["total"], 0);
+        assert_eq!(
+            call(&e, "list_columns", json!({}))["columns"][0]["name"],
+            "Open"
+        );
+        Ok(())
+    }
+    #[test]
+    fn briefing_requires_matching_content_grants() -> Result<()> {
+        let (_dir, e) = fixture()?;
+        {
+            let b = e.lock();
+            crate::briefing::configure(
+                &b,
+                crate::briefing::Settings {
+                    instance_id: "work".into(),
+                    notes: true,
+                    ..Default::default()
+                },
+            )?;
+            let scope = b.store.setting("briefing")?;
+            b.store.save_setting("briefing-history",&json!([{"scope":scope,"project":"","report":{"date":"2026-01-01","open":[{"id":"a","evidence":"Sensitive"}]}}]))?;
+        }
+        let mut cfg = grant();
+        cfg["briefings"] = json!(true);
+        cfg["projects"] = json!([]);
+        request(&e, "mcp_settings", "", cfg.clone())?;
+        assert_eq!(call(&e, "get_daily_briefing", json!({})), "denied");
+        cfg["notes"] = json!(true);
+        request(&e, "mcp_settings", "", cfg)?;
+        assert_eq!(
+            call(&e, "get_daily_briefing", json!({}))["date"],
+            "2026-01-01"
+        );
+        Ok(())
+    }
+}
+
 #[test]
 fn keep_running_records_reopening_of_an_auto_resolved_chat() -> Result<()> {
     let dir = tempfile::tempdir()?;
