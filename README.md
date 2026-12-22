@@ -25,7 +25,7 @@ Download the x64 or ARM64 package from [GitHub Releases](https://github.com/mkay
 
 ### macOS
 
-Download JAB 0.3.0 for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.3.0/JAB_0.3.0_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.3.0/JAB_0.3.0_x86_64.dmg). Requires macOS 13 or later.
+Download JAB 0.4.0 for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.4.0/JAB_0.4.0_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.4.0/JAB_0.4.0_x86_64.dmg). Requires macOS 13 or later.
 
 Quit JAB, open the disk image, drag **JAB** to **Applications** and eject the image. Keep the existing data directory when upgrading.
 
