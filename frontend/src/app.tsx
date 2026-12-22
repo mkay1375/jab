@@ -1,4 +1,4 @@
-import { Sunrise } from 'lucide-react';
+import { LayoutGrid, Sunrise } from 'lucide-react';
 import { BriefingView } from './components/briefing.tsx';
 import { ManageButton, TagManager } from './components/tag-manager.tsx';
 import { ColumnMarker } from './components/task-column.tsx';
@@ -505,7 +505,7 @@ export function BoardApp() {
   const chooseProject = (key: string) =>
     changeFilters(() => {
       setSelectedProject((current) => (current === key ? '' : key));
-      setAttentionOnly(false);
+      if (key) setAttentionOnly(false);
       navigation.close();
     });
   const clearFilters = () =>
@@ -906,42 +906,59 @@ export function BoardApp() {
             </button>
           </nav>
           <p className="section-label">Projects</p>
-          <nav className="project-nav" id="project-nav" aria-label="Projects">
-            {groups.map((group) => (
-              <div
-                key={group.key}
-                className={
-                  'nav-item' +
-                  (shown.filters.project === group.key ? ' active' : '')
-                }
-              >
-                <button
-                  className="project-select"
-                  data-project={group.key}
-                  title={`${group.name} (${group.key})`}
-                  aria-label={group.name}
-                  aria-current={
-                    shown.filters.project === group.key ? 'page' : undefined
+          <nav className="project-nav" aria-label="Projects">
+            <button
+              type="button"
+              className={
+                'nav-item all-projects' +
+                (!shown.filters.project ? ' active' : '')
+              }
+              aria-label="All projects"
+              aria-current={!shown.filters.project ? 'page' : undefined}
+              title="All projects"
+              onClick={() => chooseProject('')}
+            >
+              <LayoutGrid className="icon" aria-hidden="true" />
+              <span className="project-name">All projects</span>
+              <span className="count">{result.sidebar.length}</span>
+            </button>
+            <div id="project-nav">
+              {groups.map((group) => (
+                <div
+                  key={group.key}
+                  className={
+                    'nav-item' +
+                    (shown.filters.project === group.key ? ' active' : '')
                   }
-                  onClick={() => chooseProject(group.key)}
                 >
-                  <span className="project-mark" />
-                  <span className="project-name">{group.name}</span>
-                </button>
-                <ProjectActions
-                  group={group}
-                  board={shownBoard}
-                  notify={notify}
-                />
-                <span className="count">
-                  {
-                    result.sidebar.filter(
-                      (entry) => projectKey(entry.task) === group.key,
-                    ).length
-                  }
-                </span>
-              </div>
-            ))}
+                  <button
+                    className="project-select"
+                    data-project={group.key}
+                    title={`${group.name} (${group.key})`}
+                    aria-label={group.name}
+                    aria-current={
+                      shown.filters.project === group.key ? 'page' : undefined
+                    }
+                    onClick={() => chooseProject(group.key)}
+                  >
+                    <span className="project-mark" />
+                    <span className="project-name">{group.name}</span>
+                  </button>
+                  <ProjectActions
+                    group={group}
+                    board={shownBoard}
+                    notify={notify}
+                  />
+                  <span className="count">
+                    {
+                      result.sidebar.filter(
+                        (entry) => projectKey(entry.task) === group.key,
+                      ).length
+                    }
+                  </span>
+                </div>
+              ))}
+            </div>
           </nav>
           <div className="rail-bottom">
             <div className="instances-mini">

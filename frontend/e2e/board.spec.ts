@@ -56,6 +56,40 @@ test('preserves the board layout, list view, and search shortcut', async ({
   await expect(page.locator('#board')).toBeVisible();
 });
 
+test('All projects clears only the project selection and counts matching tasks', async ({
+  page,
+  request,
+}) => {
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: {
+      task: {
+        id: 'demo-running',
+        project: 'sample-tools',
+        projectFolder: '/workspace/sample-tools',
+        mainProjectFolder: '/workspace/sample-tools',
+        cwd: '/workspace/sample-tools',
+      },
+    },
+  });
+  await openBoard(page);
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
+  const projects = page.getByRole('navigation', { name: 'Projects' });
+  const all = projects.getByRole('button', { name: 'All projects' });
+  await expect(all).toHaveAttribute('aria-current', 'page');
+  await expect(all.locator('.count')).toHaveText('5');
+  await projects
+    .getByRole('button', { name: 'Demo Project', exact: true })
+    .click();
+  await expect(all).not.toHaveAttribute('aria-current', 'page');
+  await page.locator('#search').fill('keyboard');
+  await expect(page.locator('#task-total')).toHaveText(/^0 tasks/);
+  await expect(all.locator('.count')).toHaveText('1');
+  await all.click();
+  await expect(all).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('#search')).toHaveValue('keyboard');
+  await expect(taskCard(page, 'demo-running')).toBeVisible();
+});
+
 test('can turn off the attention filter after search hides all matches', async ({
   page,
 }) => {
