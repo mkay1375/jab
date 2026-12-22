@@ -102,8 +102,9 @@ jobs:
         run: |
           cargo fmt --manifest-path src-tauri/Cargo.toml --check
           cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+      # Keep subprocess fixtures separate from tests that immediately reopen board.lock.
       - if: matrix.task == 'test'
-        run: npm run test:desktop
+        run: npm run test:desktop -- -- --test-threads=1
 
   # Preserve the required status and the protected signing dependency.
   check:
