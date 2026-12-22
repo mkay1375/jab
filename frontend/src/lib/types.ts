@@ -228,8 +228,7 @@ export interface BriefingHistory {
 
 export interface McpSettings {
   enabled: boolean;
-  instanceId: string;
-  other: boolean;
+  instanceIds: string[];
   projects: string[];
   notes: boolean;
   excerpts: boolean;

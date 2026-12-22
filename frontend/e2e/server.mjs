@@ -25,8 +25,7 @@ export function createSnapshot() {
     serverNow: now,
     mcp: {
       enabled: false,
-      instanceId: '',
-      other: false,
+      instanceIds: [],
       projects: [],
       notes: false,
       excerpts: false,

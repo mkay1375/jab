@@ -211,11 +211,17 @@ export function SettingsDialog({
     mcpSources.length === syncing &&
     mcpSources.length ===
       initial.instances.filter((instance) => instance.enabled).length;
-  const effectiveMcp =
-    mcpSources.some((i) => i.id === mcp.instanceId) &&
-    (!mcp.other || sameSources)
-      ? mcp
-      : mcpDraft();
+  // Pausing or relocating the last shared source revokes access. Never
+  // substitute another syncing instance for one the user selected.
+  const instanceIds = mcp.instanceIds.filter((id) =>
+    mcpSources.some((source) => source.id === id),
+  );
+  const effectiveMcp = {
+    ...mcp,
+    instanceIds,
+    enabled: mcp.enabled && (!mcp.instanceIds.length || !!instanceIds.length),
+  };
+  const missingSource = effectiveMcp.enabled && !instanceIds.length;
   const changed = {
     mcp: (Object.keys(mcp) as (keyof typeof mcp)[]).filter(
       (key) =>
@@ -296,6 +302,10 @@ export function SettingsDialog({
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (savingRef.current) return;
+    if (missingSource) {
+      setTab('mcp');
+      return;
+    }
     const invalid =
       event.currentTarget.querySelector<HTMLInputElement>('input:invalid');
     if (invalid) {
@@ -833,8 +843,14 @@ export function SettingsDialog({
             />
           )}
         </section>
-        <p id="settings-error" role="alert" hidden={!error}>
-          {error}
+        <p
+          id="settings-error"
+          role="alert"
+          hidden={!error && !(missingSource && tab !== 'mcp')}
+        >
+          {error ||
+            (missingSource &&
+              'Choose an instance in MCP or turn off MCP access.')}
         </p>
         <footer>
           <span id="changes" role="status">
@@ -851,7 +867,7 @@ export function SettingsDialog({
           <Button
             type="submit"
             variant="primary"
-            disabled={saving || (!count && !retry)}
+            disabled={saving || missingSource || (!count && !retry)}
           >
             {saving ? 'Saving…' : 'Save settings'}
           </Button>
