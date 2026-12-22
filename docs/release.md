@@ -6,9 +6,9 @@ The macOS bundle identifier is `com.mkay1375.jab`. Keep it stable across upgrade
 
 Choose a version during release preparation. Leave versions unchanged in routine feature, fix and documentation PRs.
 
-1. Use the version the user requested. Otherwise, reuse a newer version already prepared for this release. Resume the same release after a failed build or installation.
-2. If no version is set for the release, review all changes since the latest published stable tag. Use the largest applicable bump in the table below. Documentation alone needs no app release.
-3. Check remote tags and GitHub releases, including drafts, for collisions before editing. Resume a matching draft only for the same release commit. Never move a published tag or replace published artifacts. Ship corrections under a new version.
+1. Honor an explicit version request subject to collision checks. After a failed release, resume the original commit and version if main and the intended scope are unchanged or the user explicitly requests that commit. An installation failure alone never requires a bump.
+2. Unless the user pinned the original commit, include newer main changes and any intended additional work in a fresh candidate. For every new candidate, review all changes since the latest published stable tag. Use the largest applicable bump in the table below. Documentation alone needs no app release.
+3. Check remote tags and GitHub releases, including drafts, for collisions before editing. Reuse a prepared unpublished version if it satisfies the combined bump and is free for this commit. If a tag, draft, published release or active publication reserves it for another commit, or the bump is insufficient, choose the next available version satisfying the table. Stop to resolve a conflict with an explicit version request. Resume a matching draft only for the same release commit. Never move a published tag or replace published artifacts. Ship corrections under a new version.
 
 | Change | Example starting from `0.2.6` |
 | --- | --- |
@@ -89,7 +89,7 @@ The release-jab skill dispatches `gh workflow run desktop.yml --ref main -f mode
 
 After all checks and all packaging jobs pass, the publish job checks the supplied SHA, verifies each target manifest and stages ten installers plus SHA256SUMS. Only this job has contents write access. It creates a lightweight tag at the run commit, generates release notes, checks the draft assets against GitHub SHA-256 digests and publishes. Release candidates are prereleases. Review upgrade instructions in docs/setup.md before dispatch. The workflow never changes the update feed.
 
-Retry a transient publication failure by rerunning failed jobs on the original run. The job can fill missing assets in its own matching draft. A different tag commit, unexpected asset, changed digest or published release stops publication. Investigate collisions before retrying. Never move a tag or overwrite published files.
+Rerun failed jobs on the original run only when retrying the same commit and version. The job can fill missing assets in its own matching draft. A different tag commit, unexpected asset, changed digest or published release stops publication. Investigate collisions before retrying. Never move a tag or overwrite published files.
 
 Build jobs for community packages run without signing secrets. For official releases, an administrator must configure a protected GitHub environment named `desktop-release` with required reviewers and deployments limited to protected main. Restrict workflow changes and verify dependency changes before approval. Follow the [Tauri macOS signing guide](https://v2.tauri.app/distribute/sign/macos/) and [updater guide](https://v2.tauri.app/plugin/updater/).
 
