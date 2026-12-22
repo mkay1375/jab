@@ -1,7 +1,7 @@
 use super::{context, PublicError, Settings};
 use crate::{
     board::{
-        briefing::{project_key, source_key},
+        briefing::{environment_key, project_key, source_key},
         profile, public_pull, repository_name, text, Board,
     },
     briefing,
@@ -49,6 +49,42 @@ struct Row {
     key: String,
 }
 
+// Permissions use the full repository URL, including its GitHub host.
+// Existing briefing history uses the board's shorter repository key.
+fn authorized_key(b: &Board, cfg: &Settings, task: &Value) -> Option<String> {
+    let p = profile(&b.profiles, &task["instanceId"]).ok()?;
+    if !cfg.allows(p)
+        || !b.settings.visible(task)
+        || source_key(p).is_some_and(|k| task["briefingSource"] != k)
+    {
+        return None;
+    }
+    let key = if let Some(repo) = repository_name(task) {
+        environment_key(
+            task,
+            &format!("https://{}/{repo}", text(&task["repo"]["host"])),
+        )
+    } else {
+        project_key(task, &HashMap::new())
+    };
+    (cfg.projects.is_empty() || cfg.projects.contains(&key)).then_some(key)
+}
+
+// Verify the exact sessions that could have contributed to a slow read.
+// A concurrent sync can hide a task or change its project or linked thread.
+fn recheck(b: &Board, cfg: &Settings, reads: &[Value]) -> Result<()> {
+    for read in reads {
+        let task = b.store.row(text(&read["id"]))?.ok_or(MISSING)?;
+        ensure!(
+            task["threadId"] == read["threadId"]
+                && task["instanceId"] == read["instanceId"]
+                && authorized_key(b, cfg, &task).as_deref() == read["key"].as_str(),
+            DENIED
+        );
+    }
+    Ok(())
+}
+
 fn scoped(b: &Board, cfg: &Settings) -> Result<Vec<Row>> {
     let columns = b.columns()?;
     let tags: HashMap<_, _> = b
@@ -60,21 +96,11 @@ fn scoped(b: &Board, cfg: &Settings) -> Result<Vec<Row>> {
         })
         .collect();
     let mut rows = vec![];
-    let repositories = HashMap::new();
     for task in b.store.tasks()? {
-        let Ok(p) = profile(&b.profiles, &task["instanceId"]) else {
+        let Some(key) = authorized_key(b, cfg, &task) else {
             continue;
         };
-        if !cfg.allows(p)
-            || !b.settings.visible(&task)
-            || source_key(p).is_some_and(|k| task["briefingSource"] != k)
-        {
-            continue;
-        }
-        let key = project_key(&task, &repositories);
-        if !cfg.projects.is_empty() && !cfg.projects.contains(&key) {
-            continue;
-        }
+        let p = profile(&b.profiles, &task["instanceId"])?;
         let lane = b.task_column(&task);
         let tag_names: Vec<_> = task["tagIds"]
             .as_array()
@@ -86,7 +112,7 @@ fn scoped(b: &Board, cfg: &Settings) -> Result<Vec<Row>> {
             .as_str()
             .unwrap_or_else(|| text(&task["title"]));
         let item = json!({"id":task["id"],"title":title,"projectId":alias(&key),"project":task["project"],
-            "repository":repository_name(&task),"instanceId":p["id"],"instance":p["name"],
+            "repository":repository_name(&task),"repositoryHost":task["repo"]["host"],"instanceId":p["id"],"instance":p["name"],
             "column":columns.iter().find(|c|c.id==lane).map(|c|&c.name),"columnId":lane,
             "codexStatus":task["codexStatus"],"attention":attention(&task,lane),
             "tags":tag_names,"generated":task["codexGenerated"]==true,
@@ -172,7 +198,7 @@ fn projects(rows: &[Row]) -> Vec<Value> {
     let mut projects = BTreeMap::new();
     for r in rows {
         let i = &r.item;
-        let v=projects.entry(text(&i["projectId"])).or_insert_with(||json!({"id":i["projectId"],"name":i["project"],"repository":i["repository"],"count":0}));
+        let v=projects.entry(text(&i["projectId"])).or_insert_with(||json!({"id":i["projectId"],"name":i["project"],"repository":i["repository"],"repositoryHost":i["repositoryHost"],"count":0}));
         v["count"] = json!(v["count"].as_u64().unwrap() + 1);
     }
     projects.into_values().collect()
@@ -189,15 +215,15 @@ fn report(b: &Board, cfg: &Settings, rows: &[Row], a: &Value) -> Result<Value> {
         DENIED
     );
     let key = if a["project"].is_string() {
-        &rows
+        let row = rows
             .iter()
             .find(|r| r.item["projectId"] == a["project"])
-            .ok_or(MISSING)?
-            .key[..]
+            .ok_or(MISSING)?;
+        project_key(&row.task, &HashMap::new())
     } else {
-        ""
+        String::new()
     };
-    let mut history = briefing::history(b, key)?;
+    let mut history = briefing::history(b, &key)?;
     let value = history["reports"]
         .as_array_mut()
         .and_then(|reports| {
@@ -288,6 +314,9 @@ pub(super) fn call(engine: &Arc<Engine>, name: &str, a: &Value) -> Result<Value>
                 return Ok(detail);
             }
             ensure!(name == "get_task_context" || cfg.chats, DENIED);
+            let start = a["offset"].as_u64().unwrap_or_default() as usize;
+            let reads=rows.iter().skip(start).take(context::PAGE_LIMIT)
+                .map(|r|json!({"id":r.task["id"],"instanceId":r.task["instanceId"],"threadId":r.task["threadId"],"key":r.key})).collect::<Vec<_>>();
             let input = rows
                 .into_iter()
                 .map(|r| Ok((r.task, profile(&b.profiles, &r.item["instanceId"])?.clone())))
@@ -300,6 +329,7 @@ pub(super) fn call(engine: &Arc<Engine>, name: &str, a: &Value) -> Result<Value>
                 Settings::load(&current)?.binding(&current) == binding,
                 DENIED
             );
+            recheck(&current, &cfg, &reads)?;
             if name == "get_task_context" {
                 v["task"] = detail
             }
@@ -309,4 +339,26 @@ pub(super) fn call(engine: &Arc<Engine>, name: &str, a: &Value) -> Result<Value>
     };
     result["coverage"] = coverage;
     Ok(result)
+}
+
+#[test]
+fn repository_grants_and_in_flight_reads_are_host_specific() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(crate::storage::Store::open(dir.path(), None)?)?;
+    b.profiles = vec![json!({"id":"work","enabled":true})];
+    let cfg = Settings {
+        enabled: true,
+        instance_id: "work".into(),
+        projects: vec!["https://github.com/acme/demo".into()],
+        ..Default::default()
+    };
+    let mut task = json!({"id":"one","threadId":"t","instanceId":"work","repo":{"owner":"acme","name":"demo","host":"github.com"}});
+    b.store.put(&task)?;
+    let reads = [json!({"id":"one","threadId":"t","instanceId":"work","key":cfg.projects[0]})];
+    recheck(&b, &cfg, &reads)?;
+    task["repo"]["host"] = json!("git.example.org");
+    b.store.put(&task)?;
+    assert!(scoped(&b, &cfg)?.is_empty());
+    assert!(recheck(&b, &cfg, &reads).is_err());
+    Ok(())
 }

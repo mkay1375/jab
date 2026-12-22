@@ -51,12 +51,17 @@ export function McpPanel({
   const projects = new Map(value.projects.map((key) => [key, key]));
   for (const task of board.tasks) {
     if (!value.other && task.instanceId !== value.instanceId) continue;
-    const key = projectKey(task);
+    // Include the Git host in the grant, even when two repositories
+    // have the same owner and name.
+    const source = task.repositoryUrl
+      ? { ...task, repository: task.repositoryUrl }
+      : task;
+    const key = projectKey(source);
     const label =
       task.environmentId && task.environmentId !== 'local'
         ? task.environmentId +
           ' · ' +
-          projectKey({ ...task, environmentId: 'local' })
+          projectKey({ ...source, environmentId: 'local' })
         : key;
     projects.set(key, label);
   }

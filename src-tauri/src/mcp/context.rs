@@ -6,7 +6,7 @@ use serde_json::{json, Value};
 use std::time::{Duration, Instant};
 
 type Row = (Value, Value);
-const PAGE_LIMIT: usize = 6;
+pub(super) const PAGE_LIMIT: usize = 6;
 const TEXT_LIMIT: usize = 24 * 1024;
 const MAX_HITS: usize = 20;
 

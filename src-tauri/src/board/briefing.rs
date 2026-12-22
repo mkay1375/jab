@@ -46,7 +46,7 @@ pub(crate) struct BriefingInput {
 
 // Mirrors projectKey() in public/board-model.js. The key can contain a local
 // path and is only used for filtering, never as the project name in a prompt.
-fn environment_key(task: &Value, key: &str) -> String {
+pub(crate) fn environment_key(task: &Value, key: &str) -> String {
     match text(&task["environmentId"]) {
         "" | "local" => key.to_owned(),
         env => json!([env, key]).to_string(),

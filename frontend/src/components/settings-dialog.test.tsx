@@ -419,3 +419,22 @@ it('resets MCP permissions on source change and excludes unsaved and paused inst
     expect.anything(),
   );
 });
+
+it('separates MCP project grants by Git host', async () => {
+  const snapshot = board();
+  snapshot.tasks = ['github.com', 'git.example.org'].map((host) => ({
+    id: host,
+    instanceId: 'demo',
+    title: 'Demo',
+    repository: 'acme/demo',
+    repositoryUrl: 'https://' + host + '/acme/demo',
+  }));
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-mcp');
+  await act(() =>
+    el('mcp').querySelector<HTMLInputElement>('input[value="demo"]')!.click(),
+  );
+  const projects = el('mcp').querySelector('.mcp-projects')!;
+  expect(projects.textContent).toContain('https://github.com/acme/demo');
+  expect(projects.textContent).toContain('https://git.example.org/acme/demo');
+});
