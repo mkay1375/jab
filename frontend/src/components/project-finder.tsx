@@ -198,6 +198,7 @@ export function ProjectFinder({
     if (opening.current.has(project.projectOpenUrl)) return;
     opening.current.add(project.projectOpenUrl);
     setBusy(project.projectOpenUrl);
+    onClose();
     try {
       if (project.terminal)
         await request(
@@ -210,7 +211,6 @@ export function ProjectFinder({
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Could not open Codex.';
-      setStatus(message);
       notify?.(message);
     } finally {
       opening.current.delete(project.projectOpenUrl);
