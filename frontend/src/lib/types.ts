@@ -130,6 +130,7 @@ export interface AutoResolveSettings {
   showGenerated?: boolean;
   generatedEnabled?: boolean;
   generatedDelaySeconds?: number;
+  keepRunningOpen?: boolean;
   keepFailedOpen?: boolean;
   keepWaitingOpen?: boolean;
   enabled: boolean;

@@ -1332,6 +1332,13 @@ test('generated chats use independent defaults and an icon-only origin filter', 
   await expect(page.locator('#generated-enabled')).toBeChecked();
   const preview = page.locator('#auto .summary');
   await expect(preview).not.toContainText(/45 sec|45 min/);
+  const running = page.locator('#keep-running-open');
+  await expect(running).not.toBeChecked();
+  await running.check();
+  await expect(
+    preview.locator('.rule-outcome').filter({ hasText: 'running' }),
+  ).toContainText('Stays open');
+  await running.uncheck();
   await page.locator('#generated-delay').fill('12');
   await expect(preview).toContainText('Resolves in 12s');
   await page.getByRole('button', { name: 'Save settings' }).click();
@@ -1342,6 +1349,7 @@ test('generated chats use independent defaults and an icon-only origin filter', 
     showGenerated: true,
     generatedEnabled: true,
     generatedDelaySeconds: 12,
+    keepRunningOpen: false,
     keepFailedOpen: true,
     keepWaitingOpen: true,
   });
