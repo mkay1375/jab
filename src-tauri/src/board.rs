@@ -446,8 +446,9 @@ impl Board {
                 )
             {
                 // A manual cancellation would also suppress the timer on completion.
-                task["autoResolve"] = Value::Null;
-                self.store.put(&task)?;
+                let mut open = task.clone();
+                open["autoResolve"] = Value::Null;
+                self.write(&task, open)?;
             } else if task["autoResolve"]["state"] == "pending" && !settings.keep_countdown(&task) {
                 cancel(&mut task);
                 self.store.put(&task)?;
