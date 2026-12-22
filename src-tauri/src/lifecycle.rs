@@ -10,6 +10,7 @@ pub struct Settings {
     pub show_generated: bool,
     pub generated_enabled: bool,
     pub generated_delay_seconds: i64,
+    pub keep_running_open: bool,
     pub keep_failed_open: bool,
     pub keep_waiting_open: bool,
     pub resolve_pulls: bool,
@@ -24,6 +25,7 @@ impl Default for Settings {
             show_generated: false,
             generated_enabled: true,
             generated_delay_seconds: 30,
+            keep_running_open: false,
             keep_failed_open: true,
             keep_waiting_open: true,
             resolve_pulls: true,
@@ -68,11 +70,14 @@ impl Settings {
             && self.generated_status_allowed(t)
     }
 
+    pub fn protects_running(&self, t: &Value) -> bool {
+        self.keep_running_open && t["codexGenerated"] == true && running(t)
+    }
+
     fn generated_status_allowed(&self, t: &Value) -> bool {
         match t["codexStatus"].as_str() {
-            Some("Codex running" | "Last recorded turn is in progress" | "Last turn completed") => {
-                true
-            }
+            _ if running(t) => !self.keep_running_open,
+            Some("Last turn completed") => true,
             Some("Last turn failed" | "Codex reported an error") => !self.keep_failed_open,
             Some("Waiting for input" | "Waiting for approval") => !self.keep_waiting_open,
             _ => false,
@@ -91,6 +96,13 @@ impl Settings {
                     .as_i64()
                     .is_some_and(|n| n <= self.max_user_messages))
     }
+}
+
+fn running(t: &Value) -> bool {
+    matches!(
+        t["codexStatus"].as_str(),
+        Some("Codex running" | "Last recorded turn is in progress")
+    )
 }
 
 pub fn active(t: &Value) -> bool {
@@ -399,6 +411,30 @@ mod generated_tests {
                 assert_eq!(t["autoResolve"]["state"] == "pending", keep);
             }
         }
+    }
+
+    #[test]
+    fn protected_running_waits_for_completion() {
+        let mut s = Settings::parse(&json!({"showGenerated":true})).unwrap();
+        assert!(!s.keep_running_open);
+        s.keep_running_open = true;
+        let mut t = json!({"codexGenerated":true});
+        status(&mut t, "Codex running", &s, 0);
+        assert!(t["autoResolve"].is_null());
+        t["turn"] = json!({"id":"a"});
+        status(&mut t, "Last recorded turn is in progress", &s, 40000);
+        assert!(t["autoResolve"].is_null());
+        status(&mut t, "Last turn completed", &s, 50000);
+        assert_eq!(t["autoResolve"]["deadline"], 80000);
+        status(&mut t, "Last turn completed", &s, 80000);
+        assert_eq!(t["autoResolve"]["state"], "resolved");
+        status(&mut t, "Codex running", &s, 81000);
+        assert!(t["autoResolve"].is_null());
+        s.keep_waiting_open = false;
+        status(&mut t, "Waiting for approval", &s, 82000);
+        assert_eq!(t["autoResolve"]["deadline"], 112000);
+        status(&mut t, "Codex running", &s, 83000);
+        assert!(t["autoResolve"].is_null());
     }
 
     #[test]

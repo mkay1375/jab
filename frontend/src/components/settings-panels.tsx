@@ -221,6 +221,7 @@ export const defaults: Required<AutoResolveSettings> = {
   showGenerated: false,
   generatedEnabled: true,
   generatedDelaySeconds: 30,
+  keepRunningOpen: false,
   keepWaitingOpen: true,
   keepFailedOpen: true,
   enabled: false,
@@ -233,12 +234,14 @@ function Outcome({
   title,
   description,
   seconds,
+  continuing,
   hidden,
 }: {
   icon: ReactNode;
   title: string;
   description?: string;
   seconds?: number;
+  continuing?: boolean;
   hidden?: boolean;
 }) {
   return (
@@ -255,7 +258,7 @@ function Outcome({
       ) : seconds ? (
         <strong className="flex">
           <Icon name="clock-check" />
-          Resolves in {seconds}s
+          {continuing ? 'Timer continues' : 'Resolves in ' + seconds + 's'}
         </strong>
       ) : (
         <span>Stays open</span>
@@ -337,6 +340,15 @@ function RulePreview({
             <Outcome
               icon={<Sparkles className="icon" aria-hidden="true" />}
               title="Automated chat"
+              description="running"
+              seconds={auto.keepRunningOpen ? undefined : generated}
+              hidden={!auto.showGenerated}
+            />
+            <Outcome
+              icon={<Icon name="check" />}
+              title="Automated chat"
+              description="completed"
+              continuing={!auto.keepRunningOpen}
               seconds={generated}
               hidden={!auto.showGenerated}
             />
@@ -379,7 +391,9 @@ function RulePreview({
         )}
         {notes.join(' ') ||
           (auto.showGenerated
-            ? 'Use the clock on a card to override its default.'
+            ? auto.generatedEnabled
+              ? 'Checked states stop the countdown and bring auto-resolved chats back to Open.'
+              : 'Automated chats stay open while auto-resolve is off.'
             : '')}
       </p>
     </>
@@ -509,7 +523,9 @@ export function AutoPanel({
         title="Auto-resolve Codex-generated chats"
         help={
           auto.generatedEnabled
-            ? 'The countdown starts while Codex runs. Keep open rules bring resolved chats back to Open.'
+            ? auto.keepRunningOpen
+              ? 'The countdown starts when the run finishes.'
+              : 'The countdown starts when the run begins.'
             : 'Automated chats stay open by default.'
         }
         checked={auto.generatedEnabled}
@@ -521,6 +537,18 @@ export function AutoPanel({
         <fieldset disabled={saving}>
           <legend>Keep open</legend>
           <div className="flex">
+            <label>
+              <input
+                id="keep-running-open"
+                type="checkbox"
+                checked={auto.keepRunningOpen}
+                aria-describedby="generated-enabled-help"
+                onChange={(e) =>
+                  setAuto({ ...auto, keepRunningOpen: e.target.checked })
+                }
+              />
+              Running
+            </label>
             <label>
               <input
                 id="keep-failed-open"

@@ -523,6 +523,17 @@ fn generated_defaults_visibility_and_takeover_survive_sync() -> Result<()> {
     drop(b);
     let mut b = open()?;
     assert_eq!(b.settings.generated_delay_seconds, 42);
+    options["keepRunningOpen"] = json!(true);
+    b.configure(&options)?;
+    assert!(b.find("demo-run")?["autoResolve"].is_null());
+    drop(b);
+    let mut b = open()?;
+    assert!(b.settings.keep_running_open);
+    sync(&b, &row)?;
+    assert!(b.find("demo-run")?["autoResolve"].is_null());
+    row["codexStatus"] = json!("Last turn completed");
+    sync(&b, &row)?;
+    assert_eq!(b.find("demo-run")?["autoResolve"]["delayMs"], 42000);
     options["showGenerated"] = json!(false);
     b.configure(&options)?;
     assert!(b.visible()?.is_empty());
