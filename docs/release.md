@@ -28,6 +28,20 @@ Use the bare version in files and prefix the Git tag with `v` (for example, `0.3
 - In `src-tauri/` and `src-tauri/wsl-helper/`, match each `Cargo.toml` package version to its own `Cargo.lock` entry (`jab` and `jab-wsl`, respectively).
 - For a stable release, check the displayed version, tag and installer filenames in `README.md` and `docs/setup.md`. Keep historical warnings intact.
 
+## Writing release notes
+
+Review the changes since the last published stable tag. Include each change that affects how people install, upgrade or use JAB. Use commits and generated PR lists as source material. Combine related changes into one bullet per user-visible outcome.
+
+Lead with breaking changes and required upgrade steps. Say who is affected, what changes and what to do. Keep platform and signing limitations alongside the installation instructions.
+
+Group the remaining bullets under **New**, **Improved** and **Fixed**, skipping empty sections. Use the names people see in JAB. Describe performance improvements in terms of the task that got faster. Include numbers only when supported by measurements. These sample entries illustrate each category.
+
+- **New** — You can merge duplicate tags in Settings.
+- **Improved** — Boards with many chats open faster.
+- **Fixed** — Task notes now stay visible after you restart JAB.
+
+Skip CI changes, test maintenance, refactors, screenshot refreshes and README edits that have no user impact. If internal work fixes a user problem, describe the result. For example, “The Windows installer now opens on ARM64 devices” covers the fix without describing the build pipeline.
+
 ## Local checks and size reports
 
 ```sh
