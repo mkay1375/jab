@@ -585,7 +585,7 @@ mod mcp {
         Ok((dir, engine))
     }
     fn grant() -> Value {
-        json!({"enabled":true,"instanceId":"work","other":false,"projects":["/workspace/demo"],
+        json!({"enabled":true,"instanceIds":["work"],"projects":["/workspace/demo"],
         "notes":false,"excerpts":false,"chats":false,"briefings":false})
     }
     fn call(e: &Arc<Engine>, name: &str, args: Value) -> Value {
@@ -657,6 +657,58 @@ mod mcp {
     }
 
     #[test]
+    fn explicit_sources_and_disabled_preferences() -> Result<()> {
+        let (_dir, e) = fixture()?;
+        e.lock()
+            .profiles
+            .push(json!({"id":"third","enabled":true,"home":"/workspace/third"}));
+        let mut cfg = grant();
+        for bad in [json!([]), json!(["work", "missing"])] {
+            cfg["instanceIds"] = bad;
+            assert!(request(&e, "mcp_settings", "", cfg.clone()).is_err());
+        }
+        cfg["instanceIds"] = json!(["work", "third"]);
+        request(&e, "mcp_settings", "", cfg.clone())?;
+        assert_eq!(call(&e, "list_tasks", json!({}))["total"], 2);
+        assert_eq!(call(&e, "get_task", json!({"taskId":"c"})), "denied");
+        cfg["instanceIds"] = json!(["work", "personal"]);
+        request(&e, "mcp_settings", "", cfg.clone())?;
+        assert_eq!(call(&e, "list_tasks", json!({}))["total"], 3);
+        cfg["enabled"] = json!(false);
+        let snap = request(&e, "mcp_settings", "", cfg.clone())?;
+        assert_eq!(snap["mcp"]["instanceIds"], cfg["instanceIds"]);
+        assert_eq!(snap["mcp"]["projects"], cfg["projects"]);
+        assert_eq!(call(&e, "list_tasks", json!({})), "denied");
+        Ok(())
+    }
+
+    #[test]
+    fn legacy_scope_must_still_match() -> Result<()> {
+        let (_dir, e) = fixture()?;
+        let mut legacy = json!({"config":{"enabled":true,"instanceId":"work","other":false,
+          "projects":[],"notes":false,"excerpts":false,"chats":false,"briefings":false},
+          "sources":{"work":[e.lock().profiles[0]["home"],null,null]}});
+        e.lock().store.save_setting("mcp-access", &legacy)?;
+        assert_eq!(call(&e, "list_tasks", json!({}))["total"], 3);
+        legacy["config"]["other"] = json!(true);
+        legacy["sources"]["personal"] = json!(["/private/other", null, null]);
+        e.lock().store.save_setting("mcp-access", &legacy)?;
+        assert_eq!(call(&e, "list_tasks", json!({}))["total"], 4);
+        e.lock()
+            .profiles
+            .push(json!({"id":"third","enabled":true,"home":"/workspace/third"}));
+        assert_eq!(call(&e, "list_tasks", json!({})), "denied");
+        request(&e, "mcp_settings", "", grant())?;
+        assert_eq!(
+            e.lock().store.setting("mcp-access")?["config"]["enabled"],
+            false
+        );
+        e.lock().store.save_setting("mcp-access", &Value::Null)?;
+        assert_eq!(call(&e, "list_tasks", json!({})), "denied");
+        Ok(())
+    }
+
+    #[test]
     fn scoped_board_queries_and_paging() -> Result<()> {
         let (_dir, e) = fixture()?;
         request(&e, "mcp_settings", "", grant())?;
@@ -705,6 +757,7 @@ mod mcp {
                 &b,
                 crate::briefing::Settings {
                     instance_id: "work".into(),
+                    other: true,
                     notes: true,
                     ..Default::default()
                 },
@@ -717,7 +770,14 @@ mod mcp {
         cfg["projects"] = json!([]);
         request(&e, "mcp_settings", "", cfg.clone())?;
         assert_eq!(call(&e, "get_daily_briefing", json!({})), "denied");
+        cfg["instanceIds"] = json!(["work", "personal"]);
+        request(&e, "mcp_settings", "", cfg.clone())?;
+        assert_eq!(call(&e, "get_daily_briefing", json!({})), "denied");
         cfg["notes"] = json!(true);
+        cfg["instanceIds"] = json!(["work"]);
+        request(&e, "mcp_settings", "", cfg.clone())?;
+        assert_eq!(call(&e, "get_daily_briefing", json!({})), "denied");
+        cfg["instanceIds"] = json!(["work", "personal"]);
         request(&e, "mcp_settings", "", cfg)?;
         assert_eq!(
             call(&e, "get_daily_briefing", json!({}))["date"],
