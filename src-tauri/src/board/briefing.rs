@@ -133,7 +133,7 @@ impl Board {
         for task in self.store.tasks()? {
             // Mirror the default board: child chats belong to the parent,
             // and orphans stay hidden. Neither should consume a task slot.
-            if !text(&task["attachedParentId"]).is_empty() {
+            if !self.settings.visible(&task) || !text(&task["attachedParentId"]).is_empty() {
                 continue;
             }
             let Ok(source) = profile(&self.profiles, &task["instanceId"]) else {

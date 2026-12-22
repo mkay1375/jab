@@ -421,16 +421,16 @@ export function AutoResolvePanel({
           style={{ width: (1 - remaining / delayMs) * 100 + '%' }}
         />
       </div>
-      <p>
-        {auto.reason === 'merge'
-          ? 'PR merged'
-          : auto.reason === 'close'
-            ? 'PR closed'
-            : task.codexGenerated
-              ? 'Automated chat'
+      {!task.codexGenerated && (
+        <p>
+          {auto.reason === 'merge'
+            ? 'PR merged'
+            : auto.reason === 'close'
+              ? 'PR closed'
               : 'Quick answer'}{' '}
-        · moves to Resolved when the bar fills
-      </p>
+          · moves to Resolved when the bar fills
+        </p>
+      )}
     </div>
   );
 }

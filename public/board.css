@@ -1013,7 +1013,7 @@ a.thread-row:hover,a.thread-row:focus-visible{background:var(--hover)}
 }
 
 /* Automated chats share the board and keep their origin visible on narrow rows. */
-.card-top-row:has(>.origin-icon)>.card-open{flex:0 1 auto;padding-right:4px}
+.card-top-row:has(>.origin-icon)>.card-open{flex:0 1 auto;width:auto;padding-right:4px}
 .card-top-row:has(>.origin-icon) .instance{min-width:0;overflow-wrap:anywhere}
 .card-top-row>.origin-icon{margin-right:auto}
 .origin-icon{display:inline-grid;place-items:center;flex:none;width:24px;height:24px;color:var(--accent);border-radius:5px;padding:0;cursor:help}

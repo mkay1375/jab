@@ -365,6 +365,7 @@ test('settings keyboard navigation and validation reveal invalid fields across t
   await expect(save).toBeDisabled();
   await page.locator('#tab-general').press('ArrowRight');
   await expect(page.locator('#tab-auto')).toBeFocused();
+  await page.locator('#your-rules summary').click();
   const delay = page.locator('#auto-resolve-delay');
   await delay.fill('3601');
   await page.locator('#tab-instances').click();
@@ -375,9 +376,9 @@ test('settings keyboard navigation and validation reveal invalid fields across t
   await save.click();
   await expect(delay).toBeFocused();
   await delay.fill('45');
-  await expect(page.locator('#auto .summary')).toContainText('45');
+  await expect(page.locator('#personal-hint')).toContainText('45');
   await page.locator('#max-user-messages').fill('0');
-  await expect(page.locator('#auto .summary')).toContainText('stay open');
+  await expect(page.locator('#personal-hint')).toContainText('stay open');
   await page.locator('#restore').click();
   await expect(delay).toHaveValue('30');
   await expect(page.locator('#max-user-messages')).toHaveValue('3');
@@ -1309,4 +1310,49 @@ test('offers a selected link when clipboard access fails', async ({
   await expect(copy).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#detail-dialog')).toBeHidden();
+});
+
+test('generated chats use independent defaults and an icon-only origin filter', async ({
+  page,
+  request,
+}) => {
+  await openBoard(page);
+  await page.locator('#settings').click();
+  await page.locator('#show-generated').check();
+  await page.locator('#tab-auto').click();
+  await expect(page.locator('#auto-resolve-enabled')).not.toBeChecked();
+  await expect(page.locator('#generated-enabled')).toBeChecked();
+  const preview = page.locator('#auto .summary');
+  await expect(preview).not.toContainText(/45 sec|45 min/);
+  await page.locator('#generated-delay').fill('12');
+  await expect(preview).toContainText('Resolves in 12s');
+  await page.getByRole('button', { name: 'Save settings' }).click();
+  await expect(page.locator('#settings-dialog')).not.toBeVisible();
+  const result = await request.get(`${fixtureUrl}/__fixture/state`);
+  expect((await result.json()).board.autoResolve).toMatchObject({
+    enabled: false,
+    showGenerated: true,
+    generatedEnabled: true,
+    generatedDelaySeconds: 12,
+    keepFailedOpen: true,
+    keepWaitingOpen: true,
+  });
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: { task: { id: 'demo-running', codexGenerated: true } },
+  });
+  const card = taskCard(page, 'demo-running');
+  const icon = card.getByRole('button', { name: 'Codex-generated chat' });
+  await expect(icon).toHaveText('');
+  await expect(card.locator('.task-auto-icon')).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await icon.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Codex-generated chat');
+  await page.locator('#status-trigger').click();
+  await page
+    .getByRole('button', { name: 'Codex-generated', exact: true })
+    .click();
+  await expect(page.locator('#board .task-card')).toHaveCount(1);
+  await expect(card).toBeVisible();
 });

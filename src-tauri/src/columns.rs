@@ -138,6 +138,7 @@ impl Board {
         if t["manualDone"] == true
             || t["autoResolve"]["state"] == "resolved"
             || (self.settings.resolve_pulls
+                && t["codexGenerated"] != true
                 && !t["columnId"].is_string()
                 && t["pullState"] == "merged"
                 && t["reopened"] != true

@@ -272,7 +272,13 @@ impl Engine {
                 return Ok(snapshot);
             }
             "tag" => b.change_tag(serde_json::from_value(v)?)?,
-            "settings" => b.configure(&v["autoResolve"])?,
+            "settings" => {
+                let show = b.settings.show_generated;
+                b.configure(&v["autoResolve"])?;
+                if show != b.settings.show_generated {
+                    self.refresh();
+                }
+            }
             "instances" => {
                 let saved = platform::validate_profiles(&b.profiles, &v)?;
                 let next = platform::profiles(Some(saved.clone()))?;
