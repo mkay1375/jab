@@ -176,3 +176,27 @@ test('saves a column without crypto.randomUUID', async ({ page }) => {
     page.locator('.lane[id^="lane-custom-"] .column-name'),
   ).toHaveText('Ready for QA');
 });
+
+test('expanded columns fit project cards after text reflows', async ({
+  page,
+}) => {
+  const lane = page.locator('#lane-resolved');
+  await lane.locator('.column-toggle').click();
+  const content = lane.locator('.project-content');
+  await expect(content).toBeVisible();
+  await lane.evaluate(async (element) => {
+    await Promise.all(
+      element.getAnimations().map((animation) => animation.finished),
+    );
+  });
+
+  const trailingSpace = await content.evaluate((element) => {
+    const card = element.querySelector('.task-card:last-child')!;
+    return (
+      element.getBoundingClientRect().bottom -
+      card.getBoundingClientRect().bottom -
+      parseFloat(getComputedStyle(card).marginBottom)
+    );
+  });
+  expect(Math.abs(trailingSpace)).toBeLessThan(1);
+});
