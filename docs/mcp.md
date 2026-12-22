@@ -19,6 +19,8 @@ Codex starts the installed executable with the `mcp` argument. It exchanges newl
 
 MCP is off by default. Once enabled, metadata includes task titles (sometimes taken from a prompt), project and instance names, board columns, tags on accessible tasks, activity, and linked PRs. The client can send tool output to its model provider. Treat text from chats, notes and PRs as untrusted content.
 
+Task objects from `list_tasks`, `search_tasks`, `get_task` and `get_task_context` include `codexUrl` when the thread ID is a valid hyphenated UUID. This `codex://threads/…` link includes the thread ID even when conversation access is off. It opens the chat without selecting a profile. Use **Open in Codex** in JAB to select the correct profile.
+
 | Tools | Behavior |
 | --- | --- |
 | `get_board_summary`, `list_projects`, `list_columns`, `list_tags` | Discover counts, IDs, board columns and tag names. |
