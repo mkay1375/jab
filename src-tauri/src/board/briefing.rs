@@ -32,7 +32,7 @@ impl Board {
 
 // Local overrides and custom instances can point to a different home without
 // changing ID. A cached task from the old home must stay out of the new scope.
-pub(super) fn source_key(profile: &Value) -> Option<Value> {
+pub(crate) fn source_key(profile: &Value) -> Option<Value> {
     (profile["custom"] == true || profile["id"] == "local")
         .then(|| json!([profile["home"], profile["distro"], profile["socket"]]))
 }
@@ -52,7 +52,7 @@ fn environment_key(task: &Value, key: &str) -> String {
         env => json!([env, key]).to_string(),
     }
 }
-fn project_key(task: &Value, repositories: &HashMap<String, String>) -> String {
+pub(crate) fn project_key(task: &Value, repositories: &HashMap<String, String>) -> String {
     if let Some(repo) = repository_name(task) {
         return environment_key(task, &repo);
     }

@@ -80,14 +80,16 @@ pub struct Snapshot {
     instances: Value,
     auto_resolve: Settings,
     briefing: crate::briefing::Settings,
+    #[serde(default)]
+    mcp: Value,
     tags: Vec<crate::tags::SnapshotTag>,
     tasks: Vec<Value>,
 }
-fn repository_name(task: &Value) -> Option<String> {
+pub(crate) fn repository_name(task: &Value) -> Option<String> {
     let repo = task["repo"].as_object()?;
     Some(format!("{}/{}", text(&repo["owner"]), text(&repo["name"])))
 }
-fn public_pull(p: &Value) -> Value {
+pub(crate) fn public_pull(p: &Value) -> Value {
     if p.is_null() {
         return Value::Null;
     }
@@ -244,6 +246,7 @@ impl Board {
             instances: platform::public_profiles(&self.profiles),
             auto_resolve: self.settings.clone(),
             briefing: crate::briefing::settings(self)?,
+            mcp: crate::mcp::snapshot(self)?,
             tags,
             tasks,
         })?)
