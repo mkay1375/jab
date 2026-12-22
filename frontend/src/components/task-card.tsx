@@ -1,3 +1,5 @@
+import { Tooltip } from '@base-ui/react/tooltip';
+import { Sparkles } from 'lucide-react';
 import {
   ColumnMarker,
   TaskGrip,
@@ -112,6 +114,35 @@ function beginEditing(onEdit: () => void) {
   }
   onEdit();
 }
+function OriginIcon({ disabled }: { disabled: boolean }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip.Root open={open} onOpenChange={setOpen} disabled={disabled}>
+      <Tooltip.Trigger
+        className="origin-icon"
+        aria-label="Codex-generated chat"
+        disabled={disabled}
+        delay={150}
+        closeOnClick={false}
+        onClick={() => setOpen(true)}
+      >
+        <Sparkles className="icon" aria-hidden="true" />
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Positioner
+          side="right"
+          sideOffset={7}
+          className="origin-positioner"
+        >
+          <Tooltip.Popup role="tooltip" className="origin-tooltip">
+            Codex-generated chat
+          </Tooltip.Popup>
+        </Tooltip.Positioner>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
 export function TaskCard({
   entry,
   board,
@@ -211,6 +242,7 @@ export function TaskCard({
             </span>
           </div>
         </TaskOpen>
+        {task.codexGenerated && <OriginIcon disabled={!!pending} />}
         <TagPicker task={task} disabled={!!pending} />
         <ChildThreads entry={entry} board={board} actions={actions} />
         {!taskIsDone(task) && (
@@ -478,6 +510,7 @@ export function TaskListEntry({
             </TaskOpen>
             <div className="list-column-row">
               <TaskColumnSelect entry={entry} board={board} actions={actions} />
+              {task.codexGenerated && <OriginIcon disabled={!!pending} />}
               {task.pull && <small>· PR #{task.pull.number}</small>}
             </div>
             <CardTags task={task} disabled={!!pending} />

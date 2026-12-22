@@ -3,7 +3,7 @@ import {
   entryStatusKey,
   taskStatusFilters,
 } from '../../../public/board-model.js';
-import { Tag } from 'lucide-react';
+import { MessageSquareText, MessagesSquare, Sparkles, Tag } from 'lucide-react';
 import { useTags } from '../lib/task-tags.ts';
 import { Pill } from './tag-pill.tsx';
 import { ManageButton } from './tag-manager.tsx';
@@ -22,6 +22,11 @@ interface StatusFilterProps extends SelectionProps {
   instances: Instance[];
   instance: string;
   onInstanceChange: (instance: string) => void;
+  chatOrigin?: {
+    value: string;
+    entries: TaskEntry[];
+    change: (value: string) => void;
+  };
   showOrphans: boolean;
   onOrphansChange: (value: boolean) => void;
   today: boolean;
@@ -122,6 +127,54 @@ function TagOptions({
   );
 }
 
+function ChatOriginFilter({
+  value,
+  entries,
+  change,
+}: NonNullable<StatusFilterProps['chatOrigin']>) {
+  const generated = entries.filter(({ task }) => task.codexGenerated).length;
+  return (
+    <div role="group" aria-labelledby="origin-title">
+      <h3 className="panel-label" id="origin-title">
+        Chat origin
+      </h3>
+      {[
+        {
+          id: '',
+          name: 'All chats',
+          Glyph: MessagesSquare,
+          count: entries.length,
+        },
+        {
+          id: 'personal',
+          name: 'Your chats',
+          Glyph: MessageSquareText,
+          count: entries.length - generated,
+        },
+        {
+          id: 'generated',
+          name: 'Codex-generated',
+          Glyph: Sparkles,
+          count: generated,
+        },
+      ].map(({ id, name, Glyph, count }) => (
+        <button
+          key={id}
+          type="button"
+          className="status-option origin-option"
+          aria-pressed={value === id}
+          aria-label={name}
+          onClick={() => change(id)}
+        >
+          <Glyph className="icon" aria-hidden="true" />
+          {name}
+          <span className="option-count">{count}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function StatusFilter({
   entries,
   visibleCount,
@@ -130,6 +183,7 @@ export function StatusFilter({
   instances,
   instance,
   onInstanceChange,
+  chatOrigin,
   today,
   onTodayChange,
   showOrphans,
@@ -150,6 +204,7 @@ export function StatusFilter({
     Number(active) +
     Number(tagIds.length > 0) +
     Number(Boolean(instance)) +
+    Number(Boolean(chatOrigin?.value)) +
     Number(today) +
     Number(showOrphans);
   const counts = new Map<string, number>(ids.map((id) => [id, 0]));
@@ -304,6 +359,7 @@ export function StatusFilter({
               onChange={(event) => onOrphansChange(event.target.checked)}
             />
           </label>
+          {chatOrigin && <ChatOriginFilter {...chatOrigin} />}
           <label className="panel-label" htmlFor="instance-filter">
             Instances
           </label>

@@ -1,3 +1,4 @@
+import { Sparkles } from 'lucide-react';
 import { TaskColumnSelect, TaskMoveButton } from './task-column.tsx';
 import { CardTags, TagPicker } from './task-tags.tsx';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
@@ -256,6 +257,12 @@ function TaskDetailContent({
           </button>
         </div>
         <div className="detail-tags">
+          {task.codexGenerated && (
+            <span className="auto-badge">
+              <Sparkles className="icon" aria-hidden="true" />
+              Automated
+            </span>
+          )}
           <CardTags task={task} disabled={!!pending} onFilter={close} />
           {open && (
             <TagPicker task={task} disabled={!!pending} location="detail" />

@@ -8,7 +8,8 @@ export function projectName(value = '') {
 }
 
 export const isDone = task => Boolean(task.manualDone || task.autoResolve?.state === 'resolved' || (task.pullState === 'merged' && !task.columnId && task.resolvePulls !== false && !task.reopened && task.autoResolve?.state !== 'pending'));
-export const taskAutoResolveEnabled = (task, settings) => typeof task.autoResolveOverride === 'boolean' ? task.autoResolveOverride : Boolean(settings?.enabled);
+export const taskAutoResolveDefault = (task, settings) => task.codexGenerated ? settings?.generatedEnabled !== false : Boolean(settings?.enabled);
+export const taskAutoResolveEnabled = (task, settings) => typeof task.autoResolveOverride === 'boolean' ? task.autoResolveOverride : taskAutoResolveDefault(task, settings);
 const environmentKey = (task, value) => task.environmentId && task.environmentId !== 'local'
   ? JSON.stringify([task.environmentId, value]) : value;
 export const projectKey = task => environmentKey(task, task.repository || task.projectFolder || task.cwd || task.project || 'Codex');
@@ -162,7 +163,7 @@ function hasTag(task, id) {
   return id === 'none' ? !task.tagIds?.length : Boolean(task.tagIds?.includes(id));
 }
 
-export function filterEntries(entries, { project = '', instance = '', today = true, showOrphans = false, search = '', attention = false, statuses = null, tagIds = [], match = 'any', pinned = null, sort = 'status' } = {}, now = new Date()) {
+export function filterEntries(entries, { project = '', instance = '', origin = '', today = true, showOrphans = false, search = '', attention = false, statuses = null, tagIds = [], match = 'any', pinned = null, sort = 'status' } = {}, now = new Date()) {
   const day = date => new Date(date).toDateString();
   const sortTime = task => (sort === 'created' ? null : task.statusChangedAt) ?? task.createdAt ?? task.updatedAt ?? 0;
   const query = search.trim().toLocaleLowerCase();
@@ -172,6 +173,7 @@ export function filterEntries(entries, { project = '', instance = '', today = tr
     return (showOrphans || !task.attachedParentId)
       && (!project || projectKey(task) === project)
       && (!instance || task.instanceId === instance)
+      && (!origin || Boolean(task.codexGenerated) === (origin === 'generated'))
       && (!attention || status.attention)
       && (statuses === null || statuses.includes(entryStatusKey(entry)))
       && (!today || task.later || (Number.isFinite(task.updatedAt ?? task.createdAt)

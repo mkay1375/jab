@@ -527,3 +527,34 @@ it('limits briefing requests to the selected project, preserves prior reports on
     project: '/workspace/other-project',
   });
 });
+
+it('filters both views by chat origin and clears the filter when generated chats are hidden', async () => {
+  const board = snapshot();
+  board.autoResolve.showGenerated = true;
+  board.tasks[1].codexGenerated = true;
+  data.board = board;
+  await render();
+  await act(() => el('#status-trigger').click());
+  const choose = (label: string) =>
+    act(() => el('.origin-option[aria-label="' + label + '"]').click());
+  await choose('Codex-generated');
+  expect(el('#status-result-count').textContent).toBe('1 task shown');
+  expect(el('[data-task-id="first"]')).toBeNull();
+  expect(el('[data-task-id="second"]')).toBeTruthy();
+  await choose('Your chats');
+  expect(el('[data-task-id="second"]')).toBeNull();
+  expect(el('[data-task-id="first"]')).toBeTruthy();
+  await act(() => el('#reset-all-filters').click());
+  expect(el('#status-result-count').textContent).toBe('2 tasks shown');
+  await choose('Codex-generated');
+  await act(() => el('#list-view-button').click());
+  expect(el('.list-entry').textContent).toBe('Review settings');
+  data.board = {
+    ...board,
+    autoResolve: { ...board.autoResolve, showGenerated: false },
+    tasks: [board.tasks[0]],
+  };
+  await render();
+  expect(el('.origin-option')).toBeNull();
+  expect(el('.list-entry').textContent).toBe('Review navigation');
+});

@@ -94,6 +94,7 @@ interface Filters {
   pinned?: string | null;
   project: string;
   instance: string;
+  origin?: string;
   today: boolean;
   showOrphans?: boolean;
   search: string;
@@ -132,6 +133,7 @@ export function boardView(
     filter(entries, { ...filters, ...overrides }, now);
   return {
     visible: select(),
+    originEntries: filters.origin ? select({ origin: '' }) : undefined,
     tagEntries: select({ tagIds: [] }),
     statusEntries: select({ statuses: null }),
     sidebar: select({ project: '' }),
@@ -311,6 +313,7 @@ export function BoardApp() {
   const tags = useTagControls(board, applyBoard);
   const [selectedProject, setSelectedProject] = useState('');
   const [instance, setInstance] = useState('');
+  const [origin, setOrigin] = useState('');
   const [showOrphans, setShowOrphans] = useState(false);
   const [today, setToday] = useState(true);
   const [search, setSearch] = useState('');
@@ -378,6 +381,7 @@ export function BoardApp() {
   const filters: Filters = {
     project: selectedProject,
     instance,
+    origin: board?.autoResolve.showGenerated ? origin : '',
     today,
     showOrphans,
     search,
@@ -422,6 +426,7 @@ export function BoardApp() {
       entries,
       shown.filters.project,
       shown.filters.instance,
+      shown.filters.origin,
       shown.filters.today,
       shown.filters.showOrphans,
       shown.filters.search,
@@ -444,7 +449,7 @@ export function BoardApp() {
     const board = boardRoot.current;
     if (
       !board ||
-      !shown.filters.tagIds?.length ||
+      (!shown.filters.origin && !shown.filters.tagIds?.length) ||
       board.scrollWidth <= board.clientWidth
     )
       return;
@@ -461,7 +466,7 @@ export function BoardApp() {
     )
       return;
     board.scrollLeft += lanes[0].getBoundingClientRect().left - frame.left - 3;
-  }, [tagSelection, shown.view]);
+  }, [tagSelection, shown.filters.origin, shown.view]);
   const groups = groupProjects(entries) as ProjectGroup[];
   const currentProject = groups.find(
     (group) => group.key === shown.filters.project,
@@ -512,6 +517,7 @@ export function BoardApp() {
     changeFilters(() => {
       setSelectedProject('');
       setInstance('');
+      setOrigin('');
       setToday(false);
       setShowOrphans(false);
       setSearch('');
@@ -563,6 +569,7 @@ export function BoardApp() {
       setSelectedProject('');
     if (instance && !board.instances.some((value) => value.id === instance))
       setInstance('');
+    if (!board.autoResolve.showGenerated) setOrigin('');
     if (selectedTask && !selectedEntry) setSelectedTask(null);
   }, [
     board,
@@ -739,6 +746,7 @@ export function BoardApp() {
               : shown.filters.search ||
                   shown.filters.project ||
                   shown.filters.instance ||
+                  shown.filters.origin ||
                   shown.filters.statuses !== null
                 ? 'No matching tasks. Try changing your filters.'
                 : custom
@@ -1191,6 +1199,16 @@ export function BoardApp() {
                     onInstanceChange={(value) =>
                       changeFilters(() => setInstance(value))
                     }
+                    chatOrigin={
+                      shownBoard.autoResolve.showGenerated
+                        ? {
+                            value: shown.filters.origin || '',
+                            entries: result.originEntries || visible,
+                            change: (value) =>
+                              changeFilters(() => setOrigin(value)),
+                          }
+                        : undefined
+                    }
                     showOrphans={showOrphans}
                     onOrphansChange={(value) =>
                       changeFilters(() => setShowOrphans(value))
@@ -1204,6 +1222,7 @@ export function BoardApp() {
                         setToday(false);
                         setShowOrphans(false);
                         setInstance('');
+                        setOrigin('');
                         statusFilter.reset();
                         tags.clearTags();
                       })

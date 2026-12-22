@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { projectName, projectKey, projectLabel, projectTarget, boardEntries, filterEntries, groupProjects, groupOpenStatuses, taskStatus, entryStatusKey, taskStatusFilters, runningStartedAt, runningProgress, formatRunningTime, activityChangedAt, formatTimeAgo } from '../public/board-model.js';
+import { taskAutoResolveEnabled, projectName, projectKey, projectLabel, projectTarget, boardEntries, filterEntries, groupProjects, groupOpenStatuses, taskStatus, entryStatusKey, taskStatusFilters, runningStartedAt, runningProgress, formatRunningTime, activityChangedAt, formatTimeAgo } from '../public/board-model.js';
 
 test('finished turn age uses its completion time rather than later metadata updates', () => {
   const task = { codexStatus: 'Last turn completed', turn: { completedAt: 100000 }, statusChangedAt: 150, updatedAt: 200 };
@@ -318,4 +318,14 @@ test('custom columns retain older deferred tasks and merged pulls without hiding
   assert.equal(filterEntries(entries, { today: true }).length, 1);
   assert.equal(boardEntries({ columns: [], tasks: [task] })[0].lane, 'later');
   assert.equal(boardEntries({ columns, tasks: [{ ...task, manualDone: true }] })[0].lane, 'resolved');
+});
+
+test('auto-resolution follows the origin unless the card has an explicit override', () => {
+  const settings = { enabled: false, generatedEnabled: true };
+  const chat = { codexGenerated: true };
+  assert.equal(taskAutoResolveEnabled({}, settings), false);
+  assert.equal(taskAutoResolveEnabled(chat, settings), true);
+  assert.equal(taskAutoResolveEnabled({ ...chat, autoResolveOverride: false }, settings), false);
+  assert.equal(taskAutoResolveEnabled(chat, { enabled: true, generatedEnabled: false }), false);
+  assert.equal(taskAutoResolveEnabled({ ...chat, autoResolveOverride: true }, { generatedEnabled: false }), true);
 });

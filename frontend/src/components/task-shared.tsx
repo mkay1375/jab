@@ -21,6 +21,7 @@ import {
   projectTarget,
   runningProgress,
   runningStartedAt,
+  taskAutoResolveDefault,
   taskAutoResolveEnabled,
 } from '../../../public/board-model.js';
 import { post, request } from '../lib/api.ts';
@@ -425,7 +426,9 @@ export function AutoResolvePanel({
           ? 'PR merged'
           : auto.reason === 'close'
             ? 'PR closed'
-            : 'Quick answer'}{' '}
+            : task.codexGenerated
+              ? 'Automated chat'
+              : 'Quick answer'}{' '}
         · moves to Resolved when the bar fills
       </p>
     </div>
@@ -485,7 +488,11 @@ export function AutoResolveControl({
           'Auto-resolve ' +
           (enabled ? 'on' : 'off') +
           ' · ' +
-          (inherited ? 'From Settings' : 'Task override') +
+          (!inherited
+            ? 'Task override'
+            : task.codexGenerated
+              ? 'From Settings · Codex-generated chats'
+              : 'From Settings') +
           '. Click to turn ' +
           (enabled ? 'off' : 'on') +
           '.'
@@ -507,7 +514,7 @@ export function AutoResolveControl({
           disabled={disabled || busy}
           title={
             'Use Settings (default: ' +
-            (board.autoResolve.enabled ? 'on' : 'off') +
+            (taskAutoResolveDefault(task, board.autoResolve) ? 'on' : 'off') +
             ')'
           }
           aria-label={'Use Settings: ' + task.title}
