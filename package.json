@@ -9,7 +9,8 @@
   },
   "scripts": {
     "dev:frontend": "vite --config frontend/vite.config.ts --host 127.0.0.1",
-    "build": "tsc -p frontend/tsconfig.json && vite build --config frontend/vite.config.ts",
+    "build": "npm run typecheck && npm run build:assets",
+    "build:assets": "vite build --config frontend/vite.config.ts",
     "typecheck": "tsc -p frontend/tsconfig.json",
     "test": "npm run build && npm run test:desktop && node --test test/*.test.mjs && npm run test:frontend",
     "test:frontend": "vitest run --config frontend/vite.config.ts",

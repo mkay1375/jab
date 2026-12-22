@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import example from './contracts/note.json' with { type: 'json' };
 
 test('desktop subscribes before reading, sends native edits and reloads on revision gaps', async ({
@@ -118,27 +118,40 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
     .toBeGreaterThan(1);
 
   const settings = page.getByRole('button', { name: 'Board settings' });
+  const dialog = page.locator('#settings-dialog');
   const alerts = page.locator('#notifications-enabled');
   const save = page.getByRole('button', { name: 'Save settings' });
+  async function closeAndReopen(button: Locator) {
+    // The browser queues the close event after hiding the dialog. Let the
+    // previous session finish before starting the next notification read.
+    const closed = await dialog.evaluateHandle((element) => {
+      const state = { closed: false };
+      element.addEventListener('close', () => (state.closed = true), {
+        once: true,
+      });
+      return state;
+    });
+    await button.click();
+    await page.waitForFunction((state) => state.closed, closed);
+    await closed.dispose();
+    await settings.click();
+    await expect(alerts).toBeEnabled();
+  }
   await settings.click();
   await expect(alerts).toBeEnabled();
   await expect(alerts).not.toBeChecked();
   await alerts.check();
-  await page.locator('#cancel-settings').click();
-  await settings.click();
+  await closeAndReopen(page.locator('#cancel-settings'));
   await expect(alerts).not.toBeChecked();
   await alerts.check();
   await save.click();
   await expect(page.locator('#settings-error')).toContainText(
     'System Settings',
   );
-  await save.click();
-  await settings.click();
+  await closeAndReopen(save);
   await expect(alerts).toBeChecked();
   await alerts.uncheck();
-  await save.click();
-  await settings.click();
-  await expect(alerts).toBeEnabled();
+  await closeAndReopen(save);
   await expect(alerts).not.toBeChecked();
   await page.setViewportSize({ width: 1280, height: 1150 });
   await page.locator('#tab-instances').click();
@@ -153,7 +166,7 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
       animations: 'disabled',
     });
   await save.click();
-  await expect(page.locator('#settings-dialog')).not.toBeVisible();
+  await expect(dialog).not.toBeVisible();
   expect(
     calls.filter((c) => c.name === 'instances').at(-1)?.input,
   ).toMatchObject({
