@@ -7,6 +7,7 @@ mod discovery;
 mod engine;
 mod ipc;
 mod lifecycle;
+mod mcp;
 mod notifications;
 mod platform;
 mod storage;
@@ -71,6 +72,7 @@ macro_rules! commands {
 
 commands!(
     board(()) -> board::Snapshot,
+    mcp_settings(mcp::Settings) -> board::Snapshot,
     briefing_settings(briefing::Settings) -> board::Snapshot,
     briefing_history(briefing::Scope) -> ipc::Fields,
     briefing_generate(briefing::Scope) -> ipc::Fields,
@@ -186,10 +188,13 @@ fn alert(message: &str) {
         ])
         .status();
 }
-fn open_board(app: &AppHandle) -> Result<Board> {
-    let dir = match std::env::var_os("JAB_DATA_DIR") {
-        Some(path) => PathBuf::from(path),
-        None => app.path().app_local_data_dir()?,
+fn board_dir(app: Option<&AppHandle>) -> Result<PathBuf> {
+    let dir = match (std::env::var_os("JAB_DATA_DIR"), app) {
+        (Some(path), _) => PathBuf::from(path),
+        (None, Some(handle)) => handle.path().app_local_data_dir()?,
+        (None, None) => dirs::data_local_dir()
+            .context("Missing data directory")?
+            .join("com.mkay1375.jab"),
     };
     ensure!(dir.is_absolute(), "Use an absolute board data directory");
     #[cfg(windows)]
@@ -197,7 +202,7 @@ fn open_board(app: &AppHandle) -> Result<Board> {
         matches!(dir.components().next(),Some(std::path::Component::Prefix(prefix)) if matches!(prefix.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_))),
         "Use a local drive for board storage."
     );
-    Board::new(storage::Store::open(&dir, None)?)
+    Ok(dir)
 }
 const KEY: Option<&str> = option_env!("JAB_UPDATER_KEY");
 const FEED: Option<&str> = option_env!("JAB_UPDATER_URL");
@@ -218,7 +223,8 @@ async fn update(app: AppHandle) -> Result<()> {
     Ok(())
 }
 fn setup(app: &mut tauri::App) -> Result<()> {
-    let b = open_board(app.handle())?;
+    let dir = board_dir(Some(app.handle()))?;
+    let b = Board::new(storage::Store::open(&dir, None)?)?;
     let handle = app.handle().clone();
     let notifier = handle.clone();
     let engine = Engine::start(
@@ -235,6 +241,7 @@ fn setup(app: &mut tauri::App) -> Result<()> {
             }
         },
     );
+    mcp::transport::start(dir, engine.clone());
     app.manage(engine);
     let tray = install_tray(app);
     if let Err(e) = &tray {
@@ -323,6 +330,13 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
     Ok(())
 }
 fn main() {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("mcp")) {
+        if board_dir(None).and_then(mcp::transport::stdio).is_err() {
+            eprintln!("JAB MCP transport stopped.");
+            std::process::exit(1);
+        }
+        return;
+    }
     let result = builder()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show(app)))
         .plugin(tauri_plugin_autostart::Builder::new().build())
