@@ -168,6 +168,11 @@ fn wake_link(thread: &str) -> Result<String> {
     Ok(format!("codex://threads/wake/{}", thread_id(thread)?))
 }
 
+pub fn open(profile: &Value, thread: &str) -> Result<()> {
+    let link = format!("codex://threads/{}", thread_id(thread)?);
+    desktop::open_link(verified_target(profile)?, &link)
+}
+
 pub fn wake(profile: &Value, thread: &str) -> Result<()> {
     // A wake is a delivery request, not proof of acceptance or execution.
     let link = wake_link(thread)?;

@@ -292,6 +292,7 @@ export async function startFixtureServer(port = 4199) {
             board.drafts = board.drafts.filter((row) => row.id !== id);
             prompts.delete(id);
           };
+          if (action === 'open' && draft?.openUrl) return json(board);
           if (action === 'save' && (!draft || draft.status === 'draft')) {
             const fields = {
               id,

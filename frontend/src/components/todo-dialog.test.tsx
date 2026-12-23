@@ -194,7 +194,7 @@ it.each(['queued', 'uncertain'] as const)(
       ]),
     ).toEqual([
       ['/api/todo/detail', { id: todo.id }],
-      ['/api/open-codex', { url: openUrl }],
+      ['/api/todo', { action: 'open', id: todo.id }],
       ['/api/todo', { action: 'wake', id: todo.id }],
       ['/api/todo', { action: 'delete', id: todo.id }],
     ]);

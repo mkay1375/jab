@@ -39,6 +39,11 @@ const FAKE: Handoff = Handoff {
         assert_eq!((cwd, thread, id, prompt), (CWD, THREAD, ID, PROMPT));
         Ok(())
     },
+    open: |p, thread| {
+        assert_eq!(p["id"], "demo");
+        assert_eq!(thread, THREAD);
+        Ok(())
+    },
     wake: |p, thread| {
         assert_eq!(p["id"], "demo");
         assert_eq!(thread, THREAD);
@@ -408,9 +413,9 @@ fn changing_symlink_targets_invalidates_saved_and_queued_destinations() -> Resul
         fs::remove_file(&alias)?;
         symlink(b.path(), &alias)?;
         assert!(wake(&e).is_err());
+        assert!(e.todo(TodoChange::Open { id: ID.into() }, &FAKE).is_err());
         let b = e.lock();
         assert!(drafts::outstanding(&b.drafts()?, &b.profiles[0]).is_empty());
-        assert!(b.snapshot()?["drafts"][0]["openUrl"].is_null());
     }
     Ok(())
 }
@@ -486,5 +491,45 @@ fn replacing_a_project_requires_saving_the_destination_again() -> Result<()> {
     request(&e, "todo", fields)?;
     let board = e.lock();
     Draft::find(&board, ID)?.profile(&board)?;
+    Ok(())
+}
+
+#[test]
+fn fresh_thread_used_before_queue_keeps_its_unsent_prompt() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    let checked = send(
+        &e,
+        &Handoff {
+            require_empty: |_, _, _| anyhow::bail!("Already used"),
+            wake: |_, _| panic!("must not wake an existing chat"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(checked["drafts"][0]["status"], "created");
+    assert_eq!(checked["drafts"][0]["error"], "Already used");
+    let b = e.lock();
+    merge(&b, 0, Some(1), "Codex running")?;
+    assert_eq!(Draft::find(&b, ID)?.prompt(&b)?, PROMPT);
+    assert_ne!(b.store.tasks()?[0]["id"], ID);
+    Ok(())
+}
+
+#[test]
+fn awaiting_a_thread_id_keeps_known_sessions_up_to_date() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    let mut b = e.lock();
+    merge(&b, 0, Some(1), "Codex running")?;
+    b.active_handoffs.insert(ID.into(), Uuid::new_v4());
+    b.merge(&b.profiles[0],vec![
+        json!({"threadId":THREAD,"title":"Updated chat","updatedAt":now()/1000,"userMessageCount":2,"codexStatus":"Last turn completed"}),
+        json!({"threadId":"unbound","title":"Possible new chat","updatedAt":now()/1000}),
+    ],&HashMap::new())?;
+    let rows = b.store.tasks()?;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0]["title"], "Updated chat");
     Ok(())
 }

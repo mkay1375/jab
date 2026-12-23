@@ -179,7 +179,9 @@ pub(super) fn send_link(pid: i32, link: &str) -> Result<()> {
     Ok(())
 }
 pub(super) fn launch(p: &Value, link: &str) -> Result<()> {
-    let pid = ensure_running(p, None)?;
+    open_link(ensure_running(p, None)?, link)
+}
+pub(super) fn open_link(pid: i32, link: &str) -> Result<()> {
     send_link(pid, link)?;
     if let Some(app) = App::runningApplicationWithProcessIdentifier(pid) {
         app.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());

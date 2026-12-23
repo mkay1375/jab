@@ -319,15 +319,13 @@ impl Board {
         let mut result = MergeResult::default();
         let pending = self.drafts()?;
         // A fresh creation can be discovered before the helper returns its ID.
-        // Defer this instance's merge until the reservation is bound. The
-        // handoff always schedules a refresh, including on failure.
-        if pending.iter().any(|d| {
+        // A slow launch must not delay changes to known cards. Defer only
+        // sessions we cannot yet distinguish from a newly created thread.
+        let awaiting_id = pending.iter().any(|d| {
             d.instance_id == p["id"]
                 && d.thread_id.is_none()
                 && self.active_handoffs.contains_key(&d.id)
-        }) {
-            return Ok(result);
-        }
+        });
         let target = drafts::destination(p);
         let linked: HashMap<_, _> = pending
             .iter()
@@ -338,9 +336,13 @@ impl Board {
         let mut ids = HashMap::new();
         for row in &incoming {
             let thread = text(&row["threadId"]);
-            let local = self
+            let known = self
                 .store
-                .task_id(&environment(p), text(&p["id"]), thread)?
+                .task_id(&environment(p), text(&p["id"]), thread)?;
+            if awaiting_id && known.is_none() && !linked.contains_key(thread) {
+                continue;
+            }
+            let local = known
                 .or_else(|| {
                     linked
                         .get(thread)
@@ -366,7 +368,10 @@ impl Board {
             }
             patch["instanceId"] = p["id"].clone();
             patch["environmentId"] = json!(environment(p));
-            let id = &ids[&format!("{}-{}", text(&p["id"]), text(&patch["threadId"]))];
+            let Some(id) = ids.get(&format!("{}-{}", text(&p["id"]), text(&patch["threadId"])))
+            else {
+                continue;
+            };
             // Several sessions may refer to one local task. Only the latest session
             // supplies the display fields for this batch. Never drop manual fields.
             let old = self.store.row(id)?.unwrap_or_default();

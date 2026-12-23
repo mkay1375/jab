@@ -266,9 +266,14 @@ export function TodoDialog({
                     setPage({ kind: 'delete', todo });
                   }}
                   onOpen={() =>
-                    void run(() =>
-                      request('/api/open-codex', post({ url: todo.openUrl })),
-                    )
+                    void run(async () => {
+                      applyBoard(
+                        await request<BoardSnapshot>(
+                          '/api/todo',
+                          post({ action: 'open', id: todo.id }),
+                        ),
+                      );
+                    })
                   }
                   onStart={() =>
                     void change(

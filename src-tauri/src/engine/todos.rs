@@ -36,6 +36,17 @@ pub(crate) enum TodoChange {
     Wake {
         id: String,
     },
+    Open {
+        id: String,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Operation {
+    Start,
+    Queue,
+    Wake,
+    Open,
 }
 
 // The only native operations permitted by this flow. In tests these are
@@ -47,6 +58,7 @@ pub(super) struct Handoff {
     create: fn(&Value, &str, &str, handoff::Created) -> Result<String>,
     queue: fn(&Value, &str, &str, &str, &str, handoff::Reserve) -> Result<()>,
     wake: fn(&Value, &str) -> Result<()>,
+    open: fn(&Value, &str) -> Result<()>,
 }
 
 pub(super) const DESKTOP: Handoff = Handoff {
@@ -56,6 +68,7 @@ pub(super) const DESKTOP: Handoff = Handoff {
     create: handoff::create,
     queue: handoff::queue,
     wake: handoff::wake,
+    open: handoff::open,
 };
 
 fn valid(s: &str, max: usize) -> bool {
@@ -130,15 +143,19 @@ impl Engine {
             }
             TodoChange::Send { id } => {
                 drop(b);
-                return self.handoff(&id, Some(Status::Draft), desktop);
+                return self.handoff(&id, Operation::Start, desktop);
             }
             TodoChange::Queue { id } => {
                 drop(b);
-                return self.handoff(&id, Some(Status::Created), desktop);
+                return self.handoff(&id, Operation::Queue, desktop);
             }
             TodoChange::Wake { id } => {
                 drop(b);
-                return self.handoff(&id, None, desktop);
+                return self.handoff(&id, Operation::Wake, desktop);
+            }
+            TodoChange::Open { id } => {
+                drop(b);
+                return self.handoff(&id, Operation::Open, desktop);
             }
         }
         self.publish(&mut b);
@@ -175,12 +192,7 @@ impl Engine {
         d.persist(&b)
     }
 
-    fn handoff(
-        self: &Arc<Self>,
-        id: &str,
-        expected: Option<Status>,
-        desktop: &Handoff,
-    ) -> Result<Value> {
+    fn handoff(self: &Arc<Self>, id: &str, op: Operation, desktop: &Handoff) -> Result<Value> {
         let mut b = self.lock();
         let d = Draft::find(&b, id)?;
         ensure!(
@@ -189,16 +201,19 @@ impl Engine {
         );
         let p = d.profile(&b)?.clone();
         let profiles = b.profiles.clone();
-        let prompt = if expected.is_none() {
+        let prompt = if matches!(op, Operation::Open | Operation::Wake) {
             ensure!(
                 matches!(d.status, Status::Queued | Status::Uncertain) && d.thread_id.is_some(),
-                "Conflict: no pending chat to wake."
+                "Conflict: this chat is no longer pending."
             );
             None
         } else {
             ensure!(
-                Some(d.status) == expected
-                    && (d.status == Status::Created) == d.thread_id.is_some(),
+                matches!(
+                    (op, d.status, d.thread_id.is_some()),
+                    (Operation::Start, Status::Draft, false)
+                        | (Operation::Queue, Status::Created, true)
+                ),
                 "Conflict: this Todo changed. Check its current status."
             );
             Some(d.prompt(&b)?)
@@ -231,11 +246,11 @@ impl Engine {
                 let key = id.to_owned();
                 let expected = thread.clone();
                 let require_empty = desktop.require_empty;
-                let recovered = d.thread_id.as_ref().map(|_| (p.clone(), d.cwd.clone()));
+                let (profile, cwd) = (p.clone(), d.cwd.clone());
                 let reserve = Box::new(move || {
-                    if let Some((profile, cwd)) = recovered {
-                        require_empty(&profile, &cwd, &expected)?;
-                    }
+                    // A fresh chat is already visible to other clients during
+                    // creator shutdown. Check both new and recovered threads.
+                    require_empty(&profile, &cwd, &expected)?;
                     let b = engine.lock();
                     ensure!(
                         b.active_handoffs.get(&key) == Some(&attempt),
@@ -260,11 +275,21 @@ impl Engine {
                 d.thread_id.clone().context("Missing chat ID.")?
             };
             d.profile(&self.lock())?;
-            (desktop.wake)(&p, &thread)
+            if op == Operation::Open {
+                (desktop.open)(&p, &thread)
+            } else {
+                (desktop.wake)(&p, &thread)
+            }
         })();
 
         let mut b = self.lock();
         b.active_handoffs.remove(id);
+        if op == Operation::Open {
+            self.publish(&mut b);
+            self.refresh();
+            result?;
+            return b.snapshot();
+        }
         let saved = Draft::find(&b, id).and_then(|mut latest| {
             if queued {
                 latest.status = Status::Queued;

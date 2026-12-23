@@ -42,13 +42,14 @@ pub(crate) fn directory_identity(p: &Value, path: &str) -> Option<(u64, u64)> {
 
 // A custom instance or a local override can change its destination without
 // changing its ID. Never reinterpret consent to an earlier destination.
+fn configured_destination(p: &Value) -> Value {
+    json!([p["home"], p["profile"], p["distro"], p["socket"]])
+}
+
 pub(crate) fn destination(p: &Value) -> Value {
     let identity = |path: &Value| directory_identity(p, path.as_str()?);
     json!([
-        p["home"],
-        p["profile"],
-        p["distro"],
-        p["socket"],
+        configured_destination(p),
         identity(&p["home"]),
         identity(&p["profile"])
     ])
@@ -118,7 +119,15 @@ impl Draft {
 
     fn snapshot(&self, b: &Board) -> Value {
         let active = b.active_handoffs.contains_key(&self.id);
-        let profile = self.profile(b);
+        // Snapshots run on every refresh. Leave filesystem checks for
+        // explicit actions, including opening a pending Todo by ID.
+        let profile = profile(&b.profiles, &json!(self.instance_id)).and_then(|p| {
+            ensure!(
+                configured_destination(p) == self.target[0],
+                "The Codex instance changed. Check the original profile before continuing."
+            );
+            Ok(p)
+        });
         let error = profile
             .as_ref()
             .err()

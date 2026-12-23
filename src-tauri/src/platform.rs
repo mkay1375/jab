@@ -36,6 +36,9 @@ pub mod handoff {
     pub fn queue(_: &Value, _: &str, _: &str, _: &str, _: &str, _: Reserve) -> Result<()> {
         bail!(UNAVAILABLE)
     }
+    pub fn open(_: &Value, _: &str) -> Result<()> {
+        bail!(UNAVAILABLE)
+    }
     pub fn wake(_: &Value, _: &str) -> Result<()> {
         bail!(UNAVAILABLE)
     }
