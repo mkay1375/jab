@@ -151,6 +151,21 @@ it('submits the saved ID once and shows a recoverable launch failure', async () 
   expect(button('Edit Todo')!.disabled).toBe(false);
 });
 
+it('can queue the prompt in a created but unsent chat', async () => {
+  const fetch = vi.fn(async () => Response.json({ drafts: [] }));
+  vi.stubGlobal('fetch', fetch);
+  await render({ ...todo, status: 'created' });
+  expect(button('Retry wake')).toBeUndefined();
+  expect(button('Edit Todo')).toBeUndefined();
+  await click('Queue prompt');
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/todo',
+    expect.objectContaining({
+      body: JSON.stringify({ action: 'send', id: todo.id }),
+    }),
+  );
+});
+
 it.each(['queued', 'uncertain'] as const)(
   'allows only viewing, opening, waking or removing a %s Todo',
   async (status) => {

@@ -25,11 +25,13 @@ A chat appears in **Open** when the board discovers it. When GitHub confirms its
 
 The private note stays out of the initial prompt. Once the Todo becomes a task, the usual settings for sharing task notes with MCP and daily briefings apply.
 
+**If setup stops after creating a chat**, choose **Queue prompt** to send the first message in that same chat. This action is available only when JAB knows it has never attempted to queue the prompt.
+
 **If a Todo stays queued**, use **Open in Codex** to check the linked chat. **Retry wake** asks Desktop to pick up that same chat without resending the prompt. After an interrupted handoff JAB may be unable to confirm whether Codex received the prompt. Use **View Todo** to recover the text and check the chat before submitting anything manually. Deleting the Todo removes the local copy and cannot cancel work in Codex.
 
 ![Saved and queued Todos in dark appearance](images/todos-dark.png)
 
-Starting a Todo requires an enabled local macOS instance, a project known to that instance, and a compatible ChatGPT app with its bundled Codex CLI. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
+Starting a Todo requires an enabled local macOS instance, a project known to that instance, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
 
 ## Codex-generated chats
 

@@ -203,7 +203,9 @@ export function TodoDialog({
         <>
           <div className="dialog-body">
             Delete “{page.todo.title}” from JAB?
-            {page.todo.status !== 'draft' &&
+            {page.todo.status === 'created' &&
+              ' The empty chat will stay in Codex.'}
+            {['queued', 'uncertain'].includes(page.todo.status) &&
               ' This won’t cancel queued or running work in Codex.'}
           </div>
           <footer className="dialog-footer">
@@ -269,7 +271,12 @@ export function TodoDialog({
                     )
                   }
                   onStart={() =>
-                    void change(todo.status === 'draft' ? 'send' : 'wake', todo)
+                    void change(
+                      todo.status === 'draft' || todo.status === 'created'
+                        ? 'send'
+                        : 'wake',
+                      todo,
+                    )
                   }
                 />
               ))}
@@ -311,6 +318,7 @@ function TodoRow({
   const instance = instances.find((row) => row.id === todo.instanceId);
   const reason = unavailable(instance, supported);
   const draft = todo.status === 'draft';
+  const created = todo.status === 'created';
   const sending = todo.status === 'sending';
   const inspect = draft ? 'Edit Todo' : 'View Todo';
   return (
@@ -355,17 +363,34 @@ function TodoRow({
           )}
           <Button
             className="todo-start"
-            disabled={busy || sending || !!reason || (!draft && !todo.openUrl)}
+            disabled={
+              busy ||
+              sending ||
+              !!reason ||
+              (!draft && !created && !todo.openUrl)
+            }
             onClick={onStart}
           >
             <Icon
-              name={draft ? 'chatgpt' : 'refresh'}
+              name={draft || created ? 'chatgpt' : 'refresh'}
               className={sending ? 'spin' : ''}
             />
-            {draft ? 'Start in Codex' : sending ? 'Starting…' : 'Retry wake'}
+            {draft
+              ? 'Start in Codex'
+              : created
+                ? 'Queue prompt'
+                : sending
+                  ? 'Starting…'
+                  : 'Retry wake'}
           </Button>
         </div>
       </div>
+      {created && (
+        <p role="status">
+          Codex created the chat. Queue the prompt to start it in that same
+          chat.
+        </p>
+      )}
       {todo.status === 'queued' && (
         <p role="status">
           Queued. The chat will appear on the board when Codex starts.

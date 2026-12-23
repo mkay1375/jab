@@ -2,9 +2,11 @@
 
 Build on a Mac with Apple command-line tools, stable Rust, Node 24 and npm. Run `npm ci`, `npm run build`, then `cargo run --manifest-path src-tauri/Cargo.toml` for a local native build. Use a synthetic home and isolated app directory for testing. See [release checks](release.md) for both DMG targets and the restricted-PATH smoke script.
 
-Discovery opens Codex databases read-only. Only **Start in Codex** on a saved Todo creates a chat. On macOS, one bundled `codex app-server` process creates and names a persistent thread. After that process exits, another queues the first message with `thread/queue/add` and exits. Combining the two can let the creating process consume the queue and interrupt the turn on exit. JAB sends the experimental `codex://threads/wake/<thread-id>` link to the verified desktop process. Test this path with stub executables and synthetic homes only.
+Keep access to Codex read-only in development and tests. Use stub executables and synthetic homes to test Todo dispatch. Discovery, database access, configured sockets and the MCP integration remain read-only in the app.
 
-JAB stores the destination and native thread ID before attempting to queue. Once that attempt is possible, recovery can only wake the selected thread. Discovery promotes the draft to a task when it sees activity on that thread in the same profile. Ordinary board snapshots omit draft prompts.
+The only chat writes are the ones a user explicitly requests for a new Todo. On macOS, **Start in Codex** uses a bundled `codex app-server` process to create and name a persistent thread. After that process exits, another queues the first message with `thread/queue/add` and exits. Combining the two can let the creating process consume the queue and interrupt the turn on exit. JAB sends the experimental `codex://threads/wake/<thread-id>` link to the verified desktop process.
+
+JAB binds saved destinations to directory identities. It records the native ID when thread creation succeeds. **Queue prompt** can finish that handoff only before the first queue attempt. Once an attempt is recorded, recovery can only wake the selected thread. Discovery promotes the draft to a task when it sees activity on that thread in the same profile, even outside the loaded date range. Ordinary board snapshots omit draft prompts.
 
 Daily briefing is a separate, opt-in, ephemeral Codex CLI job with a fixed prompt and schema. JAB never posts into tracked chats. Schema v3 removes legacy Todo storage. Keep old drafts out of imports and snapshots.
 
