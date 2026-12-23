@@ -277,6 +277,11 @@ impl Engine {
                 });
                 (desktop.queue)(&p, &d.cwd, &thread, &d.id, &prompt, reserve)?;
                 queued = true;
+                // A restart while waking Desktop must retain the receipt.
+                let b = self.lock();
+                let mut delivered = Draft::find(&b, id)?;
+                delivered.status = Status::Queued;
+                delivered.persist(&b)?;
                 thread
             } else {
                 (desktop.prepare_wake)(&profiles, &p)?;

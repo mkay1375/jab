@@ -247,6 +247,15 @@ fn only_a_unique_local_profile_and_its_own_projects_are_eligible() -> Result<()>
             assert!(check_profile_at(&profiles, selected, &root.join("default")).is_err());
             check_profile_at(&profiles, selected, &root.join("unused"))?;
         }
+        let default = root.join("default");
+        let target = || crate::board::drafts::destination_at(&profiles[1], Some(&default));
+        let saved = target();
+        fs::remove_file(&default)?;
+        symlink(root.join("unused"), &default)?;
+        assert_ne!(saved, target());
+        fs::remove_file(&default)?;
+        symlink(root.join("profile"), &default)?;
+        assert_eq!(saved, target());
     }
     for other in [
         json!({"id":"two","enabled":true,"home":root.join("aliased")}),

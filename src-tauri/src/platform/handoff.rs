@@ -18,10 +18,25 @@ pub fn shutdown() {
     *STOPPING.write().unwrap_or_else(|e| e.into_inner()) = true;
 }
 
+pub(crate) fn default_profile() -> Option<PathBuf> {
+    Some(env::home_dir()?.join("Library/Application Support/Codex"))
+}
+
+fn identity(path: &Path) -> Option<(u64, u64)> {
+    let m = fs::metadata(path).ok()?;
+    m.is_dir().then(|| (m.dev(), m.ino()))
+}
+
+pub(crate) fn desktop_identity(p: &Value, default: Option<&Path>) -> Option<(u64, u64)> {
+    match p["profile"].as_str() {
+        Some(path) => identity(Path::new(path)),
+        None if matches!(p["id"].as_str(), Some("personal" | "local")) => identity(default?),
+        None => None,
+    }
+}
+
 fn check_profile(profiles: &[Value], profile: &Value) -> Result<()> {
-    let default = env::home_dir()
-        .context("Missing user home.")?
-        .join("Library/Application Support/Codex");
+    let default = default_profile().context("Missing user home.")?;
     check_profile_at(profiles, profile, &default)
 }
 
@@ -30,17 +45,11 @@ fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Resu
         profiles.contains(profile) && base(profile).is_some(),
         "Choose an enabled local Codex instance with a desktop profile."
     );
-    let identity = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
     let selected = identity(Path::new(
         home(profile).context("Check the selected Codex home.")?,
     ))
     .context("Cannot verify the selected Codex home.")?;
-    let desktop_identity = |p: &Value| match p["profile"].as_str() {
-        Some(path) => identity(Path::new(path)),
-        None if matches!(p["id"].as_str(), Some("personal" | "local")) => identity(default),
-        None => None,
-    };
-    let desktop = desktop_identity(profile);
+    let desktop = desktop_identity(profile, Some(default));
     if let Some(path) = profile["profile"].as_str() {
         directory(path).context("Check the selected desktop profile.")?;
         desktop.context("Cannot verify the selected desktop profile.")?;
@@ -53,7 +62,7 @@ fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Resu
         }
         ensure!(
             other["home"].as_str().map(Path::new).and_then(identity) != Some(selected)
-                && (desktop.is_none() || desktop_identity(other) != desktop),
+                && (desktop.is_none() || desktop_identity(other, Some(default)) != desktop),
             "Multiple Codex instances share a home or desktop profile. Choose separate directories."
         );
     }

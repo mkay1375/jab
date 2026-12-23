@@ -400,7 +400,18 @@ fn include_outstanding(
                         tasks.iter_mut().find(|t| t["threadId"] == row["threadId"])
                     {
                         if started(&row) {
-                            *existing = row;
+                            // Only supplement activity. Keep live metadata,
+                            // including explicit pull links and branch names.
+                            for key in [
+                                "hasFirstUserMessage",
+                                "userMessageCount",
+                                "turn",
+                                "codexStatus",
+                            ] {
+                                if !row[key].is_null() {
+                                    existing[key] = row[key].clone();
+                                }
+                            }
                         }
                     } else {
                         tasks.push(row);

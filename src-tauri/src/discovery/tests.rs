@@ -246,12 +246,18 @@ fn first_message_supplements_an_idle_socket_listing_without_exposing_text() -> R
     )?;
     let (tasks, warning) = include_outstanding(
         &profile,
-        vec![json!({"threadId":"used","codexStatus":"Activity unavailable"})],
+        vec![
+            json!({"threadId":"used","codexStatus":"Activity unavailable",
+                    "title":"Live name","branch":"feature","pull":{"number":19}}),
+        ],
         &["used", "empty"],
     );
     assert!(warning.is_none());
     assert_eq!(tasks.len(), 2);
     assert_eq!(tasks[0]["threadId"], "used");
+    assert_eq!(tasks[0]["title"], "Live name");
+    assert_eq!(tasks[0]["branch"], "feature");
+    assert_eq!(tasks[0]["pull"]["number"], 19);
     assert!(started(&tasks[0]));
     assert!(tasks[0]["userMessageCount"].is_null());
     assert!(!tasks[0].to_string().contains("private message"));

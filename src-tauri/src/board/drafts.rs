@@ -48,12 +48,19 @@ fn configured_destination(p: &Value) -> Value {
 }
 
 pub(crate) fn destination(p: &Value) -> Value {
-    let identity = |path: &Value| directory_identity(p, path.as_str()?);
-    json!([
-        configured_destination(p),
-        identity(&p["home"]),
-        identity(&p["profile"])
-    ])
+    #[cfg(target_os = "macos")]
+    return destination_at(p, platform::handoff::default_profile().as_deref());
+    #[cfg(not(target_os = "macos"))]
+    return json!([configured_destination(p), null, null]);
+}
+
+#[cfg(target_os = "macos")]
+pub(crate) fn destination_at(p: &Value, default: Option<&std::path::Path>) -> Value {
+    let home = p["home"]
+        .as_str()
+        .and_then(|path| directory_identity(p, path));
+    let desktop = platform::handoff::desktop_identity(p, default);
+    json!([configured_destination(p), home, desktop])
 }
 
 fn key(id: &str) -> String {

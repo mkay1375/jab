@@ -186,6 +186,12 @@ fn reserves_before_io_then_links_exact_session_atomically() -> Result<()> {
                 assert!(b.store.tasks()?.is_empty());
                 (FAKE.queue)(p, cwd, thread, id, prompt, Box::new(|| Ok(())))
             },
+            wake: |p, thread| {
+                let e = OWNER.get().unwrap().upgrade().unwrap();
+                let b = e.state.try_lock().unwrap();
+                assert!(Draft::find(&b, ID)?.status == Status::Queued);
+                (FAKE.wake)(p, thread)
+            },
             ..FAKE
         },
     )?;
