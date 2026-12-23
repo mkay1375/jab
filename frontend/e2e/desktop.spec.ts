@@ -12,6 +12,16 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
   snapshot.todos = [
     { id: 'legacy', title: 'Private draft', status: 'uncertain' },
   ];
+  snapshot.drafts = [
+    {
+      id: '00000000-0000-4000-8000-000000000001',
+      title: 'Update the shortcuts',
+      instanceId: 'demo',
+      cwd: 'C:\\workspace\\demo-project',
+      note: '',
+      status: 'draft',
+    },
+  ];
   const calls: { name: string; input: unknown }[] = [];
   await page.exposeFunction('recordCommand', (name: string, input: unknown) =>
     calls.push({ name, input }),
@@ -94,6 +104,17 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
     page.getByRole('button', { name: /^(Add task|Outbox|Send to Codex)/ }),
   ).toHaveCount(0);
   await expect(page.getByText('Private draft')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Todos', exact: true }).click();
+  const todos = page.getByRole('dialog', { name: 'Todos' });
+  await expect(todos).toContainText('Update the shortcuts');
+  await expect(todos).not.toContainText('Private draft');
+  await expect(
+    todos.getByText(/requires Codex Desktop on macOS/),
+  ).toBeVisible();
+  await expect(
+    todos.getByRole('button', { name: 'Start in Codex' }),
+  ).toBeDisabled();
+  await todos.getByRole('button', { name: 'Close Todos' }).click();
   expect(
     calls.findIndex((c) => c.name === 'plugin:event|listen'),
   ).toBeGreaterThanOrEqual(0);
