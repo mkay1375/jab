@@ -486,7 +486,12 @@ it('limits briefing requests to the selected project, preserves prior reports on
         today,
         reports: [
           report,
-          { ...report, date: '2026-03-09', heading: 'Earlier report' },
+          {
+            ...report,
+            generatedAt: report.generatedAt - 86400000,
+            date: '2026-03-09',
+            heading: 'Earlier report',
+          },
         ],
       }),
     )
@@ -510,16 +515,30 @@ it('limits briefing requests to the selected project, preserves prior reports on
   expect(calls.mock.calls[0][0]).toBe('/api/briefing/history');
   await act(() => el('[aria-label="Previous briefing"]').click());
   expect(el('.briefing').textContent).toContain('Earlier report');
-  expect(container.querySelector('.brief-tools .primary')).toBeNull();
+  expect(
+    container.querySelector('[aria-label="Regenerate briefing"]'),
+  ).toBeNull();
   await act(() => el('[aria-label="Next briefing"]').click());
+  const dialog = el<HTMLDialogElement>('.briefing dialog');
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
   await act(() => el('.brief-tools .primary').click());
+  await act(() => el('.briefing dialog .primary').click());
   await settle('Generation failed');
   expect(el('.brief-summary').textContent).toContain('Pending review');
   expect(calls.mock.calls[1][0]).toBe('/api/briefing/generate');
-  for (const [, init] of calls.mock.calls)
-    expect(JSON.parse(init.body)).toEqual({
-      project: '/workspace/demo-project',
-    });
+  expect(JSON.parse(calls.mock.calls[0][1].body)).toEqual({
+    project: '/workspace/demo-project',
+  });
+  expect(JSON.parse(calls.mock.calls[1][1].body)).toEqual({
+    project: '/workspace/demo-project',
+    range: 'since',
+    earlier: true,
+  });
   await act(() => el('[data-project="/workspace/other-project"]').click());
   await settle('Ready for today');
   expect(el('.briefing').textContent).not.toContain('Pending review');

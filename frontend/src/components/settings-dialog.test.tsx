@@ -1,6 +1,7 @@
 import { act, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { briefingOff } from './settings-panels.tsx';
 import { SettingsDialog } from './settings-dialog.tsx';
 import { usePreferences } from '../lib/preferences.ts';
 import type { BoardSnapshot } from '../lib/types.ts';
@@ -314,10 +315,9 @@ it('limits briefing generation to saved local instances and clears sharing on a 
     '/api/briefing/settings',
     expect.objectContaining({
       body: JSON.stringify({
+        ...briefingOff,
         instanceId: 'personal',
         notes: true,
-        chats: false,
-        other: false,
       }),
     }),
   );
@@ -343,7 +343,12 @@ it('disables the briefing when its generator stops syncing and restores the draf
   await click('reopen');
   await click('tab-briefing');
   expect(el<HTMLInputElement>('briefing-other').checked).toBe(true);
-  expect(fetch).not.toHaveBeenCalled();
+  // Opening the restored panel only reads the catalog. No draft was saved.
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/briefing/models',
+    expect.objectContaining({ body: JSON.stringify({ instanceId: 'demo' }) }),
+  );
 });
 
 it('separates generated chat visibility and auto-resolve and previews the saved defaults without sample durations', async () => {
@@ -449,4 +454,115 @@ it('separates MCP project grants by Git host', async () => {
   const projects = el('mcp').querySelector('.mcp-projects')!;
   expect(projects.textContent).toContain('https://github.com/acme/demo');
   expect(projects.textContent).toContain('https://git.example.org/acme/demo');
+});
+
+it('loads the selected instance catalog and saves model, grouping and display options independently', async () => {
+  const snapshot = board();
+  snapshot.briefing = {
+    instanceId: 'demo',
+    notes: false,
+    other: false,
+    chats: false,
+  };
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({
+      models: [
+        { slug: 'test-model', name: 'Test Model', efforts: ['low', 'high'] },
+      ],
+    }),
+  );
+  await click('tab-briefing');
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/briefing/models',
+    expect.objectContaining({ body: JSON.stringify({ instanceId: 'demo' }) }),
+  );
+  const change = async (id: string, value: string) =>
+    act(() => {
+      const select = el<HTMLSelectElement>(id);
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  await change('briefing-model', 'test-model');
+  expect(el<HTMLSelectElement>('briefing-reasoning').value).toBe('');
+  await change('briefing-reasoning', 'high');
+  await change('briefing-style', 'detailed');
+  await click('briefing-group');
+  await click('briefing-quiet');
+  await submit();
+  const call = vi
+    .mocked(fetch)
+    .mock.calls.find(([url]) => url === '/api/briefing/settings');
+  expect(JSON.parse(String(call?.[1]?.body))).toEqual({
+    ...snapshot.briefing,
+    model: 'test-model',
+    reasoning: 'high',
+    style: 'detailed',
+    group: false,
+    quiet: true,
+  });
+});
+
+it('opens a native disabled briefing without pending changes', async () => {
+  const snapshot = board();
+  snapshot.briefing = {
+    instanceId: '',
+    notes: false,
+    other: false,
+    chats: false,
+    model: '',
+    reasoning: 'medium',
+    style: 'concise',
+    group: true,
+    quiet: false,
+  };
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-briefing');
+  expect(el('changes').textContent).toBe('');
+  await click('tab-general');
+  await click('theme-dark');
+  await submit();
+  expect(
+    vi
+      .mocked(fetch)
+      .mock.calls.some(([url]) => url === '/api/briefing/settings'),
+  ).toBe(false);
+});
+
+it('requires a new sharing selection after enabling a source alongside a briefing display change', async () => {
+  const snapshot = board();
+  snapshot.briefing = {
+    ...briefingOff,
+    instanceId: 'demo',
+    other: true,
+    notes: true,
+  };
+  snapshot.instances.push({
+    ...snapshot.instances[0],
+    id: 'second',
+    name: 'Second',
+    enabled: false,
+  });
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-briefing');
+  await click('briefing-quiet');
+  await click('tab-instances');
+  await act(() =>
+    el('instances')
+      .querySelector<HTMLInputElement>('[data-id=second] .switch')!
+      .click(),
+  );
+  await click('tab-briefing');
+  expect(el<HTMLInputElement>('briefing-other').disabled).toBe(true);
+  expect(el<HTMLInputElement>('briefing-other').checked).toBe(false);
+  await submit();
+  const call = vi
+    .mocked(fetch)
+    .mock.calls.find(([url]) => url === '/api/briefing/settings');
+  expect(JSON.parse(String(call?.[1]?.body))).toMatchObject({
+    instanceId: 'demo',
+    quiet: true,
+    notes: true,
+    other: false,
+  });
 });

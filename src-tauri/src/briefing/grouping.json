@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["assignments"],
+  "properties": {
+    "assignments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "name"],
+        "properties": {
+          "source": {"type": "integer"},
+          "name": {"type": "string"}
+        }
+      }
+    }
+  }
+}

@@ -181,7 +181,7 @@ impl Board {
         self.days = days;
         Ok(())
     }
-    fn day_start(date: chrono::NaiveDate) -> i64 {
+    pub(crate) fn day_start(date: chrono::NaiveDate) -> i64 {
         (0..24)
             .find_map(|h| {
                 Local

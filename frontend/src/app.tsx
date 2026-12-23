@@ -1084,7 +1084,10 @@ export function BoardApp() {
                 key={JSON.stringify([
                   day,
                   selectedProject,
-                  board.briefing,
+                  board.briefing?.instanceId,
+                  board.briefing?.notes,
+                  board.briefing?.chats,
+                  board.briefing?.other,
                   board.instances,
                 ])}
                 settings={board.briefing}
