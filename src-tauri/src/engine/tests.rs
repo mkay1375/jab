@@ -784,7 +784,7 @@ mod mcp {
                     ..Default::default()
                 },
             )?;
-            let scope = b.store.setting("briefing")?;
+            let scope = crate::briefing::binding(&b, &crate::briefing::settings(&b)?);
             b.store.save_setting("briefing-history",&json!([{"scope":scope,"project":"","report":{"date":"2026-01-01","open":[{"id":"a","evidence":"Sensitive"}]}}]))?;
         }
         let mut cfg = grant();

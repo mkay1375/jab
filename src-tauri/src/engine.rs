@@ -253,9 +253,11 @@ impl Engine {
             "briefing_settings" => crate::briefing::configure(&b, serde_json::from_value(v)?)?,
             "mcp_settings" => crate::mcp::configure(&b, serde_json::from_value(v)?)?,
             "briefing_history" => return crate::briefing::history(&b, text(&v["project"])),
+            "briefing_models" => return crate::briefing::models(&b, serde_json::from_value(v)?),
+            "briefing_groups" => return crate::briefing::regroup(&b, serde_json::from_value(v)?),
             "briefing_generate" => {
                 drop(b);
-                return crate::briefing::generate(self, text(&v["project"]));
+                return crate::briefing::generate(self, serde_json::from_value(v)?);
             }
             "preferences" => return b.store.preferences(),
             "save_preferences" => return b.store.update_preferences(&v),

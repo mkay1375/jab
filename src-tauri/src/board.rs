@@ -160,7 +160,7 @@ impl Board {
     pub fn since(&self) -> i64 {
         Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
     }
-    fn day_start(date: chrono::NaiveDate) -> i64 {
+    pub(crate) fn day_start(date: chrono::NaiveDate) -> i64 {
         (0..24)
             .find_map(|h| {
                 Local
