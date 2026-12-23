@@ -160,6 +160,27 @@ impl Board {
     pub fn since(&self) -> i64 {
         Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
     }
+    pub fn load_more_history(&mut self) -> Result<()> {
+        let today = Local::now().date_naive();
+        let days = (self.days + 7).min(365);
+        let previous = Self::day_start(today - Days::new(self.days)) / 1000;
+        let since = Self::day_start(today - Days::new(days)) / 1000;
+        let tx = self.store.db.unchecked_transaction()?;
+        for mut task in self.visible_since(since)? {
+            if task["updatedAt"]
+                .as_f64()
+                .is_some_and(|at| at < previous as f64)
+                && self.task_column(&task) == "open"
+            {
+                // Initial placement of cached history isn't a completion today.
+                crate::columns::place(&mut task, "resolved");
+                self.store.put(&task)?;
+            }
+        }
+        tx.commit()?;
+        self.days = days;
+        Ok(())
+    }
     fn day_start(date: chrono::NaiveDate) -> i64 {
         (0..24)
             .find_map(|h| {
@@ -171,9 +192,12 @@ impl Board {
             .unwrap_or_default()
     }
     pub fn visible(&self) -> Result<Vec<Value>> {
+        self.visible_since(self.since())
+    }
+    fn visible_since(&self, since: i64) -> Result<Vec<Value>> {
         Ok(self
             .store
-            .recent(self.since())?
+            .recent(since)?
             .into_iter()
             .filter(|t| {
                 self.settings.visible(t)
@@ -310,6 +334,7 @@ impl Board {
     ) -> Result<MergeResult> {
         let mut result = MergeResult::default();
         let tx = self.store.db.unchecked_transaction()?;
+        let today = Self::day_start(Local::now().date_naive()) / 1000;
         let mut ids = HashMap::new();
         for row in &incoming {
             let thread = text(&row["threadId"]);
@@ -399,6 +424,12 @@ impl Board {
             extend(&mut t, patch);
             if unchanged || old["codexGenerated"] != t["codexGenerated"] && !old.is_null() {
                 reconcile(&mut t, &old, &self.settings, now())
+            }
+            if old.is_null()
+                && self.days > 0
+                && t["updatedAt"].as_f64().is_some_and(|at| at < today as f64)
+            {
+                crate::columns::place(&mut t, "resolved");
             }
             result.notify |= active(&old) && !active(&t);
 
