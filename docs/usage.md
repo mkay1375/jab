@@ -45,7 +45,7 @@ In **Auto-resolve**, the two switches work independently. You can keep your chat
 
 ## Daily briefing
 
-Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. On Windows, JAB also recognizes a global npm installation with Node on PATH. WSL instances can contribute context when enabled but cannot run the briefing.
+Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. On macOS, JAB first looks for the verified CLI bundled with ChatGPT Desktop. If unavailable, or on other platforms, JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. On Windows, JAB also recognizes a global npm installation with Node on PATH. WSL instances can contribute context when enabled but cannot run the briefing.
 
 Choose a **Model** and **Reasoning effort** in the same panel. Auto uses the CLI default. JAB reads the selected instance’s cached model list when available. Choose **Custom model ID** if a supported model is missing. The default effort is Medium. The report shows the CLI-reported model when available, otherwise the requested model or Auto. Changing model, effort or display settings preserves history.
 

@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::{
     fs,
     io::{Read, Seek, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
 };
@@ -106,8 +106,21 @@ fn npm_command(dirs: &[std::path::PathBuf]) -> Option<Command> {
     Some(command)
 }
 
+// Desktop's cached models can require a newer CLI than the standalone install.
+// Resolve once per invocation, never retry a submitted prompt on a second CLI.
+fn briefing_command(
+    bundled: Option<PathBuf>,
+    standalone: impl FnOnce() -> Option<PathBuf>,
+) -> Option<Command> {
+    bundled.or_else(standalone).map(Command::new)
+}
+
 pub(super) fn run(home: &str, cfg: &Settings, stage: Stage, snapshot: &Value) -> Result<Answer> {
-    let command = platform::executable("codex").map(Command::new);
+    #[cfg(target_os = "macos")]
+    let bundled = platform::handoff::verified_cli().ok();
+    #[cfg(not(target_os = "macos"))]
+    let bundled = None;
+    let command = briefing_command(bundled, || platform::executable("codex"));
     #[cfg(windows)]
     let command = command.or_else(|| {
         npm_command(&std::env::split_paths(&std::env::var_os("PATH")?).collect::<Vec<_>>())
@@ -163,6 +176,8 @@ fn execute(
             "--skip-git-repo-check",
             "--sandbox",
             "read-only",
+            "-c",
+            "approval_policy=\"never\"",
             "-c",
             "web_search=\"disabled\"",
             "-c",
@@ -224,6 +239,16 @@ fn execute(
     })
 }
 
+#[test]
+fn prefers_verified_desktop_cli_and_keeps_standalone_fallback() {
+    let standalone = || Some(PathBuf::from("standalone"));
+    let cmd = briefing_command(Some(PathBuf::from("desktop")), standalone).unwrap();
+    assert_eq!(cmd.get_program(), "desktop");
+    let cmd = briefing_command(None, standalone).unwrap();
+    assert_eq!(cmd.get_program(), "standalone");
+    assert!(briefing_command(None, || None).is_none());
+}
+
 #[cfg(all(test, unix))]
 #[test]
 fn cli_uses_selected_home_private_input_and_bounded_lifetime() -> Result<()> {
@@ -243,6 +268,7 @@ set -eu
 [ "$CODEX_HOME/codex" = "$0" ]
 case "$*" in *fixture-message*) exit 7;; esac
 case "$*" in *--ephemeral*--ignore-user-config*--sandbox\ read-only*) ;; *) exit 8;; esac
+case "$*" in *'approval_policy="never"'*) ;; *) exit 10;; esac
 case "$*" in *'--model test-model -c model_reasoning_effort="high"'*) ;; *) exit 9;; esac
 printf '%s\n' 'OpenAI Codex v1.2.3' '--------' 'workdir: /tmp' 'model: test-model' '--------' 'user' 'model: untrusted' >&2
 grep -q fixture-message

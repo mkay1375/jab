@@ -197,6 +197,11 @@ fn verified_installation(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
     Ok((app, binary))
 }
 
+pub(crate) fn verified_cli() -> Result<PathBuf> {
+    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    Ok(cli)
+}
+
 fn verified_target(profile: &Value) -> Result<i32> {
     let (app, _) = verified_installation(&desktop::bundle()?)?;
     let pid = desktop::ensure_running(profile, Some(&app))?;
@@ -215,7 +220,7 @@ fn thread_id(id: &str) -> Result<&str> {
 pub type Created = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
 
 pub fn create(profile: &Value, cwd: &str, title: &str, created: Created) -> Result<String> {
-    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    let cli = verified_cli()?;
     Helper::new(profile, cwd, &cli)?.create(cwd, title, created)
 }
 
@@ -229,7 +234,7 @@ pub fn queue(
     prompt: &str,
     reserve: Reserve,
 ) -> Result<()> {
-    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    let cli = verified_cli()?;
     Helper::new(profile, cwd, &cli)?.queue(thread, message_id, prompt, reserve)
 }
 
