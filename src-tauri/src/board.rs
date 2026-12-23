@@ -326,20 +326,26 @@ impl Board {
                 && d.thread_id.is_none()
                 && self.active_handoffs.contains_key(&d.id)
         });
-        let target = drafts::destination(p);
+        let target = std::cell::LazyCell::new(|| drafts::destination(p));
         // A temporary profile change can leave the same home readable. Don't
         // give a pending chat a different owner before its target is restored.
         let reserved: HashSet<_> = pending
             .iter()
             .filter(|d| {
-                d.status != drafts::Status::Review && d.instance_id == p["id"] && d.target != target
+                d.thread_id.is_some()
+                    && d.status != drafts::Status::Review
+                    && d.instance_id == p["id"]
+                    && d.target != *target
             })
             .filter_map(|d| d.thread_id.as_deref())
             .collect();
         let linked: HashMap<_, _> = pending
             .iter()
             .filter(|d| {
-                d.status != drafts::Status::Review && d.instance_id == p["id"] && d.target == target
+                d.thread_id.is_some()
+                    && d.status != drafts::Status::Review
+                    && d.instance_id == p["id"]
+                    && d.target == *target
             })
             .filter_map(|d| Some((d.thread_id.as_deref()?, d)))
             .collect();

@@ -305,6 +305,9 @@ fn check_the_original_empty_thread_before_recovering_setup() -> Result<()> {
     assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
     for data in [
         "malformed\n".to_string(),
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\"}}\n"
+            .to_string(),
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call\"}}\n".to_string(),
         "{\"type\":\"event_msg\",\"payload\":{".to_string(),
         format!("{}\n", "x".repeat(1024 * 1024 + 8)),
         "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\"}}\n"

@@ -182,11 +182,14 @@ impl Board {
 // Include unconfirmed thread IDs no matter when the chat was queued. Never
 // expand discovery of unrelated conversations beyond the user's history window.
 pub(crate) fn outstanding<'a>(drafts: &'a [Draft], profile: &Value) -> Vec<&'a str> {
-    let source = destination(profile);
+    let source = std::cell::LazyCell::new(|| destination(profile));
     drafts
         .iter()
         .filter(|d| {
-            d.status != Status::Review && d.instance_id == profile["id"] && d.target == source
+            d.thread_id.is_some()
+                && d.status != Status::Review
+                && d.instance_id == profile["id"]
+                && d.target == *source
         })
         .filter_map(|d| d.thread_id.as_deref())
         .collect()

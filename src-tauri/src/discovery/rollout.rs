@@ -11,7 +11,7 @@ pub(super) struct Scan {
     pub count: u64,
     // A best-effort scan is fine for display, but cannot prove emptiness.
     pub incomplete: bool,
-    pub user_item: bool,
+    pub has_content: bool,
     pub status: String,
     pub turn: Value,
     pub turn_id: Option<String>,
@@ -39,6 +39,12 @@ impl Parser {
     }
     fn record(&mut self, event: &Value) {
         let item = &event["payload"];
+        // A partial history may contain only an answer or a tool call.
+        // Only setup metadata is compatible with a known empty chat.
+        self.result.has_content |= !matches!(
+            (s(&event["type"]), s(&item["type"])),
+            ("session_meta", _) | ("event_msg", "thread_name_updated")
+        );
         let call = s(&item["call_id"]);
         let name = s(&item["name"]);
         match (s(&event["type"]), s(&item["type"])) {
@@ -63,10 +69,7 @@ impl Parser {
                 self.result.count += 1;
                 self.questions.clear()
             }
-            ("response_item", "message") if item["role"] == "user" => {
-                self.result.user_item = true;
-                self.questions.clear();
-            }
+            ("response_item", "message") if item["role"] == "user" => self.questions.clear(),
             ("response_item", "message")
                 if item["role"] == "assistant" && item["phase"] == "final_answer" =>
             {

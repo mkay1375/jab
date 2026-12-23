@@ -112,16 +112,23 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
         "Could not verify an empty chat in this project. Check Codex before continuing."
     );
     if profile["socket"].is_string() {
-        let mut client = rpc(profile)?;
-        let turns = client.call(
-            "thread/turns/list",
-            json!({"threadId":thread,"limit":1,"itemsView":"full"}),
-        )?;
+        let mut client =
+            rpc(profile).context("Could not connect to the configured Codex socket.")?;
+        let turns = client
+            .call(
+                "thread/turns/list",
+                json!({"threadId":thread,"limit":1,"itemsView":"full"}),
+            )
+            .context("Could not verify the chat history through the configured Codex socket.")?;
         // A live turn can be active before it appears in the paged history.
-        let response = client.call(
-            "thread/read",
-            json!({"threadId":thread,"includeTurns":false}),
-        )?;
+        let response = client
+            .call(
+                "thread/read",
+                json!({"threadId":thread,"includeTurns":false}),
+            )
+            .context(
+                "Could not verify the live chat status through the configured Codex socket.",
+            )?;
         ensure!(
             empty_page(&turns) && inactive_thread(&response["thread"], thread, cwd),
             "This chat may already be in use. Check Codex before continuing."
