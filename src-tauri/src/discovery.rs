@@ -338,16 +338,20 @@ fn apply_origin(task: &mut Value, generated: bool) {
         json!(generated && task["userMessageCount"].as_u64().unwrap_or_default() <= 1);
 }
 
-pub fn discover(profile: &Value, since: i64, outstanding: &[&str]) -> Result<Vec<Value>> {
+pub fn discover(
+    profile: &Value,
+    since: i64,
+    outstanding: &[&str],
+) -> Result<(Vec<Value>, Option<String>)> {
     if profile["socket"].is_string() {
         match socket::discover(profile, since) {
-            Ok(tasks) => return include_outstanding(profile, tasks, outstanding),
+            Ok(tasks) => return Ok(include_outstanding(profile, tasks, outstanding)),
             Err(error) if db(profile, "state_")?.is_none() => return Err(error),
             Err(_) => {}
         }
     }
     let tasks = local(profile, Scope::Since(since))?;
-    include_outstanding(profile, tasks, outstanding)
+    Ok(include_outstanding(profile, tasks, outstanding))
 }
 
 // Never page a socket or widen the board's time window to find an older
@@ -356,16 +360,26 @@ fn include_outstanding(
     profile: &Value,
     mut tasks: Vec<Value>,
     outstanding: &[&str],
-) -> Result<Vec<Value>> {
+) -> (Vec<Value>, Option<String>) {
     let missing: Vec<_> = outstanding
         .iter()
         .copied()
         .filter(|&id| !tasks.iter().any(|task| task["threadId"] == id))
         .collect();
     if !missing.is_empty() {
-        tasks.extend(local(profile, Scope::Exact(&missing))?);
+        match local(profile, Scope::Exact(&missing)) {
+            Ok(rows) => tasks.extend(rows),
+            // Preserve a successful live scan if a supplementary local
+            // database is temporarily unavailable or incompatible.
+            Err(_) => {
+                return (
+                    tasks,
+                    Some("Could not check pending Todos in local Codex history.".into()),
+                )
+            }
+        }
     }
-    Ok(tasks)
+    (tasks, None)
 }
 
 enum Scope<'a> {

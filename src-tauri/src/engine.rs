@@ -139,7 +139,7 @@ impl Engine {
                     let drafts = &drafts;
                     scope.spawn(move || {
                         let result = if p["distro"].is_string() {
-                            wsl::discover(p, since)
+                            wsl::discover(p, since).map(|rows| (rows, None))
                         } else {
                             discovery::discover(p, since, &drafts::outstanding(drafts, p))
                         };
@@ -153,7 +153,10 @@ impl Engine {
                         break;
                     }
                     match result {
-                        Ok(rows) => {
+                        Ok((rows, warning)) => {
+                            if let Some(message) = warning {
+                                errors.push(format!("{}: {message}", text(&p["name"])));
+                            }
                             let result = b.merge(p, rows, &before)?;
                             for id in result.checks {
                                 b.schedule_pull(id, Instant::now());
