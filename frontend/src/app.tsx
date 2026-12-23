@@ -1,4 +1,4 @@
-import { LayoutGrid, Sunrise } from 'lucide-react';
+import { LayoutGrid, ListTodo, Sunrise } from 'lucide-react';
 import { BriefingView } from './components/briefing.tsx';
 import { ManageButton, TagManager } from './components/tag-manager.tsx';
 import { ColumnMarker } from './components/task-column.tsx';
@@ -52,6 +52,7 @@ import type {
 import { Icon } from './components/icon.tsx';
 import { Button } from './components/ui/button.tsx';
 import { SettingsDialog } from './components/settings-dialog.tsx';
+import { TodoDialog } from './components/todo-dialog.tsx';
 import { ProjectFinder } from './components/project-finder.tsx';
 import {
   StatusFilter,
@@ -340,6 +341,7 @@ export function BoardApp() {
     navigation.close();
     setBriefing(show);
   }
+  const [todosOpen, setTodosOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -904,6 +906,23 @@ export function BoardApp() {
             >
               <Icon name="board" />
               Task board
+            </button>
+            <button
+              type="button"
+              className="nav-item"
+              aria-label="Todos"
+              aria-haspopup="dialog"
+              title="Todos"
+              disabled={!board}
+              onClick={() => {
+                drag.cancel();
+                navigation.close();
+                setTodosOpen(true);
+              }}
+            >
+              <ListTodo aria-hidden="true" className="icon" />
+              Todos
+              <span className="count">{board?.drafts?.length ?? 0}</span>
             </button>
             <button
               type="button"
@@ -1657,6 +1676,18 @@ export function BoardApp() {
         onPreferencesChange={preferences.onSaved}
         notify={notify}
       />
+      {board && (
+        <TodoDialog
+          board={board}
+          open={todosOpen}
+          onClose={() => setTodosOpen(false)}
+          applyBoard={applyBoard}
+          instanceId={instance || target?.instanceId}
+          cwd={
+            !instance || instance === target?.instanceId ? folder : undefined
+          }
+        />
+      )}
       <ProjectFinder
         instances={board?.instances || []}
         open={finderOpen}

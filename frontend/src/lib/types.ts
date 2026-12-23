@@ -146,7 +146,19 @@ export interface ColumnLayout {
   widthMode?: 'full' | 'limited';
 }
 
+export interface Todo {
+  id: string;
+  title: string;
+  cwd: string;
+  instanceId: string;
+  note: string;
+  status: 'draft' | 'sending' | 'queued' | 'uncertain';
+  error?: string | null;
+  openUrl?: string | null;
+}
+
 export interface BoardSnapshot {
+  drafts?: Todo[];
   briefing?: BriefingSettings;
   mcp?: McpSettings & { command: string };
   revision?: number;
