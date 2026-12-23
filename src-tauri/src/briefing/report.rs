@@ -1,8 +1,17 @@
+use super::{codex, Settings};
 use crate::board::{field, text};
 use anyhow::{ensure, Context, Result};
 use chrono::{Local, TimeZone};
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
+
+mod groups;
+pub(super) use groups::regroup;
+use groups::Group;
+
+// Bound the two inputs separately. The catalog allocates each source a
+// place before its work samples. The synthesis pass balances project detail.
+const MAX_INPUT: usize = 192 * 1024;
 
 // Keep status, references, evidence and timestamps under board control.
 fn evidence(t: &Value) -> String {
@@ -49,28 +58,155 @@ fn evidence(t: &Value) -> String {
 }
 fn item(t: &Value, detail: &str) -> Value {
     json!({"id":t["id"],"title":t["title"],"project":t["project"],"detail":detail,
+        "sourceId":t["sourceId"], "changed":t["changed"], "updatedAt":t["updatedAt"],
         "state":t["state"],"at":t["at"],"evidence":evidence(t)})
 }
-pub(super) fn assemble(snapshot: &Value, answer: Value) -> Result<Value> {
-    let mut details = HashMap::new();
-    for row in answer["items"]
-        .as_array()
-        .context("Missing briefing items")?
-    {
-        ensure!(
-            details
-                .insert(text(&row["id"]), field(&row["detail"], 600)?)
-                .is_none(),
-            "Duplicate briefing item."
-        );
+// Use numeric references scoped to this request. A model cannot substitute
+// a task outside the evidence sample or change its identity, state or group.
+struct Brief<'a> {
+    input: Value,
+    included: Vec<&'a Value>,
+    active: HashSet<usize>,
+    warning: String,
+}
+
+fn synthesis<'a>(snapshot: &Value, tasks: &'a [Value], groups: &[Group]) -> Result<Brief<'a>> {
+    let by_source: HashMap<_, _> = groups
+        .iter()
+        .enumerate()
+        .flat_map(|(i, g)| g.sources.iter().map(move |s| (s.id.as_str(), i)))
+        .collect();
+    let mut active = HashSet::new();
+    let mut ranks = HashMap::new();
+    let mut candidates = vec![];
+    for t in tasks {
+        let group = by_source[text(&t["sourceId"])];
+        let changed = t["changed"] == true;
+        if changed {
+            active.insert(group);
+        } else if snapshot["earlier"] != true || t["held"] == true {
+            continue;
+        }
+        let rank = ranks.entry((group, changed)).or_insert(0usize);
+        // First include a changed task per active group. The board sorts
+        // direct requests first, then recent changes, then quiet work.
+        let priority = if changed && *rank == 0 {
+            0
+        } else if matches!(
+            text(&t["state"]),
+            "Waiting for input" | "Waiting for approval"
+        ) {
+            1
+        } else if changed {
+            2
+        } else {
+            3
+        };
+        candidates.push((priority, *rank, group, t));
+        *rank += 1;
     }
-    let tasks = snapshot["tasks"].as_array().context("Missing tasks")?;
+    candidates.sort_by_key(|&(priority, rank, _, _)| (priority, rank));
+    let active_groups: Vec<_> = groups
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| active.contains(i))
+        .map(|(i, g)| json!({"group":i,"name":g.name}))
+        .collect();
+    let mut input = json!({"from":snapshot["from"],"to":snapshot["to"],"earlier":snapshot["earlier"],
+        "previous":snapshot["previous"],"activeGroups":active_groups,"tasks":[]});
+    let mut size = serde_json::to_vec(&input)?.len();
+    ensure!(
+        size <= MAX_INPUT,
+        "Too many active projects. Choose a smaller range."
+    );
+    let mut included = vec![];
+    let count = candidates.len();
+    let rows = input["tasks"].as_array_mut().unwrap();
+    for (_, _, group, t) in candidates {
+        let mut row = t.clone();
+        let data = row.as_object_mut().context("Malformed briefing input.")?;
+        data.remove("id");
+        data.remove("sourceId");
+        row["task"] = json!(rows.len());
+        row["group"] = json!(group);
+        size += serde_json::to_vec(&row)?.len() + 1;
+        if size > MAX_INPUT {
+            break;
+        }
+        included.push(t);
+        rows.push(row);
+    }
+    ensure!(
+        included.len() >= active.len(),
+        "Too many active projects. Choose a smaller range."
+    );
+    let warning = if included.len() < count {
+        format!(
+            "Codex reviewed details for {} of {count} eligible tasks. All tasks remain listed.",
+            included.len()
+        )
+    } else {
+        String::new()
+    };
+    Ok(Brief {
+        input,
+        included,
+        active,
+        warning,
+    })
+}
+
+pub(super) fn generate(
+    home: &str,
+    cfg: &Settings,
+    snapshot: &Value,
+    check: impl Fn() -> Result<()>,
+) -> Result<Value> {
+    let tasks = snapshot["tasks"].as_array().context("Missing tasks.")?;
+    let inferred = groups::infer(home, cfg, snapshot, tasks)?;
+    let mut groups = if cfg.group {
+        groups::combine(&inferred, &snapshot["overrides"])
+    } else {
+        inferred.clone()
+    };
+    let brief = synthesis(snapshot, tasks, &groups)?;
+    check()?;
+    let answer = codex::run(home, cfg, codex::Stage::Briefing, &brief.input)?;
+    let mut report = assemble(tasks, &mut groups, brief, &answer.body)?;
+    if let Some(model) = answer.model {
+        report["model"] = json!(model);
+    }
+    if cfg.group {
+        report["suggestedGroups"] = groups::summarized(&report, &groups, inferred);
+    }
+    Ok(report)
+}
+
+fn assemble(
+    tasks: &[Value],
+    groups: &mut [Group],
+    mut brief: Brief<'_>,
+    answer: &Value,
+) -> Result<Value> {
+    for row in answer["summaries"]
+        .as_array()
+        .context("Missing project summaries.")?
+    {
+        let index = row["group"].as_u64().context("Invalid group reference.")? as usize;
+        ensure!(
+            brief.active.remove(&index),
+            "Invalid or duplicate project summary."
+        );
+        groups[index].summary = field(&row["summary"], 400)?.into();
+    }
+    ensure!(
+        brief.active.is_empty(),
+        "Codex omitted a project summary. Try generating again."
+    );
     let mut done = vec![];
     let mut open = vec![];
     for t in tasks {
-        let detail = details
-            .remove(text(&t["id"]))
-            .context("Codex omitted tasks. Try a smaller project.")?;
+        let detail = text(&t["state"]);
         if t["done"] == true {
             done.push(item(t, detail));
         } else {
@@ -90,43 +226,34 @@ pub(super) fn assemble(snapshot: &Value, answer: Value) -> Result<Value> {
         }
     }
     done.sort_by_key(|row| std::cmp::Reverse(row["at"].as_i64()));
-    ensure!(details.is_empty(), "Unknown task in briefing.");
     let mut next = vec![];
     let mut seen = HashSet::new();
-    for step in answer["next"].as_array().context("Missing next steps")? {
-        let id = text(&step["id"]);
+    for step in answer["next"].as_array().context("Missing next steps.")? {
+        let index = step["task"].as_u64().context("Invalid task reference.")? as usize;
+        let t = brief
+            .included
+            .get(index)
+            .context("Unknown task reference.")?;
         ensure!(
             next.len() < 3
-                && seen.insert(id)
-                && matches!(text(&step["level"]), "Confirmed" | "Likely" | "Suggested"),
+                && seen.insert(index)
+                && matches!(text(&step["level"]), "Confirmed" | "Likely"),
             "Invalid next step."
         );
-        let t = tasks
-            .iter()
-            .find(|t| t["done"] == false && t["id"] == id)
-            .context("Next step must reference an open task.")?;
-        let mut row = item(t, field(&step["detail"], 600)?);
-        row["title"] = json!(field(&step["title"], 200)?);
+        ensure!(
+            t["done"] == false && t["held"] != true && t["state"] != "Activity recorded",
+            "Next step must reference an open task."
+        );
+        let mut row = item(t, field(&step["detail"], 240)?);
+        row["title"] = json!(field(&step["title"], 140)?);
         row["level"] = step["level"].clone();
         next.push(row);
     }
     Ok(
-        json!({"heading":field(&answer["heading"],200)?,"lead":field(&answer["lead"],600)?,
-      "done":done,"open":open,"next":next}),
+        json!({"heading":field(&answer["heading"],160)?,"lead":field(&answer["lead"],320)?,
+      "groups":groups,"done":done,"open":open,"next":next,"warning":brief.warning}),
     )
 }
 
 #[cfg(test)]
-#[test]
-fn dated_merge_is_visible_even_when_task_remains_open() -> Result<()> {
-    let input = json!({"tasks":[{"id":"one","title":"Export","state":"Open","codexStatus":"Last turn interrupted","events":[{"event":"reopened","at":1201}],"done":false,"at":1200,"mergedAt":1200,"pr":7}]});
-    let answer = json!({"heading":"Export merged","lead":"Review the follow-up.","items":[{"id":"one","detail":"Follow-up required"}],"next":[{"id":"one","title":"Review remaining work","detail":"Check why it reopened.","level":"Suggested"}]});
-    let report = assemble(&input, answer)?;
-    assert_eq!(report["done"][0]["state"], "Merged");
-    assert_eq!(report["done"][0]["at"], 1200);
-    assert_eq!(report["open"][0]["state"], "Open");
-    for source in ["Export", "Last turn interrupted", "reopened"] {
-        assert!(text(&report["next"][0]["evidence"]).contains(source));
-    }
-    Ok(())
-}
+mod tests;
