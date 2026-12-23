@@ -29,14 +29,14 @@ pub(crate) struct Draft {
 }
 
 pub(crate) fn directory_identity(p: &Value, path: &str) -> Option<(u64, u64)> {
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", all(test, unix)))]
     if p["distro"].is_null() {
         use std::os::unix::fs::MetadataExt;
         // Follow symlinks so redirecting one invalidates the saved destination.
         let dir = std::fs::metadata(path).ok()?;
         return dir.is_dir().then(|| (dir.dev(), dir.ino()));
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", all(test, unix))))]
     let _ = (p, path);
     None
 }
@@ -48,18 +48,18 @@ fn configured_destination(p: &Value) -> Value {
 }
 
 pub(crate) fn destination(p: &Value) -> Value {
-    #[cfg(target_os = "macos")]
-    return destination_at(p, platform::handoff::default_profile().as_deref());
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(any(target_os = "macos", all(test, unix)))]
+    return destination_at(p, platform::mac_handoff::default_profile().as_deref());
+    #[cfg(not(any(target_os = "macos", all(test, unix))))]
     return json!([configured_destination(p), null, null]);
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", all(test, unix)))]
 pub(crate) fn destination_at(p: &Value, default: Option<&std::path::Path>) -> Value {
     let home = p["home"]
         .as_str()
         .and_then(|path| directory_identity(p, path));
-    let desktop = platform::handoff::desktop_identity(p, default);
+    let desktop = platform::mac_handoff::desktop_identity(p, default);
     json!([configured_destination(p), home, desktop])
 }
 

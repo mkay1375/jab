@@ -95,9 +95,11 @@ The [GitHub Actions workflow](../.github/workflows/desktop.yml) uses read-only r
 
 For other changes, Linux runs type checking, formatting and unit tests alongside eight Playwright jobs. Each browser job runs one worker against its own synthetic board. To reproduce a shard locally, run `npm run test:e2e -- --fully-parallel --workers=1 --shard=1/8` with the matching shard number.
 
-Two Intel Mac jobs run Rust formatting and Clippy in parallel with the native tests. Each builds the frontend assets for Tauri while restoring its own Rust dependency cache from `main` or an earlier run of the same in-repository pull request. The required `check` waits for every frontend, browser and native job to pass.
+Two Ubuntu jobs run Rust formatting and Clippy in parallel with the native tests. Tests run serially under Xvfb and D-Bus. Linux also exercises the macOS link and process parsers, directory identities and Unix handoff protocol with synthetic fixtures. Each builds the frontend assets for Tauri while restoring its own Rust dependency cache from `main` or an earlier run of the same in-repository pull request. The required `check` waits for every frontend, browser and native job to pass.
 
-Only manual runs also build the WSL helper and package and smoke-test all desktop targets. Only a manual Desktop run with `mode=release` on main publishes a community release. Use `mode=comparison` for size comparisons. The signed workflow retains separate publication and approval steps.
+Manual runs also build the WSL helper and package and smoke-test Linux and Windows. Only manual `release` and `signed` runs on `main` use Mac runners, after `check` passes. The Apple Silicon package job runs Clippy and the native suite, including Apple signature verification. Both Mac architectures run package smoke tests. Only `release` publishes a community release. Signing still requires separate approval.
+
+The `comparison` dispatch builds Linux and Windows only. For macOS size comparisons, run `scripts/package-desktop.sh "$target" comparison` locally as shown above.
 
 The release-jab skill dispatches `gh workflow run desktop.yml --ref main -f mode=release -f expected_sha="$SHA"` with the reviewed main commit. It immediately builds and installs a separate ad hoc Apple Silicon package from that commit after local inspection and a synthetic smoke test. Once the installed app launches and passes verification, Codex sends an interactive notification and continues watching the same GitHub run without waiting for a reply. It verifies the published tag and assets before reporting success. Local installation can precede a CI failure. Keep the backup until publication succeeds. The local DMG can differ byte-for-byte from CI and is never uploaded.
 

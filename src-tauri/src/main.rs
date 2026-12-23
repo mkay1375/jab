@@ -254,11 +254,10 @@ fn setup(app: &mut tauri::App) -> Result<()> {
     app.manage(TrayAvailable(tray.is_ok()));
     Ok(())
 }
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 const TRAY_TEMPLATE: tauri::image::Image<'static> =
     tauri::include_image!("icons/tray-template.png");
 
-#[cfg(all(test, target_os = "macos"))]
 #[test]
 fn tray_template_has_two_open_columns() {
     // macOS uses only the alpha channel when tinting template images.
