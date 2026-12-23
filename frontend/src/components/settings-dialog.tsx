@@ -181,20 +181,7 @@ export function SettingsDialog({
 
   const active = instances.filter((instance) => !instance.removed);
   const syncing = active.filter((instance) => instance.enabled).length;
-  const generators = active.filter(
-    (instance) =>
-      instance.id &&
-      instance.enabled &&
-      !instance.distro &&
-      instance.home ===
-        initial.instances.find((saved) => saved.id === instance.id)?.home,
-  );
-  const effectiveBriefing = generators.some(
-    (instance) => instance.id === briefing.instanceId,
-  )
-    ? briefing
-    : briefingOff;
-  const mcpSources = active.filter(
+  const savedSources = active.filter(
     (instance) =>
       instance.id &&
       instance.enabled &&
@@ -208,13 +195,21 @@ export function SettingsDialog({
       ),
   );
   const sameSources =
-    mcpSources.length === syncing &&
-    mcpSources.length ===
+    savedSources.length === syncing &&
+    savedSources.length ===
       initial.instances.filter((instance) => instance.enabled).length;
+  // Saving an appearance or model edit alongside instance changes must
+  // never extend a previous sharing grant to newly enabled homes.
+  const generators = savedSources.filter((instance) => !instance.distro);
+  const effectiveBriefing = generators.some(
+    (instance) => instance.id === briefing.instanceId,
+  )
+    ? { ...briefingOff, ...briefing, other: briefing.other && sameSources }
+    : briefingOff;
   // Pausing or relocating the last shared source revokes access. Never
   // substitute another syncing instance for one the user selected.
   const instanceIds = mcp.instanceIds.filter((id) =>
-    mcpSources.some((source) => source.id === id),
+    savedSources.some((source) => source.id === id),
   );
   const effectiveMcp = {
     ...mcp,
@@ -222,17 +217,14 @@ export function SettingsDialog({
     enabled: mcp.enabled && (!mcp.instanceIds.length || !!instanceIds.length),
   };
   const missingSource = effectiveMcp.enabled && !instanceIds.length;
-  const briefingKeys = new Set([
-    ...Object.keys(initial.briefing),
-    ...Object.keys(effectiveBriefing),
-  ] as (keyof BriefingSettings)[]);
+  const originalBriefing = { ...briefingOff, ...initial.briefing };
   const changed = {
     mcp: (Object.keys(mcp) as (keyof typeof mcp)[]).filter(
       (key) =>
         JSON.stringify(effectiveMcp[key]) !== JSON.stringify(initial.mcp[key]),
     ).length,
-    briefing: [...briefingKeys].filter(
-      (key) => effectiveBriefing[key] !== initial.briefing[key],
+    briefing: (Object.keys(briefingOff) as (keyof BriefingSettings)[]).filter(
+      (key) => effectiveBriefing[key] !== originalBriefing[key],
     ).length,
     general: [
       click !== initial.cardClick,
@@ -827,6 +819,7 @@ export function SettingsDialog({
             key={String(open)}
             active={open && tab === 'briefing'}
             generators={generators}
+            sameSources={sameSources}
             value={effectiveBriefing}
             onChange={setBriefing}
             saving={saving}
@@ -842,7 +835,7 @@ export function SettingsDialog({
             <McpPanel
               board={board}
               value={effectiveMcp}
-              sources={mcpSources}
+              sources={savedSources}
               sameSources={sameSources}
               onChange={setMcp}
               saving={saving}

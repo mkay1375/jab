@@ -71,7 +71,12 @@ fn banner_model(stderr: &mut fs::File) -> Option<String> {
     let mut buffer = vec![];
     stderr.take(4096).read_to_end(&mut buffer).ok()?;
     let banner = String::from_utf8_lossy(&buffer);
-    let mut lines = banner.lines();
+    // Codex can emit timestamped startup warnings before the header.
+    // Stop at the first other line, especially the user/assistant boundary.
+    let mut lines = banner.lines().skip_while(|line| {
+        line.split_once("  WARN codex_")
+            .is_some_and(|(stamp, _)| chrono::DateTime::parse_from_rfc3339(stamp).is_ok())
+    });
     lines.next()?.strip_prefix("OpenAI Codex v")?;
     if lines.next()? != "--------" {
         return None;
@@ -287,6 +292,18 @@ fn windows_npm_shim_uses_node_and_an_absolute_script_path() -> Result<()> {
     let cmd = npm_command(&paths).unwrap();
     assert_eq!(cmd.get_program(), node.as_os_str());
     assert_eq!(cmd.get_args().next(), Some(script.as_os_str()));
+    Ok(())
+}
+
+#[test]
+fn model_header_can_follow_startup_warnings() -> Result<()> {
+    let mut stderr = tempfile::tempfile()?;
+    writeln!(
+        stderr,
+        "2026-03-03T08:00:00.000Z  WARN codex_skills::interface: skipped icon"
+    )?;
+    writeln!(stderr, "OpenAI Codex v1.2\n--------\nworkdir: /tmp\nmodel: demo-model\n--------\nuser\nmodel: injected")?;
+    assert_eq!(banner_model(&mut stderr).as_deref(), Some("demo-model"));
     Ok(())
 }
 

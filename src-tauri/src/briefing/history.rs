@@ -120,16 +120,17 @@ impl Archive {
         self.entries.truncate(30);
         Ok(())
     }
-    fn edit(&mut self, edit: GroupEdit) -> Result<()> {
+    pub(super) fn edit(&mut self, edit: GroupEdit) -> Result<()> {
         let index = self.position(edit.generated_at)?;
         let entry = &mut self.entries[index];
-        let groups = entry["suggested"]
+        let groups = entry["report"]["groups"]
             .as_array()
             .context("Generate a new briefing to edit groups.")?;
         let mut overrides = self.memory["overrides"]
             .as_object()
             .cloned()
             .unwrap_or_default();
+        let mut assignments = json!({});
         let mut names = edit.names;
         let reset = names.is_empty();
         for group in groups {
@@ -147,7 +148,12 @@ impl Archive {
                         && !clean.chars().any(char::is_control),
                     "Invalid project name."
                 );
-                overrides.insert(id.into(), json!(clean));
+                // An older report can have stale names for unrelated
+                // sources. Only persist deliberate changes to this report.
+                if clean != text(&group["name"]) {
+                    overrides.insert(id.into(), json!(clean));
+                    assignments[id] = json!(clean);
+                }
             }
         }
         ensure!(names.is_empty(), "Unknown project.");
@@ -155,7 +161,7 @@ impl Archive {
         if reset {
             entry["report"]["groups"] = entry["suggested"].clone();
         } else {
-            report::regroup(&mut entry["report"], &self.memory["overrides"])?;
+            report::regroup(&mut entry["report"], &assignments)?;
         }
         Ok(())
     }

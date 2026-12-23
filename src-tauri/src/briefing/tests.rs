@@ -206,3 +206,37 @@ fn corrections_are_local_to_the_scope_and_reset_restores_suggestions() -> Result
     assert_eq!(edit(json!({}))?["reports"], original["reports"]);
     Ok(())
 }
+
+#[test]
+fn editing_an_older_group_keeps_newer_corrections_to_other_sources() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let b = board(&dir)?;
+    configure(&b, config())?;
+    let first = Local::now();
+    let second = first + Duration::minutes(1);
+    insert(&b, first, json!({}))?;
+    insert(&b, second, json!({}))?;
+    let mut a = Archive::load(&b, &config(), "")?;
+    for (time, names) in [
+        (second, json!({"api":"Warehouse","web":"Shop"})),
+        (first, json!({"api":"Shop","web":"Catalog"})),
+    ] {
+        a.edit(serde_json::from_value(
+            json!({"project":"","generatedAt":time.timestamp_millis(),"names":names}),
+        )?)?;
+    }
+    let mut snapshot = json!({});
+    a.context(
+        &mut snapshot,
+        &plan(&a, second + Duration::minutes(1), json!({}))?,
+    );
+    assert_eq!(
+        snapshot["overrides"],
+        json!({"api":"Warehouse","web":"Catalog"})
+    );
+    assert_eq!(
+        a.get(first.timestamp_millis())?["groups"][0]["name"],
+        "Shop"
+    );
+    Ok(())
+}

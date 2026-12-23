@@ -204,10 +204,14 @@ fn period_item(
         lane == "resolved"
     };
     // A completed turn or auto-resolution alone is never a completed outcome.
-    if resolved && at.is_none() {
+    let reopened = recent_events.iter().any(|e| e["event"] == "reopened");
+    let activity_only = resolved && at.is_none();
+    if activity_only && !reopened {
         return None;
     }
-    let status = if resolved {
+    let status = if activity_only {
+        "Activity recorded".into()
+    } else if resolved {
         if merge_at.is_some() {
             "Merged".into()
         } else {
@@ -224,16 +228,16 @@ fn period_item(
     } else {
         updated
     };
-    let title = if !window.historical && task["customTitle"].is_string() {
+    let title = if task["customTitle"].is_string() {
         &task["customTitle"]
     } else {
         &task["title"]
     };
     let mut item = json!({
         "id":task["id"], "title":clipped(title,240), "state":status,
-        "done":resolved,"changed":changed,"held":!newer && lane!="open" && !resolved,
+        "done":resolved && !activity_only,"changed":changed,"held":!newer && lane!="open" && !resolved,
         "at":at, "updatedAt":updated, "mergedAt":merged,"events":recent_events,
-        "reopened":recent_events.iter().any(|e|e["event"]=="reopened"),
+        "reopened":reopened,
     });
     if created.is_some_and(|t| range.contains(&t)) {
         item["createdAt"] = json!(created);
@@ -281,6 +285,7 @@ impl Board {
         let mut repositories = HashMap::new();
         let mut unverified = false;
         let mut candidates = vec![];
+        let since = self.since() as f64;
         // Build folder fallbacks only from verified sources within this grant.
         for task in self.store.tasks()? {
             if !self.settings.visible(&task)
@@ -297,7 +302,11 @@ impl Board {
                 continue;
             }
             if let (Some(repo), Some(folder)) = (
-                repository_name(&task),
+                // Match Store::recent and the sidebar. An unloaded repository
+                // must not change the folder key of a visible chat.
+                repository_name(&task).filter(|_| {
+                    task["later"] == true || task["updatedAt"].as_f64().unwrap_or_default() >= since
+                }),
                 task["projectFolder"].as_str().filter(|s| !s.is_empty()),
             ) {
                 repositories.insert(
@@ -608,7 +617,7 @@ mod tests {
         ] {
             b.store.put(&json!({
                 "id":id,"instanceId":"work","createdAt":created,"updatedAt":updated,
-                "threadId":id,"note":"undated note","title":"Test","project":"Demo"
+                "threadId":id,"note":"undated note","title":"private prompt","customTitle":"Test","project":"Demo"
             }))?;
         }
         b.store.put(&json!({
@@ -631,7 +640,13 @@ mod tests {
         assert_eq!(item["done"], true);
         assert_eq!(item["updatedAt"], 2500);
         assert_eq!(item["events"].as_array().unwrap().len(), 1);
-        for text in ["undated note", "Waiting for input", "Future PR"] {
+        assert!(items.iter().any(|t| t["title"] == "Test"));
+        for text in [
+            "private prompt",
+            "undated note",
+            "Waiting for input",
+            "Future PR",
+        ] {
             assert!(!data.to_string().contains(text));
         }
         Ok(())
@@ -780,6 +795,33 @@ mod tests {
             )?
             .finish();
         assert_eq!(remote["tasks"][0]["id"], "remote");
+        Ok(())
+    }
+
+    #[test]
+    fn unloaded_repository_does_not_hide_a_visible_folder_chat() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        b.store.put(&json!({"id":"old","instanceId":"work","projectFolder":"/workspace/demo","updatedAt":1,"repo":{"owner":"demo","name":"old"}}))?;
+        b.store.put(&json!({"id":"new","instanceId":"work","projectFolder":"/workspace/demo","updatedAt":now()/1000}))?;
+        let data = b
+            .briefing(&settings, "/workspace/demo", &live(), &Value::Null)?
+            .finish();
+        assert_eq!(data["tasks"][0]["id"], "new");
+        Ok(())
+    }
+
+    #[test]
+    fn reopened_then_auto_resolved_is_activity_not_delivery() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        b.store.put(&json!({"id":"again","instanceId":"work","autoResolve":{"state":"resolved"},
+            "resolutionEvents":[{"event":"reopened","at":now()-3000},{"event":"auto-resolved","at":now()-1000}]}))?;
+        let data = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        let item = &data["tasks"][0];
+        assert_eq!(item["state"], "Activity recorded");
+        assert_eq!(item["reopened"], true);
+        assert_eq!(item["changed"], true);
+        assert_eq!(item["done"], false);
+        assert!(item["at"].is_null());
         Ok(())
     }
 

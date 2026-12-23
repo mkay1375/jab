@@ -581,14 +581,20 @@ export function AutoPanel({
   );
 }
 
-export const briefingOff: BriefingSettings = {
+export const briefingOff: Required<BriefingSettings> = {
   instanceId: '',
   notes: false,
   chats: false,
   other: false,
+  model: '',
+  reasoning: 'medium',
+  style: 'concise',
+  group: true,
+  quiet: false,
 };
 
 export function BriefingPanel({
+  sameSources,
   active,
   generators,
   value,
@@ -596,6 +602,7 @@ export function BriefingPanel({
   saving,
 }: {
   active: boolean;
+  sameSources: boolean;
   generators: Instance[];
   value: BriefingSettings;
   onChange: (value: BriefingSettings) => void;
@@ -686,8 +693,12 @@ export function BriefingPanel({
         id="briefing-other"
         title="Include other instances"
         icon={<Layers className="icon" aria-hidden="true" />}
-        help="Include all currently syncing instances. Changes require a new selection."
-        disabled={saving || !selected}
+        help={
+          sameSources
+            ? 'Include all currently syncing instances. Changes require a new selection.'
+            : 'Save instance changes first, then select sharing again.'
+        }
+        disabled={saving || !selected || !sameSources}
         checked={value.other}
         onChange={(other) => onChange({ ...value, other })}
       />
