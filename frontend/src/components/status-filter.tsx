@@ -339,7 +339,7 @@ export function StatusFilter({
           {open && hasTags && <TagOptions query={query} setQuery={setQuery} />}
           <ManageButton beforeOpen={() => close()} />
           <label className="today">
-            <span>Today only</span>
+            <span>Hide older resolved chats</span>
             <input
               id="today-only"
               type="checkbox"

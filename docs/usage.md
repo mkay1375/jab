@@ -125,15 +125,15 @@ Within each project, cards are ordered by latest status change, newest first, wi
 
 ## Filters, views, and history
 
-The board title and Board/List switch share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in both views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Today only**, **Instances**, and the status choices; its badge counts active filter groups.
+The board title and Board/List switch share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in both views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
 
 ![Grouped controls and visible card actions with synthetic tasks](images/toolbar-controls-light.jpg)
 
-[View the filters in dark appearance](images/toolbar-filters-dark.jpg).
+[View the filters in dark appearance](images/toolbar-filters-dark.png).
 
 Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in both Board and List. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
 
-Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears its status, instance, and Today only selections. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
+Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears status and instance selections and turns off **Hide older resolved chats**. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
 
 Running tasks show elapsed time for the current turn beside **Codex running**, for example **2m 5s**. It updates every second in Board, List, and task details, and survives page refreshes. A new turn starts a new timer. Elapsed time is shown only when Codex supplies the current turn's start time.
 
@@ -158,7 +158,7 @@ the last known status change. The last activity timestamp is a fallback when a
 more specific timestamp is unavailable; creation dates are not used. These ages
 also update every second in Board, List, and task details.
 
-**Today only** is on by default. It shows chats last updated today in your Mac’s time zone, including chats in Resolved. Use **Load more** to fetch seven additional days of history and show older chats.
+**Hide older resolved chats** is on by default. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your Mac’s time zone, including those with an attached chat updated today. Use **Load more** to fetch seven additional days of history and show older chats.
 
 The first sync loads chats active today, using your Mac’s time zone. **Load more** expands the synced range by seven days, up to 365 days. Saved chat metadata and manual completion states remain available when older chats are loaded again. The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
 

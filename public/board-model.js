@@ -176,7 +176,7 @@ export function filterEntries(entries, { project = '', instance = '', origin = '
       && (!origin || Boolean(task.codexGenerated) === (origin === 'generated'))
       && (!attention || status.attention)
       && (statuses === null || statuses.includes(entryStatusKey(entry)))
-      && (!today || task.later || (Number.isFinite(task.updatedAt ?? task.createdAt)
+      && (!today || entry.lane !== 'resolved' || (Number.isFinite(task.updatedAt ?? task.createdAt)
         && day((task.updatedAt ?? task.createdAt) * 1000) === day(now))
         || entry.children?.some(child => day(child.task.updatedAt * 1000) === day(now)))
       && (task.id === pinned || !tagIds.length || (match === 'all'

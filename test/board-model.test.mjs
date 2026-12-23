@@ -161,20 +161,25 @@ test('combined filters preserve original project keys, and merged completion rul
   assert.equal(entries.find(e => e.task.id === 'merged').lane, 'resolved');
   assert.equal(entries.find(e => e.task.id === 'closed').lane, 'open');
   assert.deepEqual(filterEntries(entries, { project: '/a/jab', search: 'JAB', instance: 'business' }, now).map(e => e.task.id), ['active']);
-  assert.deepEqual(filterEntries(entries, { attention: true }, now).map(e => e.task.id), ['active']);
+  assert.deepEqual(filterEntries(entries, { attention: true }, now).map(e => e.task.id), ['active', 'closed']);
   assert.equal(filterEntries(entries, { today: false }, now).length, 3);
   assert.equal(groupProjects(filterEntries(entries, {}, now)).find(g => g.name === 'JAB').entries.length, 1);
 });
 
-test('Later tasks remain visible across days while keeping project and search filters', () => {
+test('Today limits only Resolved while preserving project and search filters', () => {
   const now = new Date(2026, 11, 3, 12);
   const yesterday = now.getTime() / 1000 - 86400;
   const entries = boardEntries({ tasks: [
     { id: 'later', project: 'alpha', title: 'Revisit this', later: true, updatedAt: yesterday },
     { id: 'open', project: 'alpha', updatedAt: yesterday },
+    { id: 'resolved', manualDone: true, updatedAt: yesterday },
+    { id: 'merged', pullState: 'merged', updatedAt: yesterday },
+    { id: 'parent', manualDone: true, updatedAt: yesterday },
+    { id: 'child', attachedParentId: 'parent', updatedAt: now.getTime() / 1000 },
   ] });
   assert.equal(entries[0].lane, 'later');
-  assert.deepEqual(filterEntries(entries, {}, now).map(e => e.task.id), ['later']);
+  assert.deepEqual(filterEntries(entries, {}, now).map(e => e.task.id), ['later', 'open', 'parent']);
+  assert.equal(filterEntries(entries, { today: false }, now).length, 5);
   assert.equal(filterEntries(entries, { project: 'beta' }, now).length, 0);
   assert.equal(filterEntries(entries, { search: 'unrelated' }, now).length, 0);
 });
@@ -222,17 +227,17 @@ test('status choices combine with other filters, preserve sorting, and distingui
   const entries = boardEntries({ tasks: [
     { id: 'new', title: 'Review table', project: 'demo', instanceId: 'desktop', codexStatus: 'Waiting for input', updatedAt: today, statusChangedAt: 300 },
     { id: 'held', title: 'Review table later', project: 'demo', instanceId: 'desktop', codexStatus: 'Last turn completed', later: true, updatedAt: today - 86400, statusChangedAt: 200 },
-    { id: 'old', title: 'Review table', project: 'demo', instanceId: 'desktop', codexStatus: 'Last turn completed', updatedAt: today - 86400 },
+    { id: 'old', title: 'Review table', project: 'demo', instanceId: 'desktop', codexStatus: 'Last turn completed', updatedAt: today - 86400, statusChangedAt: 50 },
     { id: 'other-instance', title: 'Review table', project: 'demo', instanceId: 'laptop', codexStatus: 'Last turn completed', updatedAt: today },
     { id: 'other-project', title: 'Review table', project: 'other', instanceId: 'desktop', codexStatus: 'Last turn completed', updatedAt: today },
     { id: 'running', title: 'Review table', project: 'demo', instanceId: 'desktop', codexStatus: 'Codex running', updatedAt: today, statusChangedAt: 100 },
   ] });
   const options = { project: 'demo', instance: 'desktop', search: 'table', statuses: ['attention', 'completed'] };
   const ids = filters => filterEntries(entries, filters, now).map(entry => entry.task.id);
-  assert.deepEqual(ids(options), ['new', 'held']);
+  assert.deepEqual(ids(options), ['new', 'held', 'old']);
   assert.deepEqual(ids({ ...options, attention: true }), ['new']);
   assert.deepEqual(ids({ ...options, statuses: [] }), []);
-  assert.deepEqual(ids({ ...options, statuses: null }), ['new', 'held', 'running']);
+  assert.deepEqual(ids({ ...options, statuses: null }), ['new', 'held', 'running', 'old']);
   assert.deepEqual(ids({ ...options, statuses: taskStatusFilters.map(status => status.id) }), ids({ ...options, statuses: null }));
   assert.deepEqual(ids({ ...options, statuses: ['invalid'] }), []);
 });
