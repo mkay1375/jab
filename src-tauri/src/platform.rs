@@ -25,7 +25,8 @@ pub mod handoff {
     pub fn prepare_wake(_: &[Value], _: &Value) -> Result<()> {
         bail!(UNAVAILABLE)
     }
-    pub fn create(_: &Value, _: &str, _: &str) -> Result<String> {
+    pub type Created = std::sync::Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
+    pub fn create(_: &Value, _: &str, _: &str, _: Created) -> Result<String> {
         bail!(UNAVAILABLE)
     }
     pub fn queue(_: &Value, _: &str, _: &str, _: &str, _: &str) -> Result<()> {

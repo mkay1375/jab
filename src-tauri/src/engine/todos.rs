@@ -40,7 +40,7 @@ pub(crate) enum TodoChange {
 pub(super) struct Handoff {
     prepare: fn(&[Value], &Value, &str) -> Result<()>,
     prepare_wake: fn(&[Value], &Value) -> Result<()>,
-    create: fn(&Value, &str, &str) -> Result<String>,
+    create: fn(&Value, &str, &str, handoff::Created) -> Result<String>,
     queue: fn(&Value, &str, &str, &str, &str) -> Result<()>,
     wake: fn(&Value, &str) -> Result<()>,
 }
@@ -58,7 +58,7 @@ fn valid(s: &str, max: usize) -> bool {
 }
 
 impl Engine {
-    pub(super) fn todo(&self, change: TodoChange, desktop: &Handoff) -> Result<Value> {
+    pub(super) fn todo(self: &Arc<Self>, change: TodoChange, desktop: &Handoff) -> Result<Value> {
         let mut b = self.lock();
         match change {
             TodoChange::Save {
@@ -75,7 +75,8 @@ impl Engine {
                     "Invalid Todo ID."
                 );
                 ensure!(
-                    b.store.row(&id)?.is_none()
+                    !b.active_handoffs.contains_key(&id)
+                        && b.store.row(&id)?.is_none()
                         && Draft::load(&b, &id)?.is_none_or(|d| d.status == Status::Draft),
                     "Conflict: this Todo can no longer be edited."
                 );
@@ -108,7 +109,6 @@ impl Engine {
                     target: destination(p),
                     status: Status::Draft,
                     thread_id: None,
-                    started_at: None,
                     error: None,
                 }
                 .save(&b, &prompt)?;
@@ -116,7 +116,7 @@ impl Engine {
             TodoChange::Delete { id } => {
                 let draft = Draft::find(&b, &id)?;
                 ensure!(
-                    draft.status != Status::Sending,
+                    !b.active_handoffs.contains_key(&id),
                     "Conflict: this Todo is being sent."
                 );
                 // Deleting a local draft never cancels a submission in Codex.
@@ -135,12 +135,45 @@ impl Engine {
         b.snapshot()
     }
 
-    fn handoff(&self, id: &str, wake_only: bool, desktop: &Handoff) -> Result<Value> {
-        let mut b = self.lock();
+    fn record_thread(&self, id: &str, attempt: Uuid, thread: &str) -> Result<()> {
+        let b = self.lock();
+        // A timed-out helper must never modify a later attempt.
+        ensure!(
+            b.active_handoffs.get(id) == Some(&attempt),
+            "Todo start expired."
+        );
         let mut d = Draft::find(&b, id)?;
+        let p = d.profile(&b)?;
+        ensure!(
+            d.status == Status::Draft
+                && d.thread_id.is_none()
+                && b.store
+                    .task_id(&environment(p), &d.instance_id, thread)?
+                    .is_none()
+                && !b
+                    .drafts()?
+                    .iter()
+                    .any(|other| other.instance_id == d.instance_id
+                        && other.thread_id.as_deref() == Some(thread)),
+            "This chat is already linked. Check Codex before trying again."
+        );
+        // Persist the native ID as soon as thread/start replies. Naming or
+        // shutting down the creator can still fail before a queue attempt.
+        d.status = Status::Created;
+        d.thread_id = Some(thread.into());
+        d.error = None;
+        d.persist(&b)
+    }
+
+    fn handoff(self: &Arc<Self>, id: &str, wake_only: bool, desktop: &Handoff) -> Result<Value> {
+        let mut b = self.lock();
+        let d = Draft::find(&b, id)?;
+        ensure!(
+            !b.active_handoffs.contains_key(id),
+            "Conflict: this Todo is being sent."
+        );
         let p = d.profile(&b)?.clone();
         let profiles = b.profiles.clone();
-        let mut outcome = d.status;
         let prompt = if wake_only {
             ensure!(
                 matches!(d.status, Status::Queued | Status::Uncertain) && d.thread_id.is_some(),
@@ -149,61 +182,73 @@ impl Engine {
             None
         } else {
             ensure!(
-                d.status == Status::Draft && d.thread_id.is_none(),
+                matches!(d.status, Status::Draft | Status::Created),
                 "Conflict: this Todo has already been submitted."
             );
             Some(d.prompt(&b)?)
         };
 
-        // This reservation also prevents profile changes during external I/O.
-        // No process needs the board's mutex or a SQLite transaction held open.
-        d.status = Status::Sending;
-        d.error = None;
-        d.persist(&b)?;
+        // Don't persist a busy flag. The last durable state always describes
+        // the next safe action even if the final write fails or JAB quits.
+        let attempt = Uuid::new_v4();
+        b.active_handoffs.insert(id.to_owned(), attempt);
         self.publish(&mut b);
         drop(b);
+        let mut queued = false;
         let result = (|| -> Result<()> {
-            if let Some(prompt) = prompt {
+            let thread = if let Some(prompt) = prompt {
                 (desktop.prepare)(&profiles, &p, &d.cwd)?;
-                d.started_at = Some(now() / 1000);
-                let thread = (desktop.create)(&p, &d.cwd, &d.title)?;
+                d.profile(&self.lock())?;
+                let thread = if let Some(thread) = &d.thread_id {
+                    thread.clone()
+                } else {
+                    let engine = self.clone();
+                    let key = id.to_owned();
+                    (desktop.create)(
+                        &p,
+                        &d.cwd,
+                        &d.title,
+                        Arc::new(move |thread| engine.record_thread(&key, attempt, thread)),
+                    )?
+                };
                 {
                     let b = self.lock();
+                    let mut created = Draft::find(&b, id)?;
+                    created.profile(&b)?;
                     ensure!(
-                        b.store
-                            .task_id(&environment(&p), &d.instance_id, &thread)?
-                            .is_none()
-                            && !b
-                                .drafts()?
-                                .iter()
-                                .any(|other| other.instance_id == d.instance_id
-                                    && other.thread_id.as_ref() == Some(&thread)),
-                        "This chat is already linked. Check Codex before trying again."
+                        created.status == Status::Created
+                            && created.thread_id.as_ref() == Some(&thread),
+                        "Conflict: the new chat could not be verified."
                     );
-                    // Keep the native ID durable *before* attempting to queue.
-                    // A missing acknowledgement can never authorize a resend.
-                    d.thread_id = Some(thread.clone());
-                    d.persist(&b)?;
+                    // Commit the reservation *before* handing over the prompt.
+                    // Even a lost acknowledgement can only be followed by a wake.
+                    created.status = Status::Uncertain;
+                    created.error = None;
+                    created.persist(&b)?;
                 }
-                outcome = Status::Uncertain;
                 (desktop.queue)(&p, &d.cwd, &thread, &d.id, &prompt)?;
-                outcome = Status::Queued;
+                queued = true;
+                thread
             } else {
                 (desktop.prepare_wake)(&profiles, &p)?;
-            }
-            (desktop.wake)(&p, d.thread_id.as_deref().context("Missing chat ID.")?)
+                d.thread_id.clone().context("Missing chat ID.")?
+            };
+            d.profile(&self.lock())?;
+            (desktop.wake)(&p, &thread)
         })();
 
         let mut b = self.lock();
-        if outcome == Status::Draft {
-            d.thread_id = None;
-            d.started_at = None;
-        }
-        d.status = outcome;
-        d.error = result.err().map(|e| e.to_string());
-        d.persist(&b)?;
+        b.active_handoffs.remove(id);
+        let saved = Draft::find(&b, id).and_then(|mut latest| {
+            if queued {
+                latest.status = Status::Queued;
+            }
+            latest.error = result.err().map(|e| e.to_string());
+            latest.persist(&b)
+        });
         self.publish(&mut b);
         self.refresh();
+        saved?;
         b.snapshot()
     }
 }

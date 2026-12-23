@@ -138,24 +138,11 @@ impl Engine {
                     let send = send.clone();
                     let drafts = &drafts;
                     scope.spawn(move || {
-                        let scan_since = drafts::scan_since(drafts, p, since);
-                        let mut result = if p["distro"].is_string() {
+                        let result = if p["distro"].is_string() {
                             wsl::discover(p, since)
                         } else {
-                            discovery::discover(p, scan_since)
+                            discovery::discover(p, since, &drafts::outstanding(drafts, p))
                         };
-                        if scan_since < since {
-                            if let Ok(rows) = &mut result {
-                                rows.retain(|row| {
-                                    row["updatedAt"].as_i64().is_some_and(|t| t >= since)
-                                        || drafts.iter().any(|d| {
-                                            d.instance_id == p["id"]
-                                                && d.thread_id.as_deref()
-                                                    == row["threadId"].as_str()
-                                        })
-                                });
-                            }
-                        }
                         let _ = send.send((p, result));
                     });
                 }
@@ -308,9 +295,7 @@ impl Engine {
             }
             "instances" => {
                 ensure!(
-                    !b.drafts()?
-                        .iter()
-                        .any(|d| d.status == drafts::Status::Sending),
+                    b.active_handoffs.is_empty(),
                     "Conflict: wait for Todo handoff to finish before changing instances."
                 );
                 let saved = platform::validate_profiles(&b.profiles, &v)?;

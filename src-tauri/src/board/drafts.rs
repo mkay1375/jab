@@ -7,7 +7,7 @@ use super::*;
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Status {
     Draft,
-    Sending,
+    Created,
     Queued,
     Uncertain,
 }
@@ -23,14 +23,25 @@ pub(crate) struct Draft {
     pub status: Status,
     pub error: Option<String>,
     pub thread_id: Option<String>,
-    pub started_at: Option<i64>,
     pub target: Value,
 }
 
 // A custom instance or a local override can change its destination without
 // changing its ID. Never reinterpret consent to an earlier destination.
 pub(crate) fn destination(p: &Value) -> Value {
-    json!([p["home"], p["profile"], p["distro"], p["socket"]])
+    let paths = json!([p["home"], p["profile"], p["distro"], p["socket"]]);
+    #[cfg(target_os = "macos")]
+    if p["distro"].is_null() {
+        use std::os::unix::fs::MetadataExt;
+        // Follow symlinks. Replacing a directory at the same path or
+        // redirecting a profile must require saving the destination again.
+        let identity = |path: &Value| {
+            let dir = std::fs::metadata(path.as_str()?).ok()?;
+            Some((dir.dev(), dir.ino()))
+        };
+        return json!([paths, identity(&p["home"]), identity(&p["profile"])]);
+    }
+    paths
 }
 
 fn key(id: &str) -> String {
@@ -92,6 +103,7 @@ impl Draft {
     }
 
     fn snapshot(&self, b: &Board) -> Value {
+        let active = b.active_handoffs.contains_key(&self.id);
         let profile = self.profile(b);
         let error = profile
             .as_ref()
@@ -99,14 +111,16 @@ impl Draft {
             .map(|e| e.to_string())
             .or_else(|| self.error.clone());
         // Do not open the just-created chat before the writer has exited.
-        let open = match (self.status, profile, &self.thread_id) {
-            (Status::Queued | Status::Uncertain, Ok(p), Some(id)) => platform::chat_link(p, id),
+        let open = match (active, self.status, profile, &self.thread_id) {
+            (false, Status::Queued | Status::Uncertain, Ok(p), Some(id)) => {
+                platform::chat_link(p, id)
+            }
             _ => Value::Null,
         };
         json!({
             "id":self.id,"title":self.title,"instanceId":self.instance_id,
-            "cwd":self.cwd,"note":self.note,"status":self.status,
-            "error":error,"openUrl":open
+            "cwd":self.cwd,"note":self.note,"status":if active {json!("sending")} else {json!(self.status)},
+            "error":error.filter(|_| !active),"openUrl":open
         })
     }
 }
@@ -132,41 +146,15 @@ impl Board {
     pub(super) fn draft_snapshot(&self) -> Result<Vec<Value>> {
         Ok(self.drafts()?.iter().map(|d| d.snapshot(self)).collect())
     }
-
-    // Before reserving a queue operation we never transmit the prompt. After
-    // reservation, only observation and a user-requested wake are safe.
-    pub(super) fn recover_drafts(&self) -> Result<()> {
-        for mut d in self.drafts()? {
-            if d.status == Status::Sending {
-                let (state, message) = if d.thread_id.is_some() {
-                    (
-                        Status::Uncertain,
-                        "JAB closed during handoff. Check the chat in Codex before retrying wake.",
-                    )
-                } else {
-                    (
-                        Status::Draft,
-                        "JAB closed before the prompt was queued. Check Codex for an empty chat.",
-                    )
-                };
-                d.status = state;
-                d.error = Some(message.into());
-                d.persist(self)?;
-            }
-        }
-        Ok(())
-    }
 }
 
-// The normal scan starts at local midnight. Widen it only for yesterday's
-// outstanding handoffs and only as far as the earliest such reservation.
-// Old unresolved drafts must not cause unbounded history scans.
-pub(crate) fn scan_since(drafts: &[Draft], profile: &Value, since: i64) -> i64 {
+// Include unconfirmed thread IDs no matter when the chat was queued. Never
+// expand discovery of unrelated conversations beyond the user's history window.
+pub(crate) fn outstanding<'a>(drafts: &'a [Draft], profile: &Value) -> Vec<&'a str> {
     let source = destination(profile);
     drafts
         .iter()
-        .filter(|d| d.thread_id.is_some() && d.instance_id == profile["id"] && d.target == source)
-        .filter_map(|d| d.started_at)
-        .filter(|&start| start >= since - 25 * 3600)
-        .fold(since, i64::min)
+        .filter(|d| d.instance_id == profile["id"] && d.target == source)
+        .filter_map(|d| d.thread_id.as_deref())
+        .collect()
 }

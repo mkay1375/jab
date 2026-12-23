@@ -21,10 +21,11 @@ const FAKE: Handoff = Handoff {
         assert_eq!(p["id"], "demo");
         Ok(())
     },
-    create: |p, cwd, title| {
+    create: |p, cwd, title, created| {
         assert_eq!(p["id"], "demo");
         assert_eq!(cwd, CWD);
         assert_eq!(title, "Review request");
+        created(THREAD)?;
         Ok(THREAD.into())
     },
     queue: |p, cwd, thread, id, prompt| {
@@ -68,15 +69,15 @@ fn save(e: &Arc<Engine>, id: &str) -> Result<Value> {
     )
 }
 
-fn send(e: &Engine, f: &Handoff) -> Result<Value> {
+fn send(e: &Arc<Engine>, f: &Handoff) -> Result<Value> {
     e.todo(TodoChange::Send { id: ID.into() }, f)
 }
 
-fn wake(e: &Engine) -> Result<Value> {
+fn wake(e: &Arc<Engine>) -> Result<Value> {
     e.todo(
         TodoChange::Wake { id: ID.into() },
         &Handoff {
-            create: |_, _, _| panic!("must not create another thread"),
+            create: |_, _, _, _| panic!("must not create another thread"),
             queue: |_, _, _, _, _| panic!("must not resubmit"),
             ..FAKE
         },
@@ -140,7 +141,7 @@ fn reserves_before_io_then_links_exact_session_atomically() -> Result<()> {
     let queued = send(
         &e,
         &Handoff {
-            create: |p, cwd, title| {
+            create: |p, cwd, title, created| {
                 let e = OWNER.get().unwrap().upgrade().unwrap();
                 let b = e.state.try_lock().unwrap();
                 merge(&b, 0, Some(0), "Activity unavailable")?;
@@ -153,14 +154,15 @@ fn reserves_before_io_then_links_exact_session_atomically() -> Result<()> {
                     .unwrap_err()
                     .to_string()
                     .starts_with("Conflict:"));
-                (FAKE.create)(p, cwd, title)
+                (FAKE.create)(p, cwd, title, created)
             },
             queue: |p, cwd, thread, id, prompt| {
                 let e = OWNER.get().unwrap().upgrade().unwrap();
                 let b = e.state.try_lock().unwrap();
                 let d = Draft::find(&b, ID)?;
                 assert_eq!(d.thread_id.as_deref(), Some(THREAD));
-                assert!(d.status == Status::Sending);
+                assert!(d.status == Status::Uncertain);
+                assert_eq!(b.snapshot()?["drafts"][0]["status"], "sending");
                 merge(&b, 0, Some(1), "Codex running")?;
                 assert!(b.store.tasks()?.is_empty());
                 (FAKE.queue)(p, cwd, thread, id, prompt)
@@ -254,22 +256,16 @@ fn recover_both_sides_of_queue_reservation_and_check_destination() -> Result<()>
     save(&e, ID)?;
     save(&e, &another)?;
     {
-        let b = e.lock();
-        for mut d in b.drafts()? {
-            d.status = Status::Sending;
-            if d.id == ID {
-                d.thread_id = Some(THREAD.into());
-                d.started_at = Some(10_000);
-            }
-            d.persist(&b)?;
-        }
+        let mut b = e.lock();
+        b.active_handoffs.insert(another.clone(), Uuid::new_v4());
+        b.active_handoffs.insert(ID.into(), Uuid::new_v4());
+        let mut d = Draft::find(&b, ID)?;
+        d.status = Status::Uncertain;
+        d.thread_id = Some(THREAD.into());
+        d.persist(&b)?;
         let drafts = b.drafts()?;
-        assert_eq!(drafts::scan_since(&drafts, &b.profiles[0], 10_010), 10_000);
-        assert_eq!(drafts::scan_since(&drafts, &b.profiles[1], 10_010), 10_010);
-        assert_eq!(
-            drafts::scan_since(&drafts, &b.profiles[0], 200_000),
-            200_000
-        );
+        assert_eq!(drafts::outstanding(&drafts, &b.profiles[0]), vec![THREAD]);
+        assert!(drafts::outstanding(&drafts, &b.profiles[1]).is_empty());
     }
     drop(e);
     let e = open(dir.path())?;
@@ -301,5 +297,102 @@ fn recover_both_sides_of_queue_reservation_and_check_destination() -> Result<()>
     wake(&e)?;
     merge(&e.lock(), 0, Some(1), "Last turn completed")?;
     assert_eq!(e.lock().find(ID)?["note"], "Local note");
+    Ok(())
+}
+
+#[test]
+fn naming_failure_keeps_the_chat_and_only_queues_once_after_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    let saved = send(
+        &e,
+        &Handoff {
+            create: |_, _, _, created| {
+                created(THREAD)?;
+                anyhow::bail!("Could not name this chat")
+            },
+            queue: |_, _, _, _, _| panic!("creator failed"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(saved["drafts"][0]["status"], "created");
+    assert!(wake(&e).is_err());
+    assert!(save(&e, ID).is_err());
+    drop(e);
+    let e = open(dir.path())?;
+    merge(&e.lock(), 0, Some(0), "Activity unavailable")?;
+    assert!(e.lock().store.tasks()?.is_empty());
+    let sent = send(
+        &e,
+        &Handoff {
+            create: |_, _, _, _| panic!("must reuse the same thread"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(sent["drafts"][0]["status"], "queued");
+    assert!(send(&e, &FAKE).is_err());
+    Ok(())
+}
+
+#[test]
+fn failed_final_writes_release_the_reservation_without_a_restart() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    e.lock().store.db.execute_batch(
+        "CREATE TRIGGER final_write BEFORE INSERT ON settings
+         WHEN NEW.key GLOB 'codex-draft/*' AND json_extract(NEW.payload,'$.status') IN ('draft','queued')
+         BEGIN SELECT RAISE(FAIL, 'test write failure'); END;"
+    )?;
+    assert!(send(
+        &e,
+        &Handoff {
+            prepare: |_, _, _| anyhow::bail!("Missing profile"),
+            ..FAKE
+        }
+    )
+    .is_err());
+    assert_eq!(e.lock().snapshot()?["drafts"][0]["status"], "draft");
+    assert!(send(&e, &FAKE).is_err());
+    assert!(e.lock().active_handoffs.is_empty());
+    assert_eq!(e.lock().snapshot()?["drafts"][0]["status"], "uncertain");
+    e.lock()
+        .store
+        .db
+        .execute_batch("DROP TRIGGER final_write;")?;
+    assert!(send(&e, &FAKE).is_err());
+    wake(&e)?;
+    merge(&e.lock(), 0, Some(1), "Codex running")?;
+    assert_eq!(e.lock().find(ID)?["note"], "Local note");
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn changing_symlink_targets_invalidates_saved_and_queued_destinations() -> Result<()> {
+    use std::{fs, os::unix::fs::symlink};
+    for field in ["home", "profile"] {
+        let dir = tempfile::tempdir()?;
+        let e = open(dir.path())?;
+        let a = tempfile::tempdir()?;
+        let b = tempfile::tempdir()?;
+        let alias = dir.path().join("account");
+        symlink(a.path(), &alias)?;
+        e.lock().profiles[0][field] = json!(alias);
+        save(&e, ID)?;
+        fs::remove_file(&alias)?;
+        symlink(b.path(), &alias)?;
+        assert!(send(&e, &FAKE).is_err());
+        fs::remove_file(&alias)?;
+        symlink(a.path(), &alias)?;
+        send(&e, &FAKE)?;
+        fs::remove_file(&alias)?;
+        symlink(b.path(), &alias)?;
+        assert!(wake(&e).is_err());
+        let b = e.lock();
+        assert!(drafts::outstanding(&b.drafts()?, &b.profiles[0]).is_empty());
+        assert!(b.snapshot()?["drafts"][0]["openUrl"].is_null());
+    }
     Ok(())
 }

@@ -52,6 +52,9 @@ pub struct Board {
     pub store: Store,
     pub(crate) tag_cache: std::cell::OnceCell<Vec<crate::tags::SnapshotTag>>,
     pub profiles: Vec<Value>,
+    // In-flight work is process-local. Durable draft states are always safe
+    // to show again after a crash or a failed final SQLite write.
+    pub(crate) active_handoffs: HashMap<String, Uuid>,
     pub settings: Settings,
     pub revision: u64,
     pub days: u64,
@@ -146,7 +149,8 @@ impl Board {
                 store.put(&task)?;
             }
         }
-        let board = Self {
+        Ok(Self {
+            active_handoffs: HashMap::new(),
             store,
             profiles,
             settings,
@@ -158,9 +162,7 @@ impl Board {
             github: false,
             pull_checks: HashMap::new(),
             tag_cache: Default::default(),
-        };
-        board.recover_drafts()?;
-        Ok(board)
+        })
     }
     pub fn since(&self) -> i64 {
         Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
@@ -320,7 +322,9 @@ impl Board {
         // Defer this instance's merge until the reservation is bound. The
         // handoff always schedules a refresh, including on failure.
         if pending.iter().any(|d| {
-            d.instance_id == p["id"] && d.thread_id.is_none() && d.status == drafts::Status::Sending
+            d.instance_id == p["id"]
+                && d.thread_id.is_none()
+                && self.active_handoffs.contains_key(&d.id)
         }) {
             return Ok(result);
         }
@@ -390,7 +394,7 @@ impl Board {
                             | "Last turn failed"
                             | "Last turn completed"
                     );
-                if draft.status == drafts::Status::Sending || !started {
+                if self.active_handoffs.contains_key(&draft.id) || !started {
                     continue;
                 }
                 if old["customTitle"].is_null() {
