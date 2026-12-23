@@ -6,6 +6,60 @@ fn request(engine: &Arc<Engine>, command: &str, id: &str, body: Value) -> Result
     engine.execute(command, input)
 }
 #[test]
+fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true,"name":"Demo"});
+    b.profiles = vec![p.clone()];
+    let today = b.since();
+    let older = today - 1;
+    let chat = |thread: &str, at: i64| json!({"threadId":thread,"updatedAt":at});
+    b.merge(
+        &p,
+        vec![
+            chat("cached", older),
+            chat("held", older),
+            chat("custom", older),
+            chat("current", today),
+        ],
+        &HashMap::new(),
+    )?;
+    for (thread, column) in [("held", "later"), ("custom", "custom-review")] {
+        let mut task = b.find(&format!("demo-{thread}"))?;
+        crate::columns::place(&mut task, column);
+        b.store.put(&task)?;
+    }
+    assert_eq!(b.visible()?.len(), 3);
+    b.load_more_history()?;
+    let cached = b.find("demo-cached")?;
+    assert_eq!(b.task_column(&cached), "resolved");
+    assert!(cached["resolutionEvents"].is_null());
+    let rows = vec![
+        chat("new", older),
+        chat("fresh", today),
+        chat("held", older),
+        chat("custom", older),
+    ];
+    b.merge(&p, rows.clone(), &index(b.visible()?))?;
+    for (thread, column) in [
+        ("new", "resolved"),
+        ("fresh", "open"),
+        ("current", "open"),
+        ("held", "later"),
+        ("custom", "custom-review"),
+    ] {
+        assert_eq!(b.task_column(&b.find(&format!("demo-{thread}"))?), column);
+    }
+    let mut reopened = b.find("demo-new")?;
+    crate::columns::place(&mut reopened, "open");
+    b.store.put(&reopened)?;
+    b.load_more_history()?;
+    b.merge(&p, rows, &index(b.visible()?))?;
+    assert_eq!(b.task_column(&b.find("demo-new")?), "open");
+    Ok(())
+}
+
+#[test]
 fn legacy_short_answer_examples() -> Result<()> {
     let cases: Vec<Value> = serde_json::from_str(include_str!(
         "../../../frontend/e2e/contracts/auto-resolve.json"

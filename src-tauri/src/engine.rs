@@ -289,7 +289,7 @@ impl Engine {
                 self.refresh();
             }
             "history_more" => {
-                b.days = (b.days + 7).min(365);
+                b.load_more_history()?;
                 self.refresh();
             }
             "refresh" => {
