@@ -12,7 +12,26 @@ On Windows and Linux, task clicks open details. Saved projects without a targete
 
 To receive alerts, open **Board settings → General**, turn on **Desktop notifications** and save. Notifications are off by default. They omit conversation titles, paths and messages. If alerts do not appear, check System Settings → Notifications.
 
-A chat appears in **Open** when the board discovers it. When GitHub confirms its linked PR was closed or merged, it shows a cancellable countdown before moving to **Resolved**. In **Board settings → Auto-resolve → Countdown, limits and PRs**, turn off **Auto-resolve closed or merged PRs** to keep these tasks open. This option is on by default and covers both merged PRs and PRs closed without merging. Turning it off cancels pending PR countdowns and prevents quick-answer rules from resolving closed or merged PR tasks; tasks already marked or auto-resolved stay resolved. Completed answers that take less than two minutes get a 30-second progress bar by default before moving to **Resolved** automatically; use **Cancel** to keep one in **Open**. In **Board settings**, you can change the countdown (1–3600 seconds), set the short-task limit (1–86400 seconds, default 120), set the maximum user messages per session (0–1000000, default 3), or disable auto-resolve. Sessions with more than the configured message count stay open even when their latest answer is quick; closed or merged PRs still qualify regardless of message count when their option is enabled. Set the maximum to 0 to keep user conversations open. Lowering it cancels time-based countdowns that exceed the new limit. Existing saved countdown preferences are preserved. Settings persist across restarts. Delay changes apply to new countdowns; disabling cancels pending countdowns.
+A new chat from today appears in **Open** when the board discovers it. When GitHub confirms its linked PR was closed or merged, it shows a cancellable countdown before moving to **Resolved**. In **Board settings → Auto-resolve → Countdown, limits and PRs**, turn off **Auto-resolve closed or merged PRs** to keep these tasks open. This option is on by default and covers both merged PRs and PRs closed without merging. Turning it off cancels pending PR countdowns and prevents quick-answer rules from resolving closed or merged PR tasks; tasks already marked or auto-resolved stay resolved. Completed answers that take less than two minutes get a 30-second progress bar by default before moving to **Resolved** automatically; use **Cancel** to keep one in **Open**. In **Board settings**, you can change the countdown (1–3600 seconds), set the short-task limit (1–86400 seconds, default 120), set the maximum user messages per session (0–1000000, default 3), or disable auto-resolve. Sessions with more than the configured message count stay open even when their latest answer is quick; closed or merged PRs still qualify regardless of message count when their option is enabled. Set the maximum to 0 to keep user conversations open. Lowering it cancels time-based countdowns that exceed the new limit. Existing saved countdown preferences are preserved. Settings persist across restarts. Delay changes apply to new countdowns; disabling cancels pending countdowns.
+
+## Todos
+
+1. Choose **Todos → New Todo**. Give the task a title, choose a Codex instance and project, and write the first prompt. Use **Private note** for a reminder you want to keep on the board.
+2. Choose **Save Todo**. You can edit or delete the draft in **Todos**. Saving sends nothing to Codex.
+3. On macOS, check the instance and folder, then choose **Start in Codex**. JAB sends the title and prompt to a new chat. Codex Desktop runs the task without an extra Enter press. The temporary command-line helpers exit before JAB asks Desktop to start.
+4. Once JAB sees the first message or turn, the Todo becomes a task with your title and note. Open the task in Codex to continue that conversation or respond to approval requests. JAB links by instance and chat ID, so identical prompts can start separate tasks.
+
+![Saving a Todo with an instance and project selected](images/todo-editor.png)
+
+The private note stays out of the initial prompt. Once the Todo becomes a task, the usual settings for sharing task notes with MCP and daily briefings apply.
+
+**If setup stops after creating a chat**, choose **Queue prompt** to send the first message in that same chat. This action is available only when JAB knows it has never attempted to queue the prompt.
+
+**If a Todo stays queued**, use **Open in Codex** to check the linked chat. **Retry wake** asks Desktop to pick up that same chat without resending the prompt. After an interrupted handoff JAB may be unable to confirm whether Codex received the prompt. Use **View Todo** to recover the text and check the chat before submitting anything manually. If the chat becomes active without a receipt, JAB keeps the original Todo for review and leaves the private note off the card. Deleting the Todo removes the local copy and cannot cancel work in Codex.
+
+![Saved and queued Todos in dark appearance](images/todos-dark.png)
+
+Starting a Todo requires an enabled local macOS instance, a project known to that instance, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Open the selected desktop profile once before saving the Todo. If you saved it earlier, edit and save it again after setup. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If you configured an App Server socket, it must be reachable to check the chat before sending. Avoid using the new chat until the handoff completes. Codex checks for activity and accepts the submission in separate steps. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
 
 ## Codex-generated chats
 
@@ -28,17 +47,33 @@ In **Auto-resolve**, the two switches work independently. You can keep your chat
 
 Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. On Windows, JAB also recognizes a global npm installation with Node on PATH. WSL instances can contribute context when enabled but cannot run the briefing.
 
-Select **Daily briefing** in the sidebar and choose **Generate**. A selected sidebar project narrows the report. Other board filters do not apply. JAB uses cached tasks, so use **Load more history** on the task board first if yesterday is missing. Custom and overridden homes need a fresh sync after upgrading. No database migration or historical reconstruction is required.
+Choose a **Model** and **Reasoning effort** in the same panel. Auto uses the CLI default. JAB reads the selected instance’s cached model list when available. Choose **Custom model ID** if a supported model is missing. The default effort is Medium. The report shows the CLI-reported model when available, otherwise the requested model or Auto. Changing model, effort or display settings preserves history.
 
-- **Done yesterday** uses the previous local calendar day. JAB checks merge times and manual resolutions recorded since this version. Completed turns and automatically closed tasks alone do not prove delivery.
-- **Still open** includes carryover and work on hold. Missing reasons are marked unknown.
-- **What’s next** ranks up to three actions. Confirmed means an explicit request, Likely indicates an inference and Suggested is tentative. Use **View evidence** to check the source. Task details are available for loaded tasks.
+### Choose a period
 
-Generation sends board titles (which may come from the first user message for unnamed chats), project and instance names, statuses, recent resolution events and PR details to Codex through the chosen account. Notes, recent chat excerpts and including other syncing instances are separate opt-ins. Changing the participating homes or enabled sources can require selecting the generator again. The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation can consume Codex usage. It never replies to an existing chat.
+Select **Daily briefing → New briefing**. **Since last briefing** covers changes since the last successful regular snapshot for the same sidebar project and sharing choices. The first run covers 24 hours. **All projects** has its own history. Other board filters do not apply.
 
-JAB includes up to 60 tasks, prioritizing recorded completions and requests or failures, then recent activity. Optional notes are limited to 600 characters each. Chat context takes up to two messages of 600 characters each from up to 12 unfinished tasks. Check warnings for incomplete context.
+- Use **Yesterday**, **Last 24 hours**, **Last 7 days** or **Custom dates** for a separate recap. Custom dates include both local calendar days through the end date or the current time, whichever comes first. Recaps and failed runs leave the regular starting point unchanged.
+- Leave **Include earlier requests** on to see decisions still waiting for input. Switch it off to focus on changes in the period.
+- **Regenerate briefing** refreshes the latest regular briefing from its original start through now. Regenerating a recap or older report keeps its period fixed. A successful regeneration replaces only the selected entry. The date control lists saved runs, including multiple briefings from one day.
 
-**Copy** copies Markdown. The date control opens earlier reports for the same project and settings. JAB stores up to 30 reports across all scopes in its private database, including source evidence. Changing settings or turning briefings off hides previous reports without deleting them. Regenerating replaces today’s matching report only after success.
+Use **Load more history** on the board if coverage is incomplete. JAB compares cached task states between regular runs and checks dated activity, including recorded merges, manual resolutions and reopenings. Historical reports cannot reconstruct every earlier state. They omit undated notes and recent chat excerpts when the period ends in the past. A finished turn or closed PR alone does not establish delivery.
+
+### Read and adjust the report
+
+**Project updates** summarizes related work across Codex workspaces. Expand a project for task details. **Detailed** opens changed projects by default. **Show unchanged projects** expands the quiet list. **Needs your input** highlights up to three requests or significant blockers. Select **View evidence** to check a source. **Copy** copies the concise report as Markdown.
+
+Choose **Grouped by Codex** to correct assignments. Use the same name to merge projects, or a different name to split them. Edits apply to this report and future grouped briefings for this scope. The task board stays unchanged. After a split or merge, JAB shows counts until the next generation can summarize the new groups. **Reset** restores the original suggestions for this report. Turn off **Group related projects** to keep Codex projects separate.
+
+### Data and history
+
+Generation can consume Codex usage. For multiple projects, automatic grouping runs a separate pass over project names, repository names and work titles. JAB represents every eligible project before sampling details for the summary. It sends task titles (which may come from the first user message for unnamed chats), instance names, statuses, events, PR details, group names and relevant prior briefing context through the chosen account. Notes, recent chat excerpts and including other syncing instances require separate opt-ins. JAB can include up to 60 notes and two messages per chat from up to 12 unfinished tasks, each clipped to 600 characters. Check the report for coverage warnings.
+
+The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation never posts to an existing chat. JAB stores up to 30 reports across all scopes in its private database, including source evidence and comparison snapshots. Changing sharing choices or turning briefings off hides previous reports. Changing enabled sources or homes can require selecting the generator again.
+
+For very large reports, the MCP tool returns a shorter response marked `truncated` with task counts. Open the saved briefing in JAB for the full list.
+
+Existing reports remain readable without a migration. The latest matching legacy report supplies a starting timestamp. Use **New briefing** for reports created before JAB recorded time ranges.
 
 [Desktop briefing](images/daily-briefing.png) · [Narrow dark view](images/briefing-mobile.png) · [Briefing settings](images/briefing-settings.png)
 
@@ -69,7 +104,7 @@ Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or
 
 [View project search results ordered by recent activity](images/project-finder.png).
 
-Start conversations and respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
+You can also [start a saved Todo](#todos) on macOS. Respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
 
 **Open Terminal** on a task card, list row, or in task details opens macOS Terminal in that task’s saved working directory, including its worktree. The folder must still exist on the Mac.
 
@@ -125,15 +160,15 @@ Within each project, cards are ordered by latest status change, newest first, wi
 
 ## Filters, views, and history
 
-The board title and Board/List switch share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in both views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Today only**, **Instances**, and the status choices; its badge counts active filter groups.
+The board title and Board/List switch share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in both views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
 
 ![Grouped controls and visible card actions with synthetic tasks](images/toolbar-controls-light.jpg)
 
-[View the filters in dark appearance](images/toolbar-filters-dark.jpg).
+[View the filters in dark appearance](images/toolbar-filters-dark.png).
 
 Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in both Board and List. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
 
-Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears its status, instance, and Today only selections. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
+Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears status and instance selections and turns off **Hide older resolved chats**. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
 
 Running tasks show elapsed time for the current turn beside **Codex running**, for example **2m 5s**. It updates every second in Board, List, and task details, and survives page refreshes. A new turn starts a new timer. Elapsed time is shown only when Codex supplies the current turn's start time.
 
@@ -158,9 +193,9 @@ the last known status change. The last activity timestamp is a fallback when a
 more specific timestamp is unavailable; creation dates are not used. These ages
 also update every second in Board, List, and task details.
 
-**Today only** is on by default. It shows chats last updated today in your Mac’s time zone, including chats in Resolved. Use **Load more** to fetch seven additional days of history and show older chats.
+**Hide older resolved chats** is on by default. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your Mac’s time zone, including those with an attached chat updated today. Use **Load more** to fetch seven additional days of history and show older chats.
 
-The first sync loads chats active today, using your Mac’s time zone. **Load more** expands the synced range by seven days, up to 365 days. Saved chat metadata and manual completion states remain available when older chats are loaded again. The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
+The first sync loads chats active today, using your Mac’s time zone. **Load more** expands the synced range by seven days, up to 365 days. Older chats added to the board start in **Resolved**. Cards already on the board stay in their columns. The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
 
 The sidebar starts collapsed on desktop; use the menu button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board and List. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
 

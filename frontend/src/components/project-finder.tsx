@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
 import { request, post } from '../lib/api.ts';
+import { instanceLabel as label, readProjects } from '../lib/projects.ts';
 import { useNativeDialog } from '../lib/native-dialog.ts';
 import type { Instance } from '../lib/types.ts';
 
@@ -35,8 +36,6 @@ export function ProjectFinder({
   onClose,
   notify,
 }: ProjectFinderProps) {
-  const label = (row: Instance) =>
-    row.distro ? 'WSL · ' + row.distro + ' · ' + row.name : row.name;
   const dialog = useNativeDialog(open, onClose);
   const input = useRef<HTMLInputElement>(null);
   const cache = useRef(
@@ -92,39 +91,18 @@ export function ProjectFinder({
         if (force || !entry || Date.now() - entry.time > 60000) {
           const controller = new AbortController();
           controllers.current.push(controller);
-          const catalog = await request<
-            Array<{
-              name: string;
-              path: string;
-              projectOpenUrl?: string;
-              environmentId?: string;
-              lastUsed?: number | null;
-            }>
-          >(`/api/projects?instanceId=${encodeURIComponent(instance.id)}`, {
-            signal: controller.signal,
-          });
-          const seen = new Set<string>();
-          const values = catalog
-            .filter((project) => {
-              if (
-                (!project.projectOpenUrl && !project.environmentId) ||
-                seen.has(project.path)
-              )
-                return false;
-              seen.add(project.path);
-              return true;
-            })
-            .map((project) => ({
-              name: project.name,
-              lastUsed: project.lastUsed ?? 0,
-              path: project.path,
-              projectOpenUrl:
-                project.projectOpenUrl ||
-                JSON.stringify([instance.id, project.path]),
-              terminal: !project.projectOpenUrl,
-              instanceId: instance.id,
-              instanceName: label(instance),
-            }));
+          const catalog = await readProjects(instance.id, controller.signal);
+          const values = catalog.map((project) => ({
+            name: project.name,
+            lastUsed: project.lastUsed ?? 0,
+            path: project.path,
+            projectOpenUrl:
+              project.projectOpenUrl ||
+              JSON.stringify([instance.id, project.path]),
+            terminal: !project.projectOpenUrl,
+            instanceId: instance.id,
+            instanceName: label(instance),
+          }));
           entry = { projects: values, time: Date.now() };
           if (run === sequence.current && current.current.open)
             cache.current.set(instance.id, entry);

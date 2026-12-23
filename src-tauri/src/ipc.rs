@@ -13,6 +13,8 @@ macro_rules! record {
     };
 }
 record!(Url { url: String });
+record!(TodoId { id: String });
+record!(TodoPrompt { prompt: String });
 record!(Pull {url:Option<String>});
 record!(Note { note: String });
 record!(Title { title: String });

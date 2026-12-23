@@ -2,7 +2,15 @@
 
 Build on a Mac with Apple command-line tools, stable Rust, Node 24 and npm. Run `npm ci`, `npm run build`, then `cargo run --manifest-path src-tauri/Cargo.toml` for a local native build. Use a synthetic home and isolated app directory for testing. See [release checks](release.md) for both DMG targets and the restricted-PATH smoke script.
 
-Start conversations in Codex. Daily briefing is a separate, opt-in, ephemeral Codex CLI job with a fixed prompt and schema. JAB never posts into tracked chats. Schema v3 removes legacy Todo storage. Keep old drafts out of imports and snapshots. The packaged executable embeds frontend/dist. Tauri uses the system WebView. The window listens for a committed revision before requesting a snapshot. Every invalidation fetches a full snapshot, so gaps and wake-ups converge without replay. The web transport is for development and tests only. Run `npm run dev:fixture` and `npm run dev:frontend` in separate terminals for a synthetic board.
+Keep access to Codex read-only in development and tests. Use stub executables and synthetic homes to test Todo dispatch. Discovery, database access, configured sockets and the MCP integration remain read-only in the app.
+
+The only chat writes are the ones a user explicitly requests for a new Todo. On macOS, **Start in Codex** uses a bundled `codex app-server` process to create and name a persistent thread. After that process exits, another queues the first message with `thread/queue/add` and exits. Combining the two can let the creating process consume the queue and interrupt the turn on exit. JAB sends the experimental `codex://threads/wake/<thread-id>` link to the verified desktop process.
+
+JAB binds saved destinations to directory identities. It records the native ID when thread creation succeeds. **Queue prompt** can finish that handoff only before the first queue attempt. Once an attempt is recorded, recovery can only wake the selected thread. Discovery promotes the draft to a task when it sees activity on that thread in the same profile, even outside the loaded date range. Ordinary board snapshots omit draft prompts.
+
+Daily briefing is opt-in. JAB runs ephemeral Codex CLI jobs with fixed prompts and schemas for project grouping and synthesis. It keeps task states, permissions and time ranges under native control. JAB never posts into tracked chats. Schema v3 removes legacy Todo storage. Keep old drafts out of imports and snapshots.
+
+The packaged executable embeds frontend/dist. Tauri uses the system WebView. The window listens for a committed revision before requesting a snapshot. Every invalidation fetches a full snapshot, so gaps and wake-ups converge without replay. The web transport is for development and tests only. Run `npm run dev:fixture` and `npm run dev:frontend` in separate terminals for a synthetic board.
 
 | Area | Location |
 | --- | --- |

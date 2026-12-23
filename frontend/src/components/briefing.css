@@ -14,7 +14,21 @@
 .brief-dates,
 .brief-dates button,
 .brief-tools,
-.brief-byline button,
+.brief-byline,
+.brief-link,
+.briefing footer,
+.briefing footer > span,
+.brief-group-title,
+.brief-metrics,
+.brief-metrics > span,
+.brief-step .brief-amber,
+.brief-config,
+.brief-config span,
+.brief-hint,
+.brief-toggle,
+.brief-window strong,
+.brief-detail p,
+.briefing summary,
 .brief-panel header,
 .brief-source,
 .brief-meta,
@@ -140,14 +154,14 @@
   display: block;
 }
 .brief-summary > div:last-child {
-  padding: 22px 26px 19px;
+  padding: 24px 26px 25px;
   width: 62%;
 }
 .brief-summary h2 {
-  font-size: 20px;
+  font-size: 22px;
   line-height: 1.35;
   font-weight: 650;
-  letter-spacing: -0.45px;
+  letter-spacing: -0.65px;
   text-wrap: pretty;
 }
 .brief-summary p {
@@ -155,23 +169,14 @@
   line-height: 1.54;
   font-size: 14px;
   max-width: 510px;
-  text-wrap: balance;
+  text-wrap: pretty;
 }
 .brief-byline {
-  margin-top: 15px;
-  font-size: 12px;
+  margin-bottom: 10px;
+  font-size: 13px;
   line-height: 18px;
+  gap: 6px;
   color: color-mix(in srgb, var(--ink) 24%, var(--muted));
-}
-.brief-byline button {
-  display: inline-flex;
-  font-weight: 600;
-  gap: 5px;
-  padding: 0;
-  vertical-align: middle;
-}
-.brief-byline button:hover {
-  color: var(--accent);
 }
 .brief-warning {
   color: var(--amber);
@@ -182,9 +187,10 @@
   font-size: 14px;
 }
 .brief-grid {
+  align-items: start;
   margin-top: 18px;
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
   gap: 18px;
 }
 .brief-groups {
@@ -215,10 +221,10 @@
 .brief-amber {
   color: var(--amber);
 }
-.brief-next header > svg {
+.brief-updates header > svg {
   color: var(--accent);
 }
-.brief-panel .icon-btn {
+.brief-link {
   margin-left: auto;
 }
 .brief-row {
@@ -262,7 +268,7 @@
 .brief-project:before {
   content: '';
   display: inline-block;
-  background: var(--accent);
+  background: var(--project-color, var(--accent));
   height: 7px;
   width: 7px;
   border-radius: 2px;
@@ -290,23 +296,10 @@
 .brief-evidence {
   white-space: pre-wrap;
 }
-.brief-byline time {
-  white-space: nowrap;
-}
-.brief-badge[data-state='On hold' i] {
-  background: color-mix(in srgb, var(--purple) 12%, var(--surface));
-  color: var(--purple);
-}
-.brief-badge[data-state='Failed'] {
-  background: var(--hover);
-  color: var(--ink);
-}
-.brief-badge[data-state='PR open'],
 .brief-badge.Confirmed {
   background: var(--green-bg);
   color: var(--green);
 }
-.brief-badge[data-state='Running'],
 .brief-badge.Likely {
   background: var(--blue-bg);
   color: var(--blue);
@@ -315,41 +308,19 @@
   background: var(--hover);
   color: var(--muted);
 }
-.brief-next {
-  display: flex;
-  flex-direction: column;
-  align-self: start;
-}
-.brief-next[data-balanced='true'] {
-  align-self: stretch;
-}
 .brief-next ol {
   list-style: none;
   padding: 0;
   margin: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
 }
-.brief-next li {
-  position: relative;
-  display: flex;
-  flex: auto;
-}
-.brief-next li:not(:last-child):before {
-  content: '';
-  position: absolute;
-  top: 50px;
-  left: 33px;
-  bottom: -17px;
-  border-left: 1px solid var(--line);
-  pointer-events: none;
+.brief-next li + li {
+  border-top: 1px solid var(--line);
 }
 .brief-step {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
-  padding: 18px 21px 17px 20px;
+  gap: 12px;
+  padding: 17px 21px 17px 20px;
   width: 100%;
   text-align: left;
 }
@@ -363,7 +334,13 @@
   text-align: center;
   line-height: 27px;
 }
+.brief-step > span:last-child {
+  flex: 1;
+}
 .brief-meta {
+  justify-content: space-between;
+  font-weight: 550;
+  font-size: 12px;
   flex-wrap: wrap;
   gap: 6px 12px;
   margin: 3px 0 8px;
@@ -396,7 +373,10 @@
 }
 .briefing footer {
   margin-top: 12px;
-  text-align: right;
+  font-size: 12px;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--muted);
 }
 .briefing textarea {
   width: 100%;
@@ -408,6 +388,9 @@
 @container (max-width:740px) {
   .brief-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .brief-next {
+    grid-row: 1;
   }
   .brief-toolbar {
     gap: 10px;
@@ -429,8 +412,8 @@
   }
 }
 @container (max-width:625px) {
-  .brief-byline time span {
-    display: none;
+  .brief-byline {
+    font-size: 12px;
   }
   .brief-tools {
     width: 100%;
@@ -465,5 +448,305 @@
   }
   .brief-scenery {
     mask-image: linear-gradient(90deg, transparent 38%, black 89%);
+  }
+}
+.briefing footer > span,
+.brief-step .brief-amber,
+.brief-config span,
+.brief-metrics > span {
+  gap: 5px;
+}
+.briefing footer button {
+  margin-left: auto;
+}
+.briefing footer button.quiet {
+  font-size: 12px;
+  padding-right: 0;
+}
+.brief-link {
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 550;
+  padding: 0;
+  gap: 5px;
+}
+.brief-link:hover {
+  text-decoration: underline;
+}
+.briefing summary {
+  list-style: none;
+  gap: 12px;
+  cursor: pointer;
+  padding: 20px;
+}
+.briefing summary::-webkit-details-marker {
+  display: none;
+}
+.briefing summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -3px;
+}
+.briefing summary:hover {
+  background: var(--hover);
+}
+.briefing summary > svg {
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.briefing details[open] > summary > svg {
+  transform: rotate(90deg);
+}
+.brief-group + .brief-group,
+.brief-quiet,
+.brief-detail {
+  border-top: 1px solid var(--line);
+}
+.brief-group summary {
+  align-items: flex-start;
+}
+.brief-group summary > svg {
+  margin-top: 4px;
+}
+.brief-glyph {
+  background: color-mix(in srgb, var(--project-color) 12%, var(--surface));
+  color: var(--project-color);
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+.brief-group-body {
+  flex: 1;
+}
+.brief-group-title {
+  flex-wrap: wrap;
+  gap: 3px 12px;
+}
+.brief-group-title strong {
+  font-size: 16px;
+  letter-spacing: -0.2px;
+  font-weight: 650;
+}
+.brief-metrics {
+  margin-left: auto;
+  color: var(--muted);
+  gap: 10px;
+  font-size: 12px;
+  font-weight: 500;
+}
+.brief-description {
+  display: block;
+  color: color-mix(in srgb, var(--muted) 55%, var(--ink));
+  font-size: 14px;
+  line-height: 1.55;
+  margin-top: 5px;
+  text-wrap: pretty;
+}
+.brief-detail {
+  background: color-mix(in srgb, var(--surface) 50%, var(--bg));
+}
+.brief-detail p {
+  padding: 14px 22px 4px;
+  color: var(--muted);
+  gap: 7px;
+  font-size: 12px;
+}
+.brief-detail .brief-row {
+  min-height: 60px;
+}
+.brief-quiet > summary {
+  padding: 16px 21px;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.briefing dialog {
+  font-size: 14px;
+}
+.briefing dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+.briefing dialog form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.briefing .dialog-body {
+  min-height: 0;
+  overflow: auto;
+}
+.briefing .dialog-body > p {
+  margin-bottom: 14px;
+}
+.briefing .form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.briefing .form-field select,
+.briefing .form-field input {
+  min-width: 0;
+}
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  .briefing .form-field select {
+    display: flex;
+  }
+}
+.briefing .form-field select::picker(select) {
+  font-size: 14px;
+  font-weight: 400;
+}
+.brief-window,
+.brief-hint {
+  padding: 14px 15px;
+  background: var(--tint);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.brief-window strong {
+  color: var(--accent);
+  font-size: 14px;
+  gap: 7px;
+  margin-bottom: 6px;
+}
+.brief-toggle {
+  cursor: pointer;
+  padding: 18px 0;
+  gap: 10px;
+}
+.brief-toggle small {
+  display: block;
+  color: var(--muted);
+  margin-top: 4px;
+  font-size: 13px;
+}
+.brief-toggle input {
+  appearance: none;
+  position: relative;
+  margin: 0 0 0 auto;
+  padding: 0;
+  border: none;
+  background: color-mix(in srgb, var(--muted) 55%, var(--line));
+  width: 36px;
+  border-radius: 20px;
+  flex-shrink: 0;
+  min-height: 21px;
+  cursor: pointer;
+}
+.brief-toggle input:before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: var(--surface);
+  transition: transform 0.16s;
+}
+.brief-toggle input:checked {
+  background: var(--accent);
+}
+.brief-toggle input:checked:before {
+  transform: translateX(15px);
+}
+.brief-config {
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+  color: var(--muted);
+  font-size: 13px;
+  gap: 10px;
+}
+.brief-hint {
+  background: var(--hover);
+  color: var(--muted);
+  gap: 8px;
+  margin-top: 16px;
+  align-items: flex-start;
+}
+.brief-mapping {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 15px;
+  align-items: center;
+  margin-bottom: 9px;
+}
+.brief-mapping span {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.brief-mapping input {
+  padding: 6px 10px;
+  min-width: 0;
+  min-height: 35px;
+}
+.briefing .dialog-footer .quiet {
+  margin-right: auto;
+}
+@container (max-width:900px) {
+  .brief-group summary,
+  .brief-step {
+    padding: 16px;
+    gap: 10px;
+  }
+  .brief-panel header {
+    padding-inline: 16px;
+  }
+  .brief-metrics {
+    margin-left: 0;
+  }
+  .brief-glyph {
+    width: 31px;
+    height: 31px;
+  }
+  .brief-group-title strong {
+    font-size: 15px;
+  }
+  .brief-link {
+    font-size: 11px;
+  }
+}
+@container (max-width:480px) {
+  .brief-group summary {
+    padding: 15px 13px;
+  }
+  .brief-group-title {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .brief-description {
+    font-size: 13px;
+  }
+  .brief-panel header {
+    gap: 7px;
+    padding-inline: 12px;
+  }
+  .brief-panel h2 {
+    font-size: 15px;
+  }
+  .brief-link svg {
+    display: none;
+  }
+  .brief-toolbar .btn {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 440px) {
+  .briefing .dialog-footer .btn {
+    font-size: 13px;
+    padding: 7px;
+  }
+  .briefing .dialog-footer .btn svg {
+    display: none;
+  }
+  .briefing .form-grid {
+    grid-template-columns: 1fr;
+  }
+  .briefing .dialog-body {
+    padding: 16px;
   }
 }

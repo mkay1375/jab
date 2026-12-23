@@ -1,4 +1,4 @@
-import { syntheticBriefing } from './briefing.mjs';
+import { briefingRequest } from './briefing.mjs';
 import { createServer } from 'node:http';
 import { preferenceKeys } from '../../public/preferences.js';
 
@@ -54,6 +54,7 @@ export function createSnapshot() {
       revision: 1,
     },
     tags: [],
+    drafts: [],
     tasks: [
       task('demo-running', 'Improve keyboard navigation', 'Codex running', {
         turn: { id: 'turn-running', startedAt: now - 90000 },
@@ -103,6 +104,7 @@ function updateTagCounts(board) {
 export async function startFixtureServer(port = 4199) {
   let board = createSnapshot();
   const reports = new Map();
+  const prompts = new Map();
   let calls = [];
   let failures = {};
   let delays = {};
@@ -143,6 +145,7 @@ export async function startFixtureServer(port = 4199) {
         generation++;
         board = createSnapshot();
         reports.clear();
+        prompts.clear();
         calls = [];
         failures = {};
         delays = {};
@@ -160,6 +163,8 @@ export async function startFixtureServer(port = 4199) {
             data.task,
           );
         if (data.board) Object.assign(board, data.board);
+        if (data.todoPrompt)
+          prompts.set(data.todoPrompt.id, data.todoPrompt.prompt);
         if (data.preferences) Object.assign(preferences, data.preferences);
         publish();
         return json(board);
@@ -222,21 +227,41 @@ export async function startFixtureServer(port = 4199) {
         publish();
         return json(board);
       }
+      if (url.pathname === '/api/briefing/models') {
+        return json({
+          models: [
+            {
+              slug: 'demo-large',
+              name: 'Demo Large',
+              efforts: ['low', 'medium', 'high'],
+            },
+            {
+              slug: 'demo-small',
+              name: 'Demo Small',
+              efforts: ['low', 'medium'],
+            },
+          ],
+        });
+      }
       if (url.pathname === '/api/briefing/settings') {
+        if (
+          ['instanceId', 'notes', 'chats', 'other'].some(
+            (key) => board.briefing?.[key] !== data[key],
+          )
+        )
+          reports.clear();
         board.briefing = data;
-        reports.clear();
         publish();
         return json(board);
       }
       if (
-        ['/api/briefing/history', '/api/briefing/generate'].includes(
-          url.pathname,
-        )
+        [
+          '/api/briefing/history',
+          '/api/briefing/generate',
+          '/api/briefing/groups',
+        ].includes(url.pathname)
       ) {
-        const today = new Date().toLocaleDateString('sv-SE');
-        if (url.pathname.endsWith('/generate'))
-          reports.set(data.project, [syntheticBriefing(board, today)]);
-        return json({ today, reports: reports.get(data.project) || [] });
+        return json(briefingRequest(board, reports, url.pathname, data));
       }
       if (url.pathname === '/api/board') return json(board);
       if (url.pathname === '/api/projects')
@@ -277,6 +302,65 @@ export async function startFixtureServer(port = 4199) {
         });
       }
       if (req.method === 'POST') {
+        if (url.pathname === '/api/todo/detail') {
+          if (!prompts.has(data.id))
+            return json({ error: 'Todo not found' }, 404);
+          return json({ prompt: prompts.get(data.id) });
+        }
+        if (url.pathname === '/api/todo') {
+          const { action, id, prompt, title, note, instanceId, cwd } = data;
+          const draft = board.drafts.find((row) => row.id === id);
+          const remove = () => {
+            board.drafts = board.drafts.filter((row) => row.id !== id);
+            prompts.delete(id);
+          };
+          if (action === 'open' && draft?.openUrl) return json(board);
+          if (action === 'save' && (!draft || draft.status === 'draft')) {
+            const fields = {
+              id,
+              title,
+              note,
+              instanceId,
+              cwd,
+              status: 'draft',
+            };
+            if (draft) Object.assign(draft, fields);
+            else board.drafts.push(fields);
+            prompts.set(id, prompt);
+          } else if (action === 'delete' && draft) {
+            remove();
+          } else if (
+            (action === 'send' && draft?.status === 'draft') ||
+            (action === 'queue' && draft?.status === 'created') ||
+            (action === 'wake' &&
+              ['queued', 'uncertain'].includes(draft?.status))
+          ) {
+            // Simulate the sync that observes the first user message in the new chat.
+            const now = Math.floor(Date.now() / 1000);
+            const uncertain = draft.status === 'uncertain';
+            board.tasks.push({
+              id,
+              title: uncertain ? 'Existing chat activity' : draft.title,
+              note: uncertain ? '' : draft.note,
+              instanceId: draft.instanceId,
+              project: draft.cwd.split('/').at(-1),
+              projectFolder: draft.cwd,
+              cwd: draft.cwd,
+              openUrl:
+                draft.openUrl ||
+                `jab://${draft.instanceId}/threads/${crypto.randomUUID()}`,
+              codexStatus: 'Codex running',
+              createdAt: now,
+              updatedAt: now,
+              userMessageCount: 1,
+            });
+            if (uncertain)
+              Object.assign(draft, { status: 'review', error: null });
+            else remove();
+          } else {
+            return json({ error: 'Todo changed. Refresh and try again.' }, 409);
+          }
+        }
         if (url.pathname === '/api/columns') {
           const movedTaskIds = [];
           const targets = new Set(data.columns.map((c) => c.id));

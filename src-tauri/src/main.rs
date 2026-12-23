@@ -72,10 +72,14 @@ macro_rules! commands {
 
 commands!(
     board(()) -> board::Snapshot,
+    todo(engine::TodoChange) -> board::Snapshot,
+    todo_detail(ipc::TodoId) -> ipc::TodoPrompt,
     mcp_settings(mcp::Settings) -> board::Snapshot,
     briefing_settings(briefing::Settings) -> board::Snapshot,
     briefing_history(briefing::Scope) -> ipc::Fields,
-    briefing_generate(briefing::Scope) -> ipc::Fields,
+    briefing_models(briefing::ModelRequest) -> ipc::Fields,
+    briefing_groups(briefing::GroupEdit) -> ipc::Fields,
+    briefing_generate(briefing::Generation) -> ipc::Fields,
     preferences(()) -> ipc::Preferences,
     save_preferences(ipc::PreferencePatch) -> ipc::Preferences,
     columns(columns::Change) -> board::Snapshot,
@@ -378,8 +382,10 @@ fn main() {
     match result {
         Ok(app) => app.run(|_app, _event| {
             #[cfg(target_os = "macos")]
-            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
-                show(_app)
+            match _event {
+                tauri::RunEvent::Reopen { .. } => show(_app),
+                tauri::RunEvent::Exit => platform::handoff::shutdown(),
+                _ => {}
             }
         }),
         Err(error) => {

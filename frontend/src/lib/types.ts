@@ -74,6 +74,7 @@ export interface Task {
   note?: string;
   createdAt?: number;
   updatedAt?: number;
+  todoLinkedAt?: number;
   statusChangedAt?: number;
   project?: string;
   cwd?: string | null;
@@ -146,7 +147,19 @@ export interface ColumnLayout {
   widthMode?: 'full' | 'limited';
 }
 
+export interface Todo {
+  id: string;
+  title: string;
+  cwd: string;
+  instanceId: string;
+  note: string;
+  status: 'draft' | 'sending' | 'created' | 'queued' | 'uncertain' | 'review';
+  error?: string | null;
+  openUrl?: string | null;
+}
+
 export interface BoardSnapshot {
+  drafts?: Todo[];
   briefing?: BriefingSettings;
   mcp?: McpSettings & { command: string };
   revision?: number;
@@ -197,8 +210,21 @@ export interface BriefingSettings {
   notes: boolean;
   chats: boolean;
   other: boolean;
+  model?: string;
+  reasoning?: string;
+  style?: 'concise' | 'detailed';
+  group?: boolean;
+  quiet?: boolean;
+}
+export interface BriefingGroup {
+  name: string;
+  summary: string;
+  sources: { id: string; label: string }[];
 }
 export interface BriefingItem {
+  sourceId?: string;
+  changed?: boolean;
+  updatedAt?: number;
   id: string;
   project: string;
   title: string;
@@ -208,9 +234,21 @@ export interface BriefingItem {
   at: number | null;
 }
 export interface BriefingStep extends BriefingItem {
+  requestNew?: boolean;
+  requestAt?: number;
   level: 'Confirmed' | 'Likely' | 'Suggested';
 }
 export interface DailyBriefing {
+  from?: number;
+  to?: number;
+  range?: string;
+  earlier?: boolean;
+  baseline?: boolean;
+  model?: string;
+  requestedModel?: string;
+  reasoning?: string;
+  group?: boolean;
+  groups?: BriefingGroup[];
   date: string;
   generatedAt: number;
   instance: string;
@@ -222,6 +260,7 @@ export interface DailyBriefing {
   next: BriefingStep[];
 }
 export interface BriefingHistory {
+  baseline?: number | null;
   today: string;
   reports: DailyBriefing[];
 }

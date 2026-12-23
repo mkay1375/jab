@@ -1351,3 +1351,39 @@ html[data-theme='dark'] #settings-dialog {
     display: none;
   }
 }
+
+#settings-form .briefing-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  padding-block: 20px;
+}
+#settings-form .briefing-options label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+#settings-form .briefing-options select,
+#settings-form .briefing-options input {
+  min-width: 0;
+  width: 100%;
+  font-size: 14px;
+  font-weight: 400;
+  padding: 8px 10px;
+  border: 1px solid var(--control);
+  border-radius: 7px;
+  min-height: 38px;
+}
+#settings-form .briefing-options .model-id {
+  grid-column: 1/-1;
+}
+@media (max-width: 610px) {
+  #settings-form .briefing-options {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #settings-form .briefing-options label:first-child {
+    grid-column: 1/-1;
+  }
+}

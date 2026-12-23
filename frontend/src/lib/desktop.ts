@@ -4,6 +4,8 @@ import { listen } from '@tauri-apps/api/event';
 export const desktop = isTauri();
 const commands: Record<string, string> = {
   board: 'board',
+  todo: 'todo',
+  'todo/detail': 'todo_detail',
   columns: 'columns',
   tag: 'tag',
   preferences: 'preferences',
@@ -12,6 +14,8 @@ const commands: Record<string, string> = {
   'mcp/settings': 'mcp_settings',
   'briefing/settings': 'briefing_settings',
   'briefing/history': 'briefing_history',
+  'briefing/models': 'briefing_models',
+  'briefing/groups': 'briefing_groups',
   'briefing/generate': 'briefing_generate',
   instances: 'instances',
   'open-codex': 'open_codex',

@@ -38,6 +38,24 @@ it('keeps profile-specific Codex links available', () => {
   });
 });
 
+it('sends Todo actions by local ID and fetches prompts separately', () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  for (const action of ['send', 'queue', 'wake', 'open', 'delete']) {
+    const body = { action, id };
+    desktopRequest('/api/todo', { method: 'POST', body: JSON.stringify(body) });
+    expect(invoke).toHaveBeenLastCalledWith('todo', {
+      input: { body, id: null, instanceId: null, before: null },
+    });
+  }
+  desktopRequest('/api/todo/detail', {
+    method: 'POST',
+    body: JSON.stringify({ id }),
+  });
+  expect(invoke).toHaveBeenLastCalledWith('todo_detail', {
+    input: expect.objectContaining({ body: { id } }),
+  });
+});
+
 it('passes task and tag identities in the native mutation body', () => {
   const body = {
     action: 'assign',

@@ -1,4 +1,5 @@
 pub(crate) mod briefing;
+pub(crate) mod drafts;
 use crate::{discovery, lifecycle::*, platform, storage::Store};
 use anyhow::{ensure, Context, Result};
 use chrono::{Days, Local, TimeZone};
@@ -51,6 +52,9 @@ pub struct Board {
     pub store: Store,
     pub(crate) tag_cache: std::cell::OnceCell<Vec<crate::tags::SnapshotTag>>,
     pub profiles: Vec<Value>,
+    // In-flight work is process-local. Durable draft states are always safe
+    // to show again after a crash or a failed final SQLite write.
+    pub(crate) active_handoffs: HashMap<String, Uuid>,
     pub settings: Settings,
     pub revision: u64,
     pub days: u64,
@@ -83,6 +87,8 @@ pub struct Snapshot {
     #[serde(default)]
     mcp: Value,
     tags: Vec<crate::tags::SnapshotTag>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    drafts: Vec<Value>,
     tasks: Vec<Value>,
 }
 pub(crate) fn repository_name(task: &Value) -> Option<String> {
@@ -144,6 +150,7 @@ impl Board {
             }
         }
         Ok(Self {
+            active_handoffs: HashMap::new(),
             store,
             profiles,
             settings,
@@ -160,7 +167,28 @@ impl Board {
     pub fn since(&self) -> i64 {
         Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
     }
-    fn day_start(date: chrono::NaiveDate) -> i64 {
+    pub fn load_more_history(&mut self) -> Result<()> {
+        let today = Local::now().date_naive();
+        let days = (self.days + 7).min(365);
+        let previous = Self::day_start(today - Days::new(self.days)) / 1000;
+        let since = Self::day_start(today - Days::new(days)) / 1000;
+        let tx = self.store.db.unchecked_transaction()?;
+        for mut task in self.visible_since(since)? {
+            if task["updatedAt"]
+                .as_f64()
+                .is_some_and(|at| at < previous as f64)
+                && self.task_column(&task) == "open"
+            {
+                // Initial placement of cached history isn't a completion today.
+                crate::columns::place(&mut task, "resolved");
+                self.store.put(&task)?;
+            }
+        }
+        tx.commit()?;
+        self.days = days;
+        Ok(())
+    }
+    pub(crate) fn day_start(date: chrono::NaiveDate) -> i64 {
         (0..24)
             .find_map(|h| {
                 Local
@@ -171,9 +199,12 @@ impl Board {
             .unwrap_or_default()
     }
     pub fn visible(&self) -> Result<Vec<Value>> {
+        self.visible_since(self.since())
+    }
+    fn visible_since(&self, since: i64) -> Result<Vec<Value>> {
         Ok(self
             .store
-            .recent(self.since())?
+            .recent(since)?
             .into_iter()
             .filter(|t| {
                 self.settings.visible(t)
@@ -248,6 +279,7 @@ impl Board {
             briefing: crate::briefing::settings(self)?,
             mcp: crate::mcp::snapshot(self)?,
             tags,
+            drafts: self.draft_snapshot()?,
             tasks,
         })?)
     }
@@ -309,20 +341,70 @@ impl Board {
         before: &HashMap<String, Value>,
     ) -> Result<MergeResult> {
         let mut result = MergeResult::default();
+        let pending = self.drafts()?;
+        // A fresh creation can be discovered before the helper returns its ID.
+        // A slow launch must not delay changes to known cards. Defer only
+        // sessions we cannot yet distinguish from a newly created thread.
+        let awaiting_id = pending.iter().any(|d| {
+            d.instance_id == p["id"]
+                && d.thread_id.is_none()
+                && self.active_handoffs.contains_key(&d.id)
+        });
+        let target = std::cell::LazyCell::new(|| drafts::destination(p));
+        // A temporary profile change can leave the same home readable. Don't
+        // give a pending chat a different owner before its target is restored.
+        let reserved: HashSet<_> = pending
+            .iter()
+            .filter(|d| {
+                d.thread_id.is_some()
+                    && d.status != drafts::Status::Review
+                    && d.instance_id == p["id"]
+                    && d.target != *target
+            })
+            .filter_map(|d| d.thread_id.as_deref())
+            .collect();
+        let linked: HashMap<_, _> = pending
+            .iter()
+            .filter(|d| {
+                d.thread_id.is_some()
+                    && d.status != drafts::Status::Review
+                    && d.instance_id == p["id"]
+                    && d.target == *target
+            })
+            .filter_map(|d| Some((d.thread_id.as_deref()?, d)))
+            .collect();
         let tx = self.store.db.unchecked_transaction()?;
+        let today = Self::day_start(Local::now().date_naive()) / 1000;
         let mut ids = HashMap::new();
         for row in &incoming {
             let thread = text(&row["threadId"]);
-            let local = self
+            let known = self
                 .store
-                .task_id(&environment(p), text(&p["id"]), thread)?
+                .task_id(&environment(p), text(&p["id"]), thread)?;
+            if known.is_none()
+                && (reserved.contains(thread) || (awaiting_id && !linked.contains_key(thread)))
+            {
+                continue;
+            }
+            let local = known
+                .or_else(|| {
+                    linked
+                        .get(thread)
+                        .filter(|d| d.status != drafts::Status::Created)
+                        .map(|d| d.id.clone())
+                })
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
             ids.insert(format!("{}-{thread}", text(&p["id"])), local);
         }
         for mut patch in incoming {
+            let started = discovery::started(&patch);
             // These fields belong to JAB, never to discovery records.
             let fields = patch.as_object_mut().context("Invalid task")?;
             for key in [
+                "hasFirstUserMessage",
+                "hasLocalActivity",
+                "unverifiedEmpty",
+                "todoLinkedAt",
                 "tagIds",
                 "columnId",
                 "later",
@@ -333,7 +415,10 @@ impl Board {
             }
             patch["instanceId"] = p["id"].clone();
             patch["environmentId"] = json!(environment(p));
-            let id = &ids[&format!("{}-{}", text(&p["id"]), text(&patch["threadId"]))];
+            let Some(id) = ids.get(&format!("{}-{}", text(&p["id"]), text(&patch["threadId"])))
+            else {
+                continue;
+            };
             // Several sessions may refer to one local task. Only the latest session
             // supplies the display fields for this batch. Never drop manual fields.
             let old = self.store.row(id)?.unwrap_or_default();
@@ -352,6 +437,43 @@ impl Board {
                 && old["updatedAt"].as_f64() > patch["updatedAt"].as_f64()
             {
                 continue;
+            }
+            if let Some(draft) = linked.get(text(&patch["threadId"])) {
+                if self.active_handoffs.contains_key(&draft.id) || !started {
+                    continue;
+                }
+                if draft.status == drafts::Status::Created {
+                    // This turn started outside JAB. Keep the unsent prompt
+                    // and give the independently started chat its own card.
+                    let mut unsent = drafts::Draft::find(self, &draft.id)?;
+                    unsent.thread_id = None;
+                    unsent.status = drafts::Status::Draft;
+                    unsent.error = Some(
+                        "The chat was used before JAB sent your prompt. Your Todo is still saved."
+                            .into(),
+                    );
+                    unsent.persist(self)?;
+                } else if draft.status == drafts::Status::Uncertain || &draft.id != id {
+                    // Activity proves the chat exists, not that our prompt
+                    // arrived. Never attach a private note on that basis.
+                    if old.is_null() {
+                        patch["todoLinkedAt"] = json!(now() / 1000);
+                    }
+                    let mut copy = drafts::Draft::find(self, &draft.id)?;
+                    copy.status = drafts::Status::Review;
+                    copy.error = None;
+                    copy.persist(self)?;
+                } else {
+                    patch["todoLinkedAt"] = json!(now() / 1000);
+                    if old["customTitle"].is_null() {
+                        patch["customTitle"] = json!(draft.title);
+                    }
+                    if old["note"].is_null() {
+                        patch["note"] = json!(draft.note);
+                    }
+                    // Removal and first task/session write share the transaction.
+                    draft.remove(self)?;
+                }
             }
             let previous = before.get(id).unwrap_or(&Value::Null);
             let unchanged = old["revision"] == previous["revision"];
@@ -399,6 +521,12 @@ impl Board {
             extend(&mut t, patch);
             if unchanged || old["codexGenerated"] != t["codexGenerated"] && !old.is_null() {
                 reconcile(&mut t, &old, &self.settings, now())
+            }
+            if old.is_null()
+                && self.days > 0
+                && t["updatedAt"].as_f64().is_some_and(|at| at < today as f64)
+            {
+                crate::columns::place(&mut t, "resolved");
             }
             result.notify |= active(&old) && !active(&t);
 

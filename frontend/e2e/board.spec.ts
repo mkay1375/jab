@@ -993,11 +993,15 @@ test('groups sort in Display and combines instance, today, and status in Filters
   request,
 }) => {
   await openBoard(page);
+  const updatedAt = Math.floor(Date.now() / 1000) - 2 * 86400;
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: { task: { id: 'demo-resolved', updatedAt, instanceId: 'laptop' } },
+  });
   await request.post(`${fixtureUrl}/__fixture/update`, {
     data: {
       task: {
         id: 'demo-complete',
-        updatedAt: Math.floor(Date.now() / 1000) - 86400,
+        updatedAt,
         instanceId: 'laptop',
       },
       board: {
@@ -1021,11 +1025,11 @@ test('groups sort in Display and combines instance, today, and status in Filters
   );
   await expect(page.locator('#status-panel #today-only')).toBeFocused();
   await page.locator('#instance-filter').selectOption('laptop');
-  await expect(page.locator('#status-result-count')).toHaveText(
-    '0 tasks shown',
-  );
-  await page.locator('#today-only').uncheck();
   await expect(page.locator('#status-result-count')).toHaveText('1 task shown');
+  await page.getByLabel('Hide older resolved chats').uncheck();
+  await expect(page.locator('#status-result-count')).toHaveText(
+    '2 tasks shown',
+  );
   await page.locator('#all-statuses').uncheck();
   await page.locator('#status-pr').check();
   await expect(page.locator('#status-result-count')).toHaveText('1 task shown');

@@ -1,26 +1,33 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["heading", "lead", "items", "next"],
+  "required": ["heading", "lead", "summaries", "next"],
   "properties": {
-    "heading": {"type":"string"},
-    "lead": {"type":"string"},
-    "items": {
-      "type":"array",
-      "items":{
-        "type":"object", "additionalProperties":false,
-        "required":["id","detail"],
-        "properties":{"id":{"type":"string"},"detail":{"type":"string"}}
+    "heading": {"type": "string"},
+    "lead": {"type": "string"},
+    "summaries": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["group", "summary"],
+        "properties": {
+          "group": {"type": "integer"},
+          "summary": {"type": "string"}
+        }
       }
     },
     "next": {
-      "type":"array",
-      "items":{
-        "type":"object", "additionalProperties":false,
-        "required":["id","title","detail","level"],
-        "properties":{
-          "id":{"type":"string"},"title":{"type":"string"},"detail":{"type":"string"},
-          "level":{"type":"string","enum":["Confirmed","Likely","Suggested"]}
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["task", "title", "detail", "level"],
+        "properties": {
+          "task": {"type": "integer"},
+          "title": {"type": "string"},
+          "detail": {"type": "string"},
+          "level": {"type": "string", "enum": ["Confirmed", "Likely"]}
         }
       }
     }

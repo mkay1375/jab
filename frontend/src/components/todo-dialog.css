@@ -1,0 +1,149 @@
+.todo-dialog {
+  width: min(660px, calc(100% - 32px));
+  overflow-wrap: anywhere;
+  font-size: 14px;
+}
+.todo-dialog .dialog-head {
+  gap: 12px;
+}
+.todo-dialog h2 {
+  margin-right: auto;
+}
+.todo-dialog h3 {
+  font-size: 15px;
+  line-height: 1.4;
+  font-weight: 600;
+}
+.todo-empty {
+  padding: 48px 24px;
+  text-align: center;
+}
+.todo-empty svg {
+  color: var(--accent);
+  margin-bottom: 12px;
+}
+.todo-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.todo-list li {
+  padding: 18px 24px;
+}
+.todo-list li + li {
+  border-top: 1px solid var(--line);
+}
+.todo-row,
+.todo-actions,
+.todo-success,
+.todo-path {
+  display: flex;
+  align-items: center;
+}
+.todo-row {
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.todo-summary {
+  flex: 1 1 210px;
+}
+.todo-actions {
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-left: auto;
+}
+.todo-actions .btn {
+  min-height: 32px;
+  padding: 6px 9px;
+  font-size: 13px;
+}
+.todo-actions .icon {
+  width: 16px;
+  height: 16px;
+}
+.todo-actions .todo-start {
+  background: var(--tint);
+  border-color: transparent;
+  color: var(--accent);
+  font-weight: 600;
+}
+.todo-start:not(:disabled):hover {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.todo-list p,
+.todo-empty p,
+.todo-path {
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.todo-dialog [role='alert'] {
+  color: var(--amber);
+}
+.todo-error,
+.todo-success {
+  margin: 16px 24px 0;
+  padding: 9px 12px;
+  background: var(--amber-bg);
+  border-radius: 7px;
+}
+.todo-success {
+  color: var(--green);
+  background: var(--green-bg);
+  gap: 8px;
+}
+
+.todo-dialog fieldset {
+  margin: 0;
+  min-width: 0;
+  border: 0;
+}
+.todo-destination {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 12px;
+}
+.todo-destination select {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  .todo-destination .form-field select {
+    display: flex;
+  }
+}
+.todo-path {
+  margin: -13px 0 12px;
+  justify-content: space-between;
+}
+.todo-dialog .form-hint {
+  color: var(--amber);
+  margin: 0 0 12px;
+}
+.todo-dialog .dialog-body > .form-field:last-child {
+  margin-bottom: 0;
+}
+.todo-dialog .form-field textarea {
+  min-height: 64px;
+  line-height: 1.55;
+}
+@media (max-width: 550px) {
+  .todo-destination {
+    display: block;
+  }
+  .todo-dialog .dialog-head,
+  .todo-dialog .dialog-body,
+  .todo-dialog .dialog-footer,
+  .todo-list li {
+    padding: 16px;
+  }
+  .todo-open-label {
+    display: none;
+  }
+  .todo-actions {
+    margin: 0;
+  }
+}

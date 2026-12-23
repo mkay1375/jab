@@ -1,3 +1,5 @@
+mod todos;
+pub(crate) use todos::TodoChange;
 mod watches;
 use crate::{board::*, discovery, lifecycle::*, platform, wsl};
 use anyhow::{ensure, Context, Result};
@@ -117,10 +119,15 @@ impl Engine {
         b.store.due(b.since(), now())
     }
     fn sync(&self) -> Result<()> {
-        let (profiles, since, before) = {
+        let (profiles, since, before, drafts) = {
             let mut b = self.lock();
             b.syncing = true;
-            (b.profiles.clone(), b.since(), index(b.visible()?))
+            (
+                b.profiles.clone(),
+                b.since(),
+                index(b.visible()?),
+                b.drafts()?,
+            )
         };
         let mut errors = vec![];
         let enabled: Vec<_> = profiles.iter().filter(|p| p["enabled"] == true).collect();
@@ -129,15 +136,16 @@ impl Engine {
                 let (send, results) = mpsc::channel();
                 for &p in batch {
                     let send = send.clone();
+                    let drafts = &drafts;
+                    let visible = &before;
                     scope.spawn(move || {
-                        let _ = send.send((
-                            p,
-                            if p["distro"].is_string() {
-                                wsl::discover(p, since)
-                            } else {
-                                discovery::discover(p, since)
-                            },
-                        ));
+                        let result = if p["distro"].is_string() {
+                            wsl::discover(p, since).map(|rows| (rows, None))
+                        } else {
+                            let ids = drafts::discovery_ids(drafts, visible, p, since);
+                            discovery::discover(p, since, &ids)
+                        };
+                        let _ = send.send((p, result));
                     });
                 }
                 drop(send);
@@ -147,7 +155,10 @@ impl Engine {
                         break;
                     }
                     match result {
-                        Ok(rows) => {
+                        Ok((rows, warning)) => {
+                            if let Some(message) = warning {
+                                errors.push(format!("{}: {message}", text(&p["name"])));
+                            }
                             let result = b.merge(p, rows, &before)?;
                             for id in result.checks {
                                 b.schedule_pull(id, Instant::now());
@@ -244,18 +255,27 @@ impl Engine {
         Ok(())
     }
     pub fn execute(self: &Arc<Self>, action: &str, input: Input) -> Result<Value> {
-        let mut b = self.lock();
         let v = input.body;
+        if action == "todo" {
+            return self.todo(serde_json::from_value::<TodoChange>(v)?, &todos::DESKTOP);
+        }
+        let mut b = self.lock();
         let id = input.id.as_deref().unwrap_or_default();
         let mut reply = None;
         match action {
             "board" => return b.snapshot(),
+            "todo_detail" => {
+                let draft = drafts::Draft::find(&b, field(&v["id"], 36)?)?;
+                return Ok(json!({"prompt":draft.prompt(&b)?}));
+            }
             "briefing_settings" => crate::briefing::configure(&b, serde_json::from_value(v)?)?,
             "mcp_settings" => crate::mcp::configure(&b, serde_json::from_value(v)?)?,
             "briefing_history" => return crate::briefing::history(&b, text(&v["project"])),
+            "briefing_models" => return crate::briefing::models(&b, serde_json::from_value(v)?),
+            "briefing_groups" => return crate::briefing::regroup(&b, serde_json::from_value(v)?),
             "briefing_generate" => {
                 drop(b);
-                return crate::briefing::generate(self, text(&v["project"]));
+                return crate::briefing::generate(self, serde_json::from_value(v)?);
             }
             "preferences" => return b.store.preferences(),
             "save_preferences" => return b.store.update_preferences(&v),
@@ -281,6 +301,10 @@ impl Engine {
                 }
             }
             "instances" => {
+                ensure!(
+                    b.active_handoffs.is_empty(),
+                    "Conflict: wait for Todo handoff to finish before changing instances."
+                );
                 let saved = platform::validate_profiles(&b.profiles, &v)?;
                 let next = platform::profiles(Some(saved.clone()))?;
                 b.store.save_instances(&saved)?;
@@ -289,7 +313,7 @@ impl Engine {
                 self.refresh();
             }
             "history_more" => {
-                b.days = (b.days + 7).min(365);
+                b.load_more_history()?;
                 self.refresh();
             }
             "refresh" => {
