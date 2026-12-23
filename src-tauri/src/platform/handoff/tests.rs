@@ -1,0 +1,181 @@
+use super::*;
+use std::os::unix::fs::{symlink, PermissionsExt};
+
+const THREAD: &str = "00000000-0000-0000-0000-000000000001";
+const PROMPT: &str = "Preserve \"quotes\", 'symbols' $(exit 4)\n雪\n";
+
+fn stub(dir: &Path, script: &str) -> Result<PathBuf> {
+    let bin = dir.join("codex");
+    fs::write(&bin, format!("#!/bin/sh\nset -eu\n{script}\n"))?;
+    fs::set_permissions(&bin, fs::Permissions::from_mode(0o700))?;
+    Ok(bin)
+}
+
+#[test]
+fn separate_helpers_exit_between_creation_queue_and_wake() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let bin = stub(
+        &root,
+        r#"
+[ "$*" = "app-server --listen stdio://" ]
+[ "$PWD" = "$CODEX_HOME/雪 Project" ]
+if env | grep -Eq "^(CODEX_THREAD_ID|CODEX_APP_SERVER_USE_LOCAL_DAEMON|CODEX_INTERNAL_ORIGINATOR_OVERRIDE)="; then exit 11; fi
+echo "$$" >> "$CODEX_HOME/pids"
+while IFS= read -r msg; do
+    printf '%s\n' "$msg" >> "$CODEX_HOME/messages"
+    case "$msg" in
+      *'"method":"initialize"'*) echo '{"id":1,"result":{}}';;
+      *'"method":"initialized"'*) ;;
+      *'"method":"thread/start"'*) echo '{"method":"thread/started"}'; echo "$START";;
+      *'"method":"thread/name/set"'*) echo '{"id":3,"result":{}}';;
+      *'"method":"thread/queue/add"'*)
+        [ -f "$CODEX_HOME/finished" ]
+        echo '{"id":2,"result":{"queuedSubmission":{"clientUserMessageId":"test-id","id":"queued"}}}';;
+      *) exit 12;;
+    esac
+done
+echo "$$" >> "$CODEX_HOME/finished"
+"#,
+    )?;
+    for folder in ["Alpha", "Beta"] {
+        let home = root.join(folder);
+        let path = home.join("雪 Project");
+        fs::create_dir_all(&path)?;
+        let cwd = path.to_str().unwrap();
+        let p = json!({"id":folder,"enabled":true,"home":home});
+        let mut creator = Helper::new(&p, cwd, &bin)?;
+        creator.command.env(
+            "START",
+            json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":cwd}}}).to_string(),
+        );
+        assert_eq!(creator.create(cwd, "Example")?, THREAD);
+        Helper::new(&p, cwd, &bin)?.queue(THREAD, "test-id", PROMPT)?;
+        let pids = fs::read_to_string(home.join("pids"))?;
+        assert_eq!(pids, fs::read_to_string(home.join("finished"))?);
+        assert_eq!(pids.lines().collect::<HashSet<_>>().len(), 2);
+        let requests: Vec<Value> = fs::read_to_string(home.join("messages"))?
+            .lines()
+            .map(|l| serde_json::from_str(l).unwrap())
+            .collect();
+        let methods: Vec<_> = requests
+            .iter()
+            .map(|r| r["method"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            methods,
+            [
+                "initialize",
+                "initialized",
+                "thread/start",
+                "thread/name/set",
+                "initialize",
+                "initialized",
+                "thread/queue/add"
+            ]
+        );
+        for msg in [&requests[0], &requests[4]] {
+            assert_eq!(msg["params"]["capabilities"]["experimentalApi"], true);
+        }
+        assert_eq!(requests[2]["params"], json!({"cwd":cwd,"ephemeral":false}));
+        assert_eq!(
+            requests[3]["params"],
+            json!({"threadId":THREAD,"name":"Example"})
+        );
+        assert_eq!(
+            requests[6]["params"],
+            json!({
+                "threadId":THREAD,"clientUserMessageId":"test-id",
+                "input":[{"type":"text","text":PROMPT}]
+            })
+        );
+    }
+    assert_eq!(wake_link(THREAD)?, format!("codex://threads/wake/{THREAD}"));
+    assert!(wake_link(&format!("{THREAD}?hostId=wrong")).is_err());
+    let profiles = [json!({"id":"personal","enabled":true})];
+    assert!(target(&profiles, &format!("jab://personal/threads/wake/{THREAD}")).is_err());
+    Ok(())
+}
+
+#[test]
+fn invalid_receipts_and_unexpected_helpers_cannot_signal_success() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let p = json!({"id":"demo","home":dir.path(),"enabled":true});
+    for response in [
+        r#"echo '{"id":2,"result":{"queuedSubmission":{"id":"q","clientUserMessageId":"wrong"}}}'"#,
+        r#"echo '{"id":2,"result":{"queuedSubmission":{"id":"q","clientUserMessageId":"demo"}}}'; exit 2"#,
+        r#"echo '{"id":2,"method":"requestApproval"}'"#,
+        r#"echo '{"id":2,"error":{"message":"private prompt"}}'"#,
+        r#"echo '{"id":4,"result":{}}'"#,
+        "echo 'private prompt'",
+        "exit 0",
+    ] {
+        let script = format!(
+            r#"read -r init
+echo '{{"id":1,"result":{{}}}}'
+read -r initialized
+read -r msg
+{response}"#
+        );
+        let bin = stub(dir.path(), &script)?;
+        let failure = Helper::new(&p, dir.path().to_str().unwrap(), &bin)?
+            .queue(THREAD, "demo", "private prompt")
+            .unwrap_err();
+        assert!(!failure.to_string().contains("private prompt"));
+    }
+    Ok(())
+}
+
+#[test]
+fn stalled_helper_is_killed_and_reaped() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = dir.path();
+    let p = json!({"id":"demo","home":home,"enabled":true});
+    let bin = stub(home, r#"echo "$$" > "$CODEX_HOME/pid"; exec /bin/sleep 60"#)?;
+    let mut helper = Helper::new(&p, home.to_str().unwrap(), &bin)?;
+    helper.timeout = Duration::from_millis(500);
+    let error = helper.queue(THREAD, "demo", PROMPT).unwrap_err();
+    assert!(error.to_string().contains("timed out"));
+    let pid = fs::read_to_string(home.join("pid"))?
+        .trim()
+        .parse::<i32>()?;
+    // SAFETY: Signal 0 checks existence without delivering a signal.
+    assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+    Ok(())
+}
+
+#[test]
+fn only_a_unique_local_profile_and_its_own_projects_are_eligible() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path();
+    for folder in ["home", "other", "profile", "demo", "unused"] {
+        fs::create_dir(root.join(folder))?;
+    }
+    symlink(root.join("home"), root.join("aliased"))?;
+    let p = json!({"id":"one","enabled":true,"home":root.join("home"),"profile":root.join("profile"),"custom":true});
+    check_profile(std::slice::from_ref(&p), &p)?;
+    for other in [
+        json!({"id":"two","enabled":true,"home":root.join("aliased")}),
+        json!({"id":"two","enabled":true,"home":root.join("other"),"profile":root.join("profile")}),
+    ] {
+        assert!(check_profile(&[p.clone(), other], &p).is_err());
+    }
+    for (field, val) in [
+        ("enabled", json!(false)),
+        ("distro", json!("Ubuntu")),
+        ("profile", Value::Null),
+    ] {
+        let mut invalid = p.clone();
+        invalid[field] = val;
+        assert!(check_profile(std::slice::from_ref(&invalid), &invalid).is_err());
+    }
+    let project = root.join("demo");
+    fs::write(
+        root.join("home/.codex-global-state.json"),
+        json!({"electron-saved-workspace-roots":[project]}).to_string(),
+    )?;
+    check_project(&p, project.to_str().unwrap())?;
+    assert!(check_project(&p, root.join("unused").to_str().unwrap()).is_err());
+    assert!(check_project(&p, "relative").is_err());
+    Ok(())
+}

@@ -124,7 +124,7 @@ pub(super) fn run(command: &mut Command) -> Result<()> {
     ensure!(status.success(), "Desktop action failed.");
     Ok(())
 }
-pub(super) fn launch(p: &Value, link: &str) -> Result<()> {
+pub(super) fn ensure_running(p: &Value) -> Result<i32> {
     let home = home(p)?;
     if let Some(profile) = p["profile"].as_str() {
         directory(profile)?;
@@ -151,9 +151,10 @@ pub(super) fn launch(p: &Value, link: &str) -> Result<()> {
             }
         }
     }
-    let pid = pid.context(
-        "Could not verify the launched ChatGPT profile. Check its home and profile paths.",
-    )?;
+    pid.context("Could not verify the launched ChatGPT profile. Check its home and profile paths.")
+}
+pub(super) fn send_link(p: &Value, link: &str) -> Result<i32> {
+    let pid = ensure_running(p)?;
     let target = Event::descriptorWithProcessIdentifier(pid);
     let gurl = u32::from_be_bytes(*b"GURL");
     let event = Event::appleEventWithEventClass_eventID_targetDescriptor_returnID_transactionID(
@@ -174,6 +175,10 @@ pub(super) fn launch(p: &Value, link: &str) -> Result<()> {
                 "Allow JAB to control ChatGPT under Privacy & Security > Automation. {e}"
             )
         })?;
+    Ok(pid)
+}
+pub(super) fn launch(p: &Value, link: &str) -> Result<()> {
+    let pid = send_link(p, link)?;
     if let Some(app) = App::runningApplicationWithProcessIdentifier(pid) {
         app.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());
     }
