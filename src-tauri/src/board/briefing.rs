@@ -1,10 +1,14 @@
 //! Evidence for on-demand briefings. Keep board decisions separate from
 //! timestamps describing activity in the linked Codex thread or GitHub.
 use super::*;
-use crate::briefing::Settings as BriefingSettings;
-use std::cmp::Reverse;
+use crate::briefing::{Settings as BriefingSettings, Window};
+use std::{
+    cmp::Reverse,
+    collections::hash_map::DefaultHasher,
+    hash::{Hash, Hasher},
+};
 
-const MAX_TASKS: usize = 60;
+const MAX_NOTES: usize = 60;
 const MAX_CHATS: usize = 12;
 
 impl Board {
@@ -91,16 +95,174 @@ fn state(task: &Value, lane: &str, columns: &[crate::columns::Column]) -> String
     .into()
 }
 
+// Like the MCP project alias, this is a label, never an access decision.
+// Keep absolute paths and raw turn identifiers out of the model input.
+fn fingerprint<T: Hash>(value: T) -> String {
+    let mut hash = DefaultHasher::new();
+    value.hash(&mut hash);
+    format!("{:016x}", hash.finish())
+}
+
+fn millis(seconds: &Value) -> Option<i64> {
+    seconds.as_f64().map(|n| (n * 1000.).round() as i64)
+}
+
+// A transient GitHub error also bumps statusChangedAt. Once a baseline exists,
+// compare the meaningful fields instead, including changes within one second.
+fn checkpoint(task: &Value, lane: &str, notes: bool) -> Value {
+    let signature = fingerprint((
+        lane,
+        &task["codexStatus"],
+        &task["pullState"],
+        &task["turn"],
+        &task["userMessageCount"],
+        &task["updatedAt"],
+        &task["pull"],
+        &task["pullTitle"],
+        &task["mergedAt"],
+        &task["title"],
+        &task["customTitle"],
+        notes.then_some(&task["note"]),
+    ));
+    json!({"signature":signature,"lane":lane,"codexStatus":task["codexStatus"],"pullState":task["pullState"]})
+}
+
+fn period_item(
+    task: &Value,
+    lane: &str,
+    columns: &[crate::columns::Column],
+    window: &Window,
+    previous: &Value,
+    current: &Value,
+) -> Option<Value> {
+    let range = window.from..=window.to;
+    let created = millis(&task["createdAt"]);
+    if created.is_some_and(|at| at > window.to) {
+        return None;
+    }
+    let merged = chrono::DateTime::parse_from_rfc3339(text(&task["mergedAt"]))
+        .ok()
+        .filter(|_| task["pullState"] == "merged")
+        .map(|d| d.timestamp_millis());
+    let events = task["resolutionEvents"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let last = events
+        .iter()
+        .rev()
+        .find(|e| e["at"].as_i64().is_some_and(|at| at <= window.to));
+    let recent_events: Vec<_> = events
+        .iter()
+        .filter(|e| e["at"].as_i64().is_some_and(|at| range.contains(&at)))
+        .collect();
+    let dates = [
+        created,
+        millis(&task["updatedAt"]),
+        millis(&task["statusChangedAt"]),
+        task["turn"]["startedAt"].as_i64(),
+        task["turn"]["completedAt"].as_i64(),
+        merged,
+        events.last().and_then(|e| e["at"].as_i64()),
+    ];
+    let newer = dates.iter().flatten().any(|at| *at > window.to);
+    let updated = dates
+        .into_iter()
+        .flatten()
+        .chain(last.and_then(|e| e["at"].as_i64()))
+        .filter(|at| *at <= window.to)
+        .max()
+        .unwrap_or_default();
+    let merged = merged.filter(|at| *at <= window.to);
+    let merge_at = merged.filter(|at| range.contains(at));
+    let manual = last
+        .filter(|e| e["event"] == "marked resolved")
+        .and_then(|e| e["at"].as_i64())
+        .filter(|at| range.contains(at));
+    let at = merge_at.or(manual);
+    let changed = at.is_some()
+        || !recent_events.is_empty()
+        || if previous.is_object() {
+            previous["signature"] != current["signature"]
+        } else {
+            range.contains(&updated)
+        };
+    // A task edited after a past window has no reliable lane or request status
+    // for that period. Keep dated activity, including a later reopened merge,
+    // without borrowing the current task's evidence.
+    if newer && !changed {
+        return None;
+    }
+    let resolved = if newer {
+        manual.is_some()
+            || merge_at.is_some_and(|m| {
+                !recent_events
+                    .iter()
+                    .any(|e| e["event"] == "reopened" && e["at"].as_i64().is_some_and(|at| at >= m))
+            })
+    } else {
+        lane == "resolved"
+    };
+    // A completed turn or auto-resolution alone is never a completed outcome.
+    if resolved && at.is_none() {
+        return None;
+    }
+    let status = if resolved {
+        if merge_at.is_some() {
+            "Merged".into()
+        } else {
+            "Marked resolved".into()
+        }
+    } else if newer {
+        "Activity recorded".into()
+    } else {
+        state(task, lane, columns)
+    };
+    // Keep an outstanding request's original age through sync warnings.
+    let updated = if !changed {
+        previous["activityAt"].as_i64().unwrap_or(updated)
+    } else {
+        updated
+    };
+    let title = if !window.historical && task["customTitle"].is_string() {
+        &task["customTitle"]
+    } else {
+        &task["title"]
+    };
+    let mut item = json!({
+        "id":task["id"], "title":clipped(title,240), "state":status,
+        "done":resolved,"changed":changed,"held":!newer && lane!="open" && !resolved,
+        "at":at, "updatedAt":updated, "mergedAt":merged,"events":recent_events,
+        "reopened":recent_events.iter().any(|e|e["event"]=="reopened"),
+    });
+    if created.is_some_and(|t| range.contains(&t)) {
+        item["createdAt"] = json!(created);
+    }
+    if !newer {
+        item["codexStatus"] = task["codexStatus"].clone();
+        item["pullState"] = task["pullState"].clone();
+        item["pr"] = task["pull"]["number"].clone();
+        item["pullTitle"] = json!(clipped(&task["pullTitle"], 240));
+    } else if merged.is_some() {
+        item["pullState"] = json!("merged");
+        item["pr"] = task["pull"]["number"].clone();
+    }
+    if changed && previous.is_object() {
+        item["previousLane"] = previous["lane"].clone();
+        item["previousCodexStatus"] = previous["codexStatus"].clone();
+        item["previousPullState"] = previous["pullState"].clone();
+    }
+    Some(item)
+}
+
 impl Board {
     pub(crate) fn briefing(
         &self,
         settings: &BriefingSettings,
         project: &str,
+        window: &Window,
+        previous: &Value,
     ) -> Result<BriefingInput> {
-        let current = Local::now();
-        let today = Self::day_start(current.date_naive());
-        let yesterday = Self::day_start(current.date_naive() - Days::new(1));
-        let window = yesterday..today;
         let columns = self.columns()?;
         profile(&self.profiles, &json!(settings.instance_id))?;
         let mut rows = vec![];
@@ -115,127 +277,130 @@ impl Board {
         {
             warnings.push("Sync is incomplete. Some tasks may be out of date.".into());
         }
-        // Match the visible board's folder fallback for chats that haven't
-        // received Git metadata yet. Scope checks still precede inclusion.
+        let mut states = json!({});
         let mut repositories = HashMap::new();
-        if !project.is_empty() {
-            for row in self.visible()? {
-                if let (Some(repo), Some(folder)) = (
-                    repository_name(&row),
-                    row["projectFolder"].as_str().filter(|s| !s.is_empty()),
-                ) {
-                    repositories
-                        .insert(environment_key(&row, folder), environment_key(&row, &repo));
-                }
-            }
-        }
         let mut unverified = false;
+        let mut candidates = vec![];
+        // Build folder fallbacks only from verified sources within this grant.
         for task in self.store.tasks()? {
-            // Mirror the default board: child chats belong to the parent,
-            // and orphans stay hidden. Neither should consume a task slot.
-            if !self.settings.visible(&task) || !text(&task["attachedParentId"]).is_empty() {
+            if !self.settings.visible(&task)
+                || !text(&task["attachedParentId"]).is_empty()
+                || (!settings.other && task["instanceId"] != settings.instance_id)
+            {
                 continue;
             }
             let Ok(source) = profile(&self.profiles, &task["instanceId"]) else {
                 continue;
             };
-            if (!settings.other && task["instanceId"] != settings.instance_id)
-                || (!project.is_empty() && project_key(&task, &repositories) != project)
-            {
-                continue;
-            }
             if source_key(source).is_some_and(|key| task["briefingSource"] != key) {
                 unverified = true;
                 continue;
             }
-            let lane = self.task_column(&task);
-            let resolved = lane == "resolved";
-            let merged = chrono::DateTime::parse_from_rfc3339(text(&task["mergedAt"]))
-                .ok()
-                .filter(|_| task["pullState"] == "merged")
-                .map(|d| d.timestamp_millis());
-            let events = task["resolutionEvents"]
-                .as_array()
-                .map(Vec::as_slice)
-                .unwrap_or_default();
-            let manual = events
-                .last()
-                .filter(|e| task["manualDone"] == true && e["event"] == "marked resolved")
-                .and_then(|e| e["at"].as_i64());
-            let merge_at = merged.filter(|at| window.contains(at));
-            let at = merge_at.or_else(|| manual.filter(|at| window.contains(at)));
-            // A turn finishing, an automatic resolution, or a status refresh
-            // isn't evidence that work was delivered yesterday.
-            if resolved && at.is_none() {
+            if let (Some(repo), Some(folder)) = (
+                repository_name(&task),
+                task["projectFolder"].as_str().filter(|s| !s.is_empty()),
+            ) {
+                repositories.insert(
+                    environment_key(&task, folder),
+                    environment_key(&task, &repo),
+                );
+            }
+            candidates.push((task, source));
+        }
+        for (task, source) in candidates {
+            let key = project_key(&task, &repositories);
+            if !project.is_empty() && key != project {
                 continue;
             }
-            let status = if resolved {
-                if merge_at.is_some() {
-                    "Merged".into()
-                } else {
-                    "Marked resolved".into()
-                }
-            } else {
-                state(&task, lane, &columns)
+            let lane = self.task_column(&task);
+            let id = text(&task["id"]);
+            let mut current = checkpoint(&task, lane, settings.notes);
+            let Some(mut item) =
+                period_item(&task, lane, &columns, window, &previous[id], &current)
+            else {
+                continue;
             };
-            let priority = at.is_some()
-                || matches!(
-                    status.as_str(),
-                    "Waiting for input" | "Waiting for approval" | "Failed"
-                );
-            let updated = (task["updatedAt"].as_f64().unwrap_or_default() * 1000.) as i64;
-            let title = task
-                .get("customTitle")
-                .filter(|v| v.is_string())
-                .unwrap_or(&task["title"]);
-            let recent_events: Vec<_> = events
-                .iter()
-                .filter(|e| e["at"].as_i64().is_some_and(|at| at >= yesterday))
-                .collect();
-            let mut item = json!({
-                "id":task["id"], "instance":source["name"], "title":clipped(title,240),
-                "project":clipped(&task["project"],120), "state":status, "done":resolved,
-                "at":at, "updatedAt":updated, "mergedAt":merged,
-                "pullState":task["pullState"], "pr":task["pull"]["number"],
-                "pullTitle":clipped(&task["pullTitle"],240), "codexStatus":task["codexStatus"],
-                "reopened":task["reopened"]==true, "events":recent_events,
-            });
-            if settings.notes && task["note"].is_string() {
-                item["note"] = json!(clipped(&task["note"], 600));
+            if !window.historical {
+                current["activityAt"] = item["updatedAt"].clone();
+                states[id] = current;
             }
+            let repository = repository_name(&task).filter(|repo| {
+                repo.len() <= 240
+                    && repo.matches('/').count() == 1
+                    && repo
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"/_.-".contains(&b))
+            });
+            let label = text(&task["project"])
+                .trim()
+                .rsplit(['/', '\\'])
+                .next()
+                .filter(|n| !n.is_empty())
+                .or(repository.as_deref())
+                .unwrap_or("Codex");
+            item["project"] = json!(label.chars().take(120).collect::<String>());
+            item["sourceId"] = json!(fingerprint(key));
+            item["repository"] = json!(repository);
+            item["instance"] = source["name"].clone();
+            let changed = item["changed"] == true;
+            let attention = match text(&item["state"]) {
+                "Waiting for input" | "Waiting for approval" => 2,
+                "Failed" => 1,
+                _ => 0,
+            };
+            let priority = Reverse((
+                if changed || window.earlier {
+                    attention
+                } else {
+                    0
+                },
+                changed,
+                item["updatedAt"].as_i64(),
+            ));
+            let context =
+                !window.historical && (changed || window.earlier && item["held"] == false);
+            let note = (context && settings.notes && task["note"].is_string())
+                .then(|| clipped(&task["note"], 600));
             let thread = task["threadId"]
                 .as_str()
-                .filter(|_| settings.chats && !resolved)
+                .filter(|_| {
+                    context && settings.chats && item["done"] == false && item["held"] == false
+                })
                 .map(str::to_owned);
-            rows.push((
-                Reverse((priority, at.unwrap_or(updated))),
-                item,
-                source,
-                thread,
-            ));
+            rows.push((priority, item, source, thread, note));
         }
         if unverified {
             warnings.push("Skipped tasks whose source could not be verified.".into());
         }
-        if self.days == 0 {
-            warnings.push("Yesterday’s history may be incomplete. Load more history on the board and regenerate.".into());
+        if window.from < self.since() * 1000 {
+            warnings.push(
+                "Some activity may be missing. Load more history on the board and regenerate."
+                    .into(),
+            );
+        }
+        if window.historical {
+            warnings.push(
+                "Past periods use recorded activity only. Notes and chat excerpts are omitted."
+                    .into(),
+            );
         }
         rows.sort_by_key(|r| r.0);
-        if rows.len() > MAX_TASKS {
-            warnings.push(format!(
-                "Showing {MAX_TASKS} of {} tasks. Narrow the project for more detail.",
-                rows.len()
-            ));
-            rows.truncate(MAX_TASKS);
-        }
+        // Keep every project eligible. Limit only the richer, optional context.
         let mut tasks = vec![];
         let mut chats = vec![];
         let mut chat_count = 0;
-        for (_, item, source, thread) in rows {
+        let mut note_count = 0;
+        for (_, mut item, source, thread, note) in rows {
             if let Some(thread) = thread {
                 chat_count += 1;
                 if chats.len() < MAX_CHATS {
                     chats.push((tasks.len(), source.clone(), thread));
+                }
+            }
+            if let Some(note) = note.filter(|s| !s.trim().is_empty()) {
+                note_count += 1;
+                if note_count <= MAX_NOTES {
+                    item["note"] = json!(note);
                 }
             }
             tasks.push(item);
@@ -243,8 +408,11 @@ impl Board {
         if chat_count > MAX_CHATS {
             warnings.push(format!("Chat context limited to {MAX_CHATS} open tasks."));
         }
+        if note_count > MAX_NOTES {
+            warnings.push(format!("Notes limited to {MAX_NOTES} tasks."));
+        }
         Ok(BriefingInput {
-            snapshot: json!({"yesterdayStart":yesterday,"todayStart":today,"asOf":current.timestamp_millis(),"tasks":tasks}),
+            snapshot: json!({"from":window.from,"asOf":window.to,"tasks":tasks,"states":states}),
             warnings,
             chats,
         })
@@ -299,11 +467,18 @@ mod tests {
         ];
         let settings = BriefingSettings {
             instance_id: "work".into(),
-            notes: false,
-            chats: false,
-            other: false,
+            ..Default::default()
         };
         Ok((dir, b, settings))
+    }
+
+    fn live() -> Window {
+        Window {
+            from: now() - 172_800_000,
+            to: now(),
+            earlier: true,
+            historical: false,
+        }
     }
 
     #[test]
@@ -331,7 +506,13 @@ mod tests {
         b.write(&manual, changed)?;
         b.store.put(&json!({"id":"legacy","instanceId":"work","manualDone":true,"statusChangedAt":(today-1)/1000}))?;
         b.store.put(&json!({"id":"auto","instanceId":"work","autoResolve":{"state":"resolved","deadline":today-1}}))?;
-        let snapshot = b.briefing(&settings, "")?.finish();
+        let period = Window {
+            from: yesterday,
+            to: today - 1,
+            historical: true,
+            earlier: true,
+        };
+        let snapshot = b.briefing(&settings, "", &period, &Value::Null)?.finish();
         assert!(text(&snapshot["warning"]).contains("Load more history"));
         let rows = &snapshot["tasks"];
         assert_eq!(rows.as_array().unwrap().len(), 2);
@@ -342,7 +523,7 @@ mod tests {
 
         let mut b = b;
         b.settings.resolve_pulls = false;
-        let mixed = b.briefing(&settings, "")?.finish();
+        let mixed = b.briefing(&settings, "", &period, &Value::Null)?.finish();
         let merge = mixed["tasks"]
             .as_array()
             .unwrap()
@@ -355,7 +536,7 @@ mod tests {
         let mut reopened = manual.clone();
         place(&mut reopened, "later");
         b.write(&manual, reopened)?;
-        let reopened = b.briefing(&settings, "")?.finish();
+        let reopened = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         let item = reopened["tasks"]
             .as_array()
             .unwrap()
@@ -369,16 +550,143 @@ mod tests {
     }
 
     #[test]
+    fn compares_real_activity_not_status_refreshes() -> Result<()> {
+        let (_dir, b, mut settings) = fixture()?;
+        settings.notes = true;
+        let mut task = json!({
+            "id":"a","instanceId":"work","note":"one","pullState":"open","updatedAt":1,
+            "turn":{"id":"first","completedAt":1000}
+        });
+        b.store.put(&task)?;
+        let baseline = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        let previous = &baseline["states"];
+        let mut window = live();
+        window.from = window.to - 10_000;
+        task["statusChangedAt"] = json!(window.to as f64 / 1000.);
+        task["githubError"] = json!(true);
+        b.store.put(&task)?;
+        let snapshot = || -> Result<Value> {
+            Ok(b.briefing(&settings, "", &window, previous)?.finish()["tasks"][0].take())
+        };
+        assert_eq!(snapshot()?["changed"], false);
+        assert_eq!(snapshot()?["updatedAt"], 1000);
+        for (field, value) in [
+            ("later", json!(true)),
+            ("pullState", json!("closed")),
+            ("turn", json!({"id":"second","completedAt":1000})),
+            ("codexStatus", json!("Waiting for approval")),
+            ("note", json!("two")),
+        ] {
+            let mut changed = task.clone();
+            changed[field] = value;
+            b.store.put(&changed)?;
+            let item = snapshot()?;
+            assert_eq!(item["changed"], true, "{field}");
+            assert_eq!(item["held"], field == "later");
+            assert_eq!(item["previousPullState"], "open");
+            assert_eq!(item["previousLane"], "open");
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn historical_period_excludes_later_state_and_undated_context() -> Result<()> {
+        let (_dir, b, mut settings) = fixture()?;
+        settings.notes = true;
+        settings.chats = true;
+        let window = Window {
+            from: 2000,
+            to: 3000,
+            historical: true,
+            earlier: true,
+        };
+        for (id, created, updated) in [
+            ("before", 1, 1),
+            ("first", 2, 4),
+            ("last", 3, 3),
+            ("after", 4, 4),
+        ] {
+            b.store.put(&json!({
+                "id":id,"instanceId":"work","createdAt":created,"updatedAt":updated,
+                "threadId":id,"note":"undated note","title":"Test","project":"Demo"
+            }))?;
+        }
+        b.store.put(&json!({
+            "id":"reopened","instanceId":"work","updatedAt":4,"codexStatus":"Waiting for input",
+            "pullTitle":"Future PR","resolutionEvents":[
+                {"event":"marked resolved","at":2500},{"event":"reopened","at":4000}]
+        }))?;
+        let input = b.briefing(&settings, "", &window, &Value::Null)?;
+        assert!(input.chats.is_empty());
+        let data = input.finish();
+        let items = data["tasks"].as_array().unwrap();
+        assert_eq!(items.len(), 4);
+        for id in ["first", "last", "reopened"] {
+            assert!(items.iter().any(|t| t["id"] == id && t["changed"] == true));
+        }
+        assert!(items
+            .iter()
+            .any(|t| t["id"] == "before" && t["changed"] == false));
+        let item = items.iter().find(|t| t["id"] == "reopened").unwrap();
+        assert_eq!(item["done"], true);
+        assert_eq!(item["updatedAt"], 2500);
+        assert_eq!(item["events"].as_array().unwrap().len(), 1);
+        for text in ["undated note", "Waiting for input", "Future PR"] {
+            assert!(!data.to_string().contains(text));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn all_projects_survive_context_limits_and_quiet_requests_are_optional() -> Result<()> {
+        let (_dir, b, mut settings) = fixture()?;
+        settings.chats = true;
+        settings.notes = true;
+        for i in 0..75 {
+            let project = if i == 0 { "Smaller" } else { "Busy" };
+            b.store.put(&json!({
+                "id":i.to_string(),"instanceId":"work","threadId":format!("sample-{i}"),"note":"example",
+                "project":project,"projectFolder":format!("/workspace/{project}"),
+                "codexStatus":if i==0 {"Waiting for approval"} else {"Last turn completed"},
+                "updatedAt":if i==0 {1} else {now()/1000}
+            }))?;
+        }
+        let mut window = live();
+        let input = b.briefing(&settings, "", &window, &Value::Null)?;
+        assert_eq!(input.chats.len(), MAX_CHATS);
+        let items = input.snapshot["tasks"].as_array().unwrap();
+        assert_eq!(items.len(), 75);
+        assert_eq!(
+            items.iter().filter(|t| t["note"].is_string()).count(),
+            MAX_NOTES
+        );
+        assert_eq!(items[0]["project"], "Smaller");
+        assert_eq!(items[0]["changed"], false);
+        assert_ne!(items[0]["sourceId"], items[1]["sourceId"]);
+        assert_eq!(items[1]["sourceId"], items[2]["sourceId"]);
+        assert!(!input.snapshot.to_string().contains("/workspace"));
+        window.earlier = false;
+        let next = b.briefing(&settings, "", &window, &input.snapshot["states"])?;
+        assert!(next.chats.is_empty());
+        assert!(next.snapshot["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["changed"] == false && t["note"].is_null()));
+        Ok(())
+    }
+
+    #[test]
     fn filters_before_chat_access_and_respects_context_settings() -> Result<()> {
         let (dir, b, mut settings) = fixture()?;
         for instance in ["work", "personal", "disabled"] {
             b.store.put(
                 &json!({"id":instance,"instanceId":instance,"threadId":"thread",
-              "projectFolder":"/workspace/demo","project":"Demo","codexStatus":"Waiting for input",
+              "projectFolder":"/workspace/demo","project":"/workspace/demo","codexStatus":"Waiting for input",
               "note":"sample note","prompt":"raw prompt","title":"Sample task"}),
             )?;
         }
-        let input = b.briefing(&settings, "/workspace/demo")?;
+        let input = b.briefing(&settings, "/workspace/demo", &live(), &Value::Null)?;
         assert!(input.chats.is_empty());
         let data = input.finish();
         assert_eq!(data["tasks"].as_array().unwrap().len(), 1);
@@ -392,7 +700,10 @@ mod tests {
             assert!(!data.to_string().contains(private));
         }
         assert_eq!(data["tasks"][0]["state"], "Waiting for input");
-        assert!(b.briefing(&settings, "other")?.finish()["tasks"]
+        assert_eq!(data["tasks"][0]["project"], "demo");
+        assert!(b
+            .briefing(&settings, "other", &live(), &Value::Null)?
+            .finish()["tasks"]
             .as_array()
             .unwrap()
             .is_empty());
@@ -402,11 +713,16 @@ mod tests {
             INSERT INTO thread_items VALUES('thread',1,'agentMessage','{"type":"agentMessage","text":"Which limit?"}');"#)?;
         settings.notes = true;
         settings.chats = true;
-        let item = &b.briefing(&settings, "")?.finish()["tasks"][0];
+        let item = &b.briefing(&settings, "", &live(), &Value::Null)?.finish()["tasks"][0];
         assert_eq!(item["note"], "sample note");
         assert_eq!(item["messages"][0]["text"], "Which limit?");
         settings.other = true;
-        assert_eq!(b.briefing(&settings, "")?.chats.len(), 2);
+        assert_eq!(
+            b.briefing(&settings, "", &live(), &Value::Null)?
+                .chats
+                .len(),
+            2
+        );
         Ok(())
     }
 
@@ -424,7 +740,7 @@ mod tests {
                 &json!({"id":id,"instanceId":"work","threadId":id,"attachedParentId":parent}),
             )?;
         }
-        let input = b.briefing(&settings, "")?;
+        let input = b.briefing(&settings, "", &live(), &Value::Null)?;
         assert_eq!(input.chats.len(), 1);
         assert_eq!(input.snapshot["tasks"].as_array().unwrap().len(), 1);
         assert_eq!(input.snapshot["tasks"][0]["id"], "root");
@@ -449,14 +765,19 @@ mod tests {
         let key = text(&snapshot["tasks"][0]["repository"]);
         assert_eq!(key, "sample/demo");
         assert_eq!(
-            b.briefing(&settings, key)?.finish()["tasks"]
+            b.briefing(&settings, key, &live(), &Value::Null)?.finish()["tasks"]
                 .as_array()
                 .unwrap()
                 .len(),
             2
         );
         let remote = b
-            .briefing(&settings, r#"["wsl:demo","sample/demo"]"#)?
+            .briefing(
+                &settings,
+                r#"["wsl:demo","sample/demo"]"#,
+                &live(),
+                &Value::Null,
+            )?
             .finish();
         assert_eq!(remote["tasks"][0]["id"], "remote");
         Ok(())
@@ -472,10 +793,15 @@ mod tests {
             vec![json!({"threadId":"demo","title":"Sample task","updatedAt":now()/1000})],
             &HashMap::new(),
         )?;
-        assert_eq!(b.briefing(&settings, "")?.chats.len(), 1);
+        assert_eq!(
+            b.briefing(&settings, "", &live(), &Value::Null)?
+                .chats
+                .len(),
+            1
+        );
         assert!(b.snapshot()?["tasks"][0].get("briefingSource").is_none());
         b.profiles[0]["home"] = json!("/workspace/other");
-        let input = b.briefing(&settings, "")?;
+        let input = b.briefing(&settings, "", &live(), &Value::Null)?;
         assert!(input.chats.is_empty());
         assert_eq!(input.finish()["tasks"], json!([]));
         b.merge(
@@ -483,7 +809,12 @@ mod tests {
             vec![json!({"threadId":"demo","title":"Rediscovered","updatedAt":now()/1000})],
             &HashMap::new(),
         )?;
-        assert_eq!(b.briefing(&settings, "")?.chats.len(), 1);
+        assert_eq!(
+            b.briefing(&settings, "", &live(), &Value::Null)?
+                .chats
+                .len(),
+            1
+        );
         Ok(())
     }
 }
