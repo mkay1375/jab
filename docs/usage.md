@@ -28,17 +28,31 @@ In **Auto-resolve**, the two switches work independently. You can keep your chat
 
 Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. On Windows, JAB also recognizes a global npm installation with Node on PATH. WSL instances can contribute context when enabled but cannot run the briefing.
 
-Select **Daily briefing** in the sidebar and choose **Generate**. A selected sidebar project narrows the report. Other board filters do not apply. JAB uses cached tasks, so use **Load more history** on the task board first if yesterday is missing. Custom and overridden homes need a fresh sync after upgrading. No database migration or historical reconstruction is required.
+Choose a **Model** and **Reasoning effort** in the same panel. Auto uses the CLI default. JAB reads the selected instance’s cached model list when available. Choose **Custom model ID** if a supported model is missing. The default effort is Medium. The report shows the CLI-reported model when available, otherwise the requested model or Auto. Changing model, effort or display settings preserves history.
 
-- **Done yesterday** uses the previous local calendar day. JAB checks merge times and manual resolutions recorded since this version. Completed turns and automatically closed tasks alone do not prove delivery.
-- **Still open** includes carryover and work on hold. Missing reasons are marked unknown.
-- **What’s next** ranks up to three actions. Confirmed means an explicit request, Likely indicates an inference and Suggested is tentative. Use **View evidence** to check the source. Task details are available for loaded tasks.
+### Choose a period
 
-Generation sends board titles (which may come from the first user message for unnamed chats), project and instance names, statuses, recent resolution events and PR details to Codex through the chosen account. Notes, recent chat excerpts and including other syncing instances are separate opt-ins. Changing the participating homes or enabled sources can require selecting the generator again. The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation can consume Codex usage. It never replies to an existing chat.
+Select **Daily briefing → New briefing**. **Since last briefing** covers changes since the last successful regular snapshot for the same sidebar project and sharing choices. The first run covers 24 hours. **All projects** has its own history. Other board filters do not apply.
 
-JAB includes up to 60 tasks, prioritizing recorded completions and requests or failures, then recent activity. Optional notes are limited to 600 characters each. Chat context takes up to two messages of 600 characters each from up to 12 unfinished tasks. Check warnings for incomplete context.
+- Use **Yesterday**, **Last 24 hours**, **Last 7 days** or **Custom dates** for a separate recap. Custom dates include both local calendar days through the end date or the current time, whichever comes first. Recaps and failed runs leave the regular starting point unchanged.
+- Leave **Include earlier requests** on to see decisions still waiting for input. Switch it off to focus on changes in the period.
+- **Regenerate briefing** refreshes the latest regular briefing from its original start through now. Regenerating a recap or older report keeps its period fixed. A successful regeneration replaces only the selected entry. The date control lists saved runs, including multiple briefings from one day.
 
-**Copy** copies Markdown. The date control opens earlier reports for the same project and settings. JAB stores up to 30 reports across all scopes in its private database, including source evidence. Changing settings or turning briefings off hides previous reports without deleting them. Regenerating replaces today’s matching report only after success.
+Use **Load more history** on the board if coverage is incomplete. JAB compares cached task states between regular runs and checks dated activity, including recorded merges, manual resolutions and reopenings. Historical reports cannot reconstruct every earlier state. They omit undated notes and recent chat excerpts when the period ends in the past. A finished turn or closed PR alone does not establish delivery.
+
+### Read and adjust the report
+
+**Project updates** summarizes related work across Codex workspaces. Expand a project for task details. **Detailed** opens changed projects by default. **Show unchanged projects** expands the quiet list. **Needs your input** highlights up to three requests or significant blockers. Select **View evidence** to check a source. **Copy** copies the concise report as Markdown.
+
+Choose **Grouped by Codex** to correct assignments. Use the same name to merge projects, or a different name to split them. Edits apply to this report and future grouped briefings for this scope. The task board stays unchanged. After a split or merge, JAB shows counts until the next generation can summarize the new groups. **Reset** restores the original suggestions for this report. Turn off **Group related projects** to keep Codex projects separate.
+
+### Data and history
+
+Generation can consume Codex usage. For multiple projects, automatic grouping runs a separate pass over project names, repository names and work titles. JAB represents every eligible project before sampling details for the summary. It sends task titles (which may come from the first user message for unnamed chats), instance names, statuses, events, PR details, group names and relevant prior briefing context through the chosen account. Notes, recent chat excerpts and including other syncing instances require separate opt-ins. JAB can include up to 60 notes and two messages per chat from up to 12 unfinished tasks, each clipped to 600 characters. Check the report for coverage warnings.
+
+The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation never posts to an existing chat. JAB stores up to 30 reports across all scopes in its private database, including source evidence and comparison snapshots. Changing sharing choices or turning briefings off hides previous reports. Changing enabled sources or homes can require selecting the generator again.
+
+Existing reports remain readable without a migration. The latest matching legacy report supplies a starting timestamp. Use **New briefing** for reports created before JAB recorded time ranges.
 
 [Desktop briefing](images/daily-briefing.png) · [Narrow dark view](images/briefing-mobile.png) · [Briefing settings](images/briefing-settings.png)
 
