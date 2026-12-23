@@ -6,7 +6,7 @@ use objc2_foundation::{
 use std::{process::Stdio, thread, time::Duration};
 use wait_timeout::ChildExt;
 
-const BUNDLE: &str = "com.openai.codex";
+pub(super) const BUNDLE: &str = "com.openai.codex";
 pub(super) fn bundle() -> Result<PathBuf> {
     let app = NSWorkspace::sharedWorkspace()
         .URLForApplicationWithBundleIdentifier(&NSString::from_str(BUNDLE))
@@ -124,7 +124,7 @@ pub(super) fn run(command: &mut Command) -> Result<()> {
     ensure!(status.success(), "Desktop action failed.");
     Ok(())
 }
-pub(super) fn ensure_running(p: &Value) -> Result<i32> {
+pub(super) fn ensure_running(p: &Value, verified: Option<&Path>) -> Result<i32> {
     let home = home(p)?;
     if let Some(profile) = p["profile"].as_str() {
         directory(profile)?;
@@ -132,8 +132,10 @@ pub(super) fn ensure_running(p: &Value) -> Result<i32> {
     let mut pid = find(p)?;
     if pid.is_none() {
         let mut open = Command::new("/usr/bin/open");
+        // A Todo handoff must launch the exact path that passed verification.
+        let application = verified.map(Path::to_owned).map_or_else(bundle, Ok)?;
         open.arg("-n")
-            .arg(bundle()?)
+            .arg(application)
             .arg("--env")
             .arg(format!("CODEX_HOME={home}"));
         if let Some(profile) = p["profile"].as_str() {
@@ -153,8 +155,7 @@ pub(super) fn ensure_running(p: &Value) -> Result<i32> {
     }
     pid.context("Could not verify the launched ChatGPT profile. Check its home and profile paths.")
 }
-pub(super) fn send_link(p: &Value, link: &str) -> Result<i32> {
-    let pid = ensure_running(p)?;
+pub(super) fn send_link(pid: i32, link: &str) -> Result<()> {
     let target = Event::descriptorWithProcessIdentifier(pid);
     let gurl = u32::from_be_bytes(*b"GURL");
     let event = Event::appleEventWithEventClass_eventID_targetDescriptor_returnID_transactionID(
@@ -175,10 +176,11 @@ pub(super) fn send_link(p: &Value, link: &str) -> Result<i32> {
                 "Allow JAB to control ChatGPT under Privacy & Security > Automation. {e}"
             )
         })?;
-    Ok(pid)
+    Ok(())
 }
 pub(super) fn launch(p: &Value, link: &str) -> Result<()> {
-    let pid = send_link(p, link)?;
+    let pid = ensure_running(p, None)?;
+    send_link(pid, link)?;
     if let Some(app) = App::runningApplicationWithProcessIdentifier(pid) {
         app.activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());
     }

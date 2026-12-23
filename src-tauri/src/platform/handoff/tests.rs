@@ -49,7 +49,10 @@ echo "$$" >> "$CODEX_HOME/finished"
             "START",
             json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":cwd}}}).to_string(),
         );
-        assert_eq!(creator.create(cwd, "Example")?, THREAD);
+        assert_eq!(
+            creator.create(cwd, "Example", Arc::new(|_| Ok(())))?,
+            THREAD
+        );
         Helper::new(&p, cwd, &bin)?.queue(THREAD, "test-id", PROMPT)?;
         let pids = fs::read_to_string(home.join("pids"))?;
         assert_eq!(pids, fs::read_to_string(home.join("finished"))?);
@@ -94,6 +97,66 @@ echo "$$" >> "$CODEX_HOME/finished"
     assert!(wake_link(&format!("{THREAD}?hostId=wrong")).is_err());
     let profiles = [json!({"id":"personal","enabled":true})];
     assert!(target(&profiles, &format!("jab://personal/threads/wake/{THREAD}")).is_err());
+    Ok(())
+}
+
+#[test]
+fn records_created_id_before_naming_or_exit_can_fail() -> Result<()> {
+    for finish in [
+        r#"echo '{"id":3,"error":{"message":"name failed"}}'"#,
+        r#"echo '{"id":3,"result":{}}'; exit 2"#,
+    ] {
+        let dir = tempfile::tempdir()?;
+        let home = dir.path();
+        let cwd = home.to_str().unwrap();
+        let p = json!({"id":"demo","home":home,"enabled":true});
+        let recorded = home.join("recorded");
+        let bin = stub(
+            home,
+            &format!(
+                r#"
+read -r init
+echo '{{"id":1,"result":{{}}}}'
+read -r initialized
+read -r start
+echo "$START"
+read -r name
+[ -f "$CODEX_HOME/recorded" ]
+echo "$name" > "$CODEX_HOME/name"
+{finish}"#
+            ),
+        )?;
+        let mut creator = Helper::new(&p, cwd, &bin)?;
+        creator.command.env(
+            "START",
+            json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":cwd}}}).to_string(),
+        );
+        let created: Created = Arc::new(move |id| {
+            fs::write(&recorded, id)?;
+            Ok(())
+        });
+        assert!(creator.create(cwd, "Example", created).is_err());
+        assert_eq!(fs::read_to_string(home.join("recorded"))?, THREAD);
+        assert!(fs::read_to_string(home.join("name"))?.contains("thread/name/set"));
+    }
+    Ok(())
+}
+
+#[test]
+fn refuses_unsigned_app_and_symlinked_helper() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let app = dir.path().join("ChatGPT.app");
+    let cli = app.join(CLI);
+    fs::create_dir_all(cli.parent().unwrap())?;
+    let fake = stub(dir.path(), "exit 0")?;
+    symlink(&fake, &cli)?;
+    let err = verified_installation(&app).unwrap_err();
+    assert!(err.to_string().contains("bundled Codex CLI"));
+    fs::remove_file(&cli)?;
+    fs::copy(&fake, &cli)?;
+    let err = verified_installation(&app).unwrap_err();
+    assert!(err.to_string().contains("OpenAI signature"));
+    assert!(verify_signature(Path::new("/usr/bin/true"), "codex").is_err());
     Ok(())
 }
 

@@ -5,7 +5,7 @@ use std::{
     io::{self, BufRead, BufReader, Read, Write},
     os::unix::{fs::MetadataExt, process::CommandExt},
     process::{ChildStdin, ChildStdout, Stdio},
-    sync::mpsc,
+    sync::{mpsc, Arc},
     time::{Duration, Instant},
 };
 use wait_timeout::ChildExt;
@@ -55,25 +55,56 @@ fn check_project(profile: &Value, cwd: &str) -> Result<()> {
 pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
     check_profile(profiles, profile)?;
     check_project(profile, cwd)?;
-    bundled_cli()?;
-    desktop::ensure_running(profile)?;
+    verified_target(profile)?;
     Ok(())
 }
 
 pub fn prepare_wake(profiles: &[Value], profile: &Value) -> Result<()> {
     check_profile(profiles, profile)?;
-    desktop::ensure_running(profile)?;
+    verified_target(profile)?;
     Ok(())
 }
 
-fn bundled_cli() -> Result<PathBuf> {
-    let binary =
-        desktop::bundle()?.join("Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex");
+const CLI: &str = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
+
+// Launch Services resolves by bundle ID, which isn't proof of authorship.
+// Check both code objects before using them. A decimal target verifies the
+// actual running process, including when another copy is already open.
+fn verify_signature(target: &Path, identifier: &str) -> Result<()> {
+    let requirement = format!(
+        r#"-R=identifier "{identifier}" and anchor apple generic and certificate leaf[subject.OU] = "2DC432GLL2""#
+    );
+    desktop::run(
+        Command::new("/usr/bin/codesign")
+            .env_clear()
+            .args(["--verify", "--strict", "--all-architectures"])
+            .arg(requirement)
+            .arg(target),
+    )
+    .context("Cannot verify the OpenAI signature. Reinstall ChatGPT Desktop.")
+}
+
+fn verified_installation(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
     ensure!(
-        binary.is_absolute() && binary.is_file(),
+        candidate.is_absolute() && candidate.is_dir(),
+        "Invalid ChatGPT application path."
+    );
+    let app = candidate.canonicalize()?;
+    let binary = app.join(CLI);
+    ensure!(
+        binary.is_file() && binary.canonicalize()? == binary,
         "Update ChatGPT Desktop to a version with the bundled Codex CLI."
     );
-    Ok(binary)
+    verify_signature(&app, desktop::BUNDLE)?;
+    verify_signature(&binary, "codex")?;
+    Ok((app, binary))
+}
+
+fn verified_target(profile: &Value) -> Result<i32> {
+    let (app, _) = verified_installation(&desktop::bundle()?)?;
+    let pid = desktop::ensure_running(profile, Some(&app))?;
+    verify_signature(Path::new(&pid.to_string()), desktop::BUNDLE)?;
+    Ok(pid)
 }
 
 fn thread_id(id: &str) -> Result<&str> {
@@ -84,8 +115,11 @@ fn thread_id(id: &str) -> Result<&str> {
     Ok(id)
 }
 
-pub fn create(profile: &Value, cwd: &str, title: &str) -> Result<String> {
-    Helper::new(profile, cwd, &bundled_cli()?)?.create(cwd, title)
+pub type Created = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
+
+pub fn create(profile: &Value, cwd: &str, title: &str, created: Created) -> Result<String> {
+    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    Helper::new(profile, cwd, &cli)?.create(cwd, title, created)
 }
 
 pub fn queue(
@@ -95,7 +129,8 @@ pub fn queue(
     message_id: &str,
     prompt: &str,
 ) -> Result<()> {
-    Helper::new(profile, cwd, &bundled_cli()?)?.queue(thread, message_id, prompt)
+    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    Helper::new(profile, cwd, &cli)?.queue(thread, message_id, prompt)
 }
 
 fn wake_link(thread: &str) -> Result<String> {
@@ -104,8 +139,8 @@ fn wake_link(thread: &str) -> Result<String> {
 
 pub fn wake(profile: &Value, thread: &str) -> Result<()> {
     // A wake is a delivery request, not proof of acceptance or execution.
-    desktop::send_link(profile, &wake_link(thread)?)?;
-    Ok(())
+    let link = wake_link(thread)?;
+    desktop::send_link(verified_target(profile)?, &link)
 }
 
 struct Helper {
@@ -142,7 +177,7 @@ impl Helper {
         })
     }
 
-    fn create(self, cwd: &str, title: &str) -> Result<String> {
+    fn create(self, cwd: &str, title: &str, created: Created) -> Result<String> {
         let start = json!({"cwd": cwd, "ephemeral":false});
         let title = title.to_owned();
         self.run(move |client| {
@@ -153,6 +188,9 @@ impl Helper {
                 "Codex did not open the requested project."
             );
             let id = thread_id(thread["id"].as_str().unwrap_or_default())?;
+            // Save the identity while we still know it, even if naming or
+            // shutdown later fails. Never proceed if the board couldn't save it.
+            created(id)?;
             client.call("thread/name/set", json!({"threadId": id, "name": title}))?;
             Ok(id.to_owned())
         })
