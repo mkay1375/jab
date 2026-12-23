@@ -74,16 +74,24 @@ export function TodoDialog({
   const [started, setStarted] = useState<string>();
   const [supported, setSupported] = useState(!desktop);
   const pending = useRef(false);
+  const dirty = useRef(false);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const drafts = board.drafts ?? [];
   const selected = board.instances.find(
     (i) => i.enabled && i.id === instanceId,
   );
   const back = () => {
+    dirty.current = false;
+    setConfirmDiscard(false);
     setPage(undefined);
     setError('');
   };
   const close = () => {
     if (pending.current) return;
+    if (dirty.current) {
+      setConfirmDiscard((value) => !value);
+      return;
+    }
     if (page) return back();
     setStarted(undefined);
     setError('');
@@ -176,7 +184,14 @@ export function TodoDialog({
     : 'Todos';
   const launch = started && board.tasks.find((t) => t.id === started);
   return (
-    <dialog {...dialog} className="todo-dialog" aria-labelledby="todo-heading">
+    <dialog
+      {...dialog}
+      className="todo-dialog"
+      aria-labelledby="todo-heading"
+      onChangeCapture={() => {
+        dirty.current = true;
+      }}
+    >
       <header className="dialog-head">
         <h2 id="todo-heading">{title}</h2>
         {!page && (
@@ -227,7 +242,8 @@ export function TodoDialog({
           instances={board.instances}
           busy={busy}
           supported={supported}
-          back={back}
+          back={close}
+          discard={confirmDiscard ? back : undefined}
           save={(fields) =>
             run(async () => {
               applyBoard(
@@ -421,6 +437,7 @@ function TodoEditor({
   supported,
   save,
   back,
+  discard,
 }: {
   page: Exclude<Page, { kind: 'delete' }>;
   instances: Instance[];
@@ -428,6 +445,7 @@ function TodoEditor({
   supported: boolean;
   save: (fields: Fields) => Promise<void>;
   back: () => void;
+  discard?: () => void;
 }) {
   const [fields, setFields] = useState(page.fields);
   const [projects, setProjects] =
@@ -472,10 +490,10 @@ function TodoEditor({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!view && valid && !busy) void save(fields);
+        if (!view && valid && !busy && !discard) void save(fields);
       }}
     >
-      <fieldset disabled={busy} className="dialog-body">
+      <fieldset disabled={busy || !!discard} className="dialog-body">
         <label className="form-field">
           Title
           <input
@@ -607,13 +625,26 @@ function TodoEditor({
         </label>
       </fieldset>
       <footer className="dialog-footer">
-        <Button disabled={busy} onClick={back}>
-          {view ? 'Done' : 'Cancel'}
-        </Button>
-        {!view && (
-          <Button type="submit" variant="primary" disabled={busy || !valid}>
-            {page.kind === 'new' ? 'Save Todo' : 'Save changes'}
-          </Button>
+        {discard ? (
+          <>
+            <Button autoFocus onClick={back}>
+              Keep editing
+            </Button>
+            <Button className="warning" onClick={discard}>
+              Discard changes
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button disabled={busy} onClick={back}>
+              {view ? 'Done' : 'Cancel'}
+            </Button>
+            {!view && (
+              <Button type="submit" variant="primary" disabled={busy || !valid}>
+                {page.kind === 'new' ? 'Save Todo' : 'Save changes'}
+              </Button>
+            )}
+          </>
         )}
       </footer>
     </form>

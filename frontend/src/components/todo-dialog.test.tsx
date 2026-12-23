@@ -123,6 +123,12 @@ it('requires a current project from the selected instance and preserves edits af
     cwd: '/workspace/other',
     instanceId: other.id,
   });
+  await click('Cancel');
+  await click('Keep editing');
+  expect(container.querySelector('textarea')!.value).toBe(prompt);
+  await click('Back to Todos');
+  await click('Discard changes');
+  expect(button('Edit Todo')).toBeDefined();
   expect(applyBoard).not.toHaveBeenCalled();
 });
 

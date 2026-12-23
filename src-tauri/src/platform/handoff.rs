@@ -83,6 +83,11 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
 pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
     check_profile(profiles, profile)?;
     check_project(profile, cwd)?;
+    // A cached project may be available even when the configured read
+    // socket is down. Check this dependency before creating a persistent chat.
+    if profile["socket"].is_string() {
+        rpc(profile).context("Check the configured Codex socket before starting this Todo.")?;
+    }
     verified_target(profile)?;
     Ok(())
 }
@@ -240,6 +245,17 @@ impl Helper {
             "input":[{"type":"text", "text":prompt}]
         });
         self.run(move |client| {
+            // A different client can have pending work before any turn or
+            // message appears in history. Read only the queue, never resume.
+            let queue = client.call(
+                "thread/queue/list",
+                json!({"threadId": params["threadId"], "limit": 1}),
+            )?;
+            ensure!(
+                queue["data"].as_array().is_some_and(Vec::is_empty)
+                    && queue["nextCursor"].is_null(),
+                "Could not verify an empty queue. Check the chat in Codex."
+            );
             // Verification, spawn and initialization cannot have sent anything.
             // After this reservation the request may reach Codex even on error.
             reserve()?;

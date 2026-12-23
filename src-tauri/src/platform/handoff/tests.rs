@@ -29,9 +29,10 @@ while IFS= read -r msg; do
       *'"method":"initialized"'*) ;;
       *'"method":"thread/start"'*) echo '{"method":"thread/started"}'; echo "$START";;
       *'"method":"thread/name/set"'*) echo '{"id":3,"result":{}}';;
+      *'"method":"thread/queue/list"'*) echo '{"id":2,"result":{"data":[]}}';;
       *'"method":"thread/queue/add"'*)
         [ -f "$CODEX_HOME/finished" ]
-        echo '{"id":2,"result":{"queuedSubmission":{"clientUserMessageId":"test-id","id":"queued"}}}';;
+        echo '{"id":3,"result":{"queuedSubmission":{"clientUserMessageId":"test-id","id":"queued"}}}';;
       *) exit 12;;
     esac
 done
@@ -74,6 +75,7 @@ echo "$$" >> "$CODEX_HOME/finished"
                 "thread/name/set",
                 "initialize",
                 "initialized",
+                "thread/queue/list",
                 "thread/queue/add"
             ]
         );
@@ -85,8 +87,9 @@ echo "$$" >> "$CODEX_HOME/finished"
             requests[3]["params"],
             json!({"threadId":THREAD,"name":"Example"})
         );
+        assert_eq!(requests[6]["params"], json!({"threadId":THREAD,"limit":1}));
         assert_eq!(
-            requests[6]["params"],
+            requests[7]["params"],
             json!({
                 "threadId":THREAD,"clientUserMessageId":"test-id",
                 "input":[{"type":"text","text":PROMPT}]
@@ -165,10 +168,10 @@ fn invalid_receipts_and_unexpected_helpers_cannot_signal_success() -> Result<()>
     let dir = tempfile::tempdir()?;
     let p = json!({"id":"demo","home":dir.path(),"enabled":true});
     for response in [
-        r#"echo '{"id":2,"result":{"queuedSubmission":{"id":"q","clientUserMessageId":"wrong"}}}'"#,
-        r#"echo '{"id":2,"result":{"queuedSubmission":{"id":"q","clientUserMessageId":"demo"}}}'; exit 2"#,
-        r#"echo '{"id":2,"method":"requestApproval"}'"#,
-        r#"echo '{"id":2,"error":{"message":"private prompt"}}'"#,
+        r#"echo '{"id":3,"result":{"queuedSubmission":{"id":"q","clientUserMessageId":"wrong"}}}'"#,
+        r#"echo '{"id":3,"result":{"queuedSubmission":{"id":"q","clientUserMessageId":"demo"}}}'; exit 2"#,
+        r#"echo '{"id":3,"method":"requestApproval"}'"#,
+        r#"echo '{"id":3,"error":{"message":"private prompt"}}'"#,
         r#"echo '{"id":4,"result":{}}'"#,
         "echo 'private prompt'",
         "exit 0",
@@ -177,6 +180,8 @@ fn invalid_receipts_and_unexpected_helpers_cannot_signal_success() -> Result<()>
             r#"read -r init
 echo '{{"id":1,"result":{{}}}}'
 read -r initialized
+read -r check
+echo '{{"id":2,"result":{{"data":[]}}}}'
 read -r msg
 {response}"#
         );
@@ -264,5 +269,56 @@ fn check_the_original_empty_thread_before_recovering_setup() -> Result<()> {
     assert!(require_empty(&p, "/workspace/sample", "missing").is_err());
     state.execute_batch("UPDATE threads SET first_user_message='Used elsewhere';")?;
     assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
+    Ok(())
+}
+
+#[test]
+fn pending_or_unreadable_queue_never_reserves_a_send() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let p = json!({"id":"demo","home":dir.path(),"enabled":true});
+    for response in [
+        json!({"data":[{"id":"other"}]}),
+        json!({"data":[], "nextCursor":"more"}),
+        json!({}),
+    ] {
+        let script = format!(
+            r#"read -r init
+echo '{{"id":1,"result":{{}}}}'
+read -r initialized
+read -r check
+echo '{{"id":2,"result":{response}}}'"#
+        );
+        let bin = stub(dir.path(), &script)?;
+        let reserved = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let flag = reserved.clone();
+        let err = Helper::new(&p, dir.path().to_str().unwrap(), &bin)?
+            .queue(
+                THREAD,
+                "demo",
+                PROMPT,
+                Box::new(move || {
+                    flag.store(true, std::sync::atomic::Ordering::SeqCst);
+                    Ok(())
+                }),
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains("empty queue"));
+        assert!(!reserved.load(std::sync::atomic::Ordering::SeqCst));
+    }
+    Ok(())
+}
+
+#[test]
+fn missing_configured_socket_blocks_setup_even_with_a_saved_project() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let project = dir.path().join("demo");
+    fs::create_dir(&project)?;
+    fs::write(
+        dir.path().join(".codex-global-state.json"),
+        json!({"electron-saved-workspace-roots":[project]}).to_string(),
+    )?;
+    let p = json!({"id":"personal","home":dir.path(),"enabled":true,"socket":dir.path().join("missing.sock")});
+    let failure = prepare(std::slice::from_ref(&p), &p, project.to_str().unwrap()).unwrap_err();
+    assert!(failure.to_string().contains("configured Codex socket"));
     Ok(())
 }

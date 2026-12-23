@@ -31,7 +31,7 @@ The private note stays out of the initial prompt. Once the Todo becomes a task, 
 
 ![Saved and queued Todos in dark appearance](images/todos-dark.png)
 
-Starting a Todo requires an enabled local macOS instance, a project known to that instance, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
+Starting a Todo requires an enabled local macOS instance, a project known to that instance, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If you configured an App Server socket, it must be reachable to check the chat before sending. Avoid using the new chat until the handoff completes. Codex checks for activity and accepts the submission in separate steps. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
 
 ## Codex-generated chats
 

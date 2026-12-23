@@ -37,6 +37,9 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await dialog.getByLabel('Title').fill('Review the share command');
   await dialog.getByLabel('Prompt').fill(prompt);
   await dialog.getByLabel('Private note').fill(note);
+  await page.keyboard.press('Escape');
+  await dialog.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   if (process.env.JAB_CAPTURE_TODOS) {
     await dialog.getByRole('heading', { name: 'New Todo' }).click();
     await dialog.screenshot({
