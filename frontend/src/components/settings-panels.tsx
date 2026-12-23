@@ -1,4 +1,5 @@
 import {
+  Folder,
   Bell,
   CircleAlert,
   Sparkles,
@@ -20,6 +21,7 @@ import type {
   ThemePreference,
 } from '../lib/types.ts';
 import { Icon } from './icon.tsx';
+import { BriefingModel } from './briefing-model.tsx';
 import { ThemeOptions } from './theme-options.tsx';
 
 export function SettingSwitch({
@@ -587,11 +589,13 @@ export const briefingOff: BriefingSettings = {
 };
 
 export function BriefingPanel({
+  active,
   generators,
   value,
   onChange,
   saving,
 }: {
+  active: boolean;
   generators: Instance[];
   value: BriefingSettings;
   onChange: (value: BriefingSettings) => void;
@@ -630,6 +634,35 @@ export function BriefingPanel({
           </label>
         ))}
       </div>
+      {selected && (
+        <>
+          <BriefingModel
+            key={selected.id}
+            value={value}
+            onChange={onChange}
+            saving={saving}
+            active={active}
+          />
+          <SettingSwitch
+            id="briefing-group"
+            title="Group related projects"
+            icon={<Sparkles className="icon" aria-hidden="true" />}
+            help="Let Codex recognize related work across projects and repositories."
+            disabled={saving}
+            checked={value.group ?? true}
+            onChange={(group) => onChange({ ...value, group })}
+          />
+          <SettingSwitch
+            id="briefing-quiet"
+            title="Show unchanged projects"
+            icon={<Folder className="icon" aria-hidden="true" />}
+            help="Expand the list of projects without new activity."
+            disabled={saving}
+            checked={value.quiet ?? false}
+            onChange={(quiet) => onChange({ ...value, quiet })}
+          />
+        </>
+      )}
       <h3>Board context</h3>
       <SettingSwitch
         id="briefing-notes"

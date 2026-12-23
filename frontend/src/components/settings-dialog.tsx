@@ -222,12 +222,16 @@ export function SettingsDialog({
     enabled: mcp.enabled && (!mcp.instanceIds.length || !!instanceIds.length),
   };
   const missingSource = effectiveMcp.enabled && !instanceIds.length;
+  const briefingKeys = new Set([
+    ...Object.keys(initial.briefing),
+    ...Object.keys(effectiveBriefing),
+  ] as (keyof BriefingSettings)[]);
   const changed = {
     mcp: (Object.keys(mcp) as (keyof typeof mcp)[]).filter(
       (key) =>
         JSON.stringify(effectiveMcp[key]) !== JSON.stringify(initial.mcp[key]),
     ).length,
-    briefing: (Object.keys(briefingOff) as (keyof BriefingSettings)[]).filter(
+    briefing: [...briefingKeys].filter(
       (key) => effectiveBriefing[key] !== initial.briefing[key],
     ).length,
     general: [
@@ -820,6 +824,8 @@ export function SettingsDialog({
           aria-labelledby="tab-briefing"
         >
           <BriefingPanel
+            key={String(open)}
+            active={open && tab === 'briefing'}
             generators={generators}
             value={effectiveBriefing}
             onChange={setBriefing}

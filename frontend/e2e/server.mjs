@@ -1,4 +1,4 @@
-import { syntheticBriefing } from './briefing.mjs';
+import { briefingRequest } from './briefing.mjs';
 import { createServer } from 'node:http';
 import { preferenceKeys } from '../../public/preferences.js';
 
@@ -222,21 +222,41 @@ export async function startFixtureServer(port = 4199) {
         publish();
         return json(board);
       }
+      if (url.pathname === '/api/briefing/models') {
+        return json({
+          models: [
+            {
+              slug: 'demo-large',
+              name: 'Demo Large',
+              efforts: ['low', 'medium', 'high'],
+            },
+            {
+              slug: 'demo-small',
+              name: 'Demo Small',
+              efforts: ['low', 'medium'],
+            },
+          ],
+        });
+      }
       if (url.pathname === '/api/briefing/settings') {
+        if (
+          ['instanceId', 'notes', 'chats', 'other'].some(
+            (key) => board.briefing?.[key] !== data[key],
+          )
+        )
+          reports.clear();
         board.briefing = data;
-        reports.clear();
         publish();
         return json(board);
       }
       if (
-        ['/api/briefing/history', '/api/briefing/generate'].includes(
-          url.pathname,
-        )
+        [
+          '/api/briefing/history',
+          '/api/briefing/generate',
+          '/api/briefing/groups',
+        ].includes(url.pathname)
       ) {
-        const today = new Date().toLocaleDateString('sv-SE');
-        if (url.pathname.endsWith('/generate'))
-          reports.set(data.project, [syntheticBriefing(board, today)]);
-        return json({ today, reports: reports.get(data.project) || [] });
+        return json(briefingRequest(board, reports, url.pathname, data));
       }
       if (url.pathname === '/api/board') return json(board);
       if (url.pathname === '/api/projects')

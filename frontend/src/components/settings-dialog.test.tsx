@@ -343,7 +343,12 @@ it('disables the briefing when its generator stops syncing and restores the draf
   await click('reopen');
   await click('tab-briefing');
   expect(el<HTMLInputElement>('briefing-other').checked).toBe(true);
-  expect(fetch).not.toHaveBeenCalled();
+  // Opening the restored panel only reads the catalog. No draft was saved.
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/briefing/models',
+    expect.objectContaining({ body: JSON.stringify({ instanceId: 'demo' }) }),
+  );
 });
 
 it('separates generated chat visibility and auto-resolve and previews the saved defaults without sample durations', async () => {
@@ -449,4 +454,53 @@ it('separates MCP project grants by Git host', async () => {
   const projects = el('mcp').querySelector('.mcp-projects')!;
   expect(projects.textContent).toContain('https://github.com/acme/demo');
   expect(projects.textContent).toContain('https://git.example.org/acme/demo');
+});
+
+it('loads the selected instance catalog and saves model, grouping and display options independently', async () => {
+  const snapshot = board();
+  snapshot.briefing = {
+    instanceId: 'demo',
+    notes: false,
+    other: false,
+    chats: false,
+  };
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  vi.mocked(fetch).mockResolvedValueOnce(
+    Response.json({
+      models: [
+        { slug: 'test-model', name: 'Test Model', efforts: ['low', 'high'] },
+      ],
+    }),
+  );
+  await click('tab-briefing');
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/briefing/models',
+    expect.objectContaining({ body: JSON.stringify({ instanceId: 'demo' }) }),
+  );
+  const change = async (id: string, value: string) =>
+    act(() => {
+      const select = el<HTMLSelectElement>(id);
+      select.value = value;
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  await change('briefing-model', 'test-model');
+  expect(el<HTMLSelectElement>('briefing-reasoning').value).toBe('');
+  await change('briefing-reasoning', 'high');
+  await change('briefing-style', 'detailed');
+  await click('briefing-group');
+  await click('briefing-quiet');
+  await submit();
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/briefing/settings',
+    expect.objectContaining({
+      body: JSON.stringify({
+        ...snapshot.briefing,
+        model: 'test-model',
+        reasoning: 'high',
+        style: 'detailed',
+        group: false,
+        quiet: true,
+      }),
+    }),
+  );
 });
