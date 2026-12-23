@@ -189,3 +189,47 @@ test('deleting a saved Todo requires confirmation and leaves pending work alone'
     expect.objectContaining({ data: { id: draft.id, action: 'delete' } }),
   ]);
 });
+
+test('Browse folder keeps a local folder with just the selected Todo', async ({
+  page,
+}) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.route('**/api/projects?*', (route) => route.fulfill({ json: [] }));
+  const dialog = await openTodos(page);
+  await dialog.getByRole('button', { name: 'New Todo' }).click();
+  const browse = dialog.getByRole('button', { name: 'Browse folder' });
+  const project = dialog.getByRole('combobox', {
+    name: 'Project',
+    exact: true,
+  });
+  const cwd = '/workspace/design lab';
+  await browse.click();
+  await expect(project).toHaveValue(cwd);
+  await dialog
+    .getByRole('combobox', { name: 'Codex instance' })
+    .selectOption('work');
+  await expect(project).toHaveValue('');
+  await browse.click();
+  await dialog.getByLabel('Title').fill('Review the navigation');
+  await dialog
+    .getByLabel('Prompt')
+    .fill('Check keyboard navigation in the settings dialog.');
+  await page.route('**/api/browse-folder?*', (route) =>
+    route.fulfill({ body: 'null', contentType: 'application/json' }),
+  );
+  await browse.click();
+  await expect(project).toHaveValue(cwd);
+  if (process.env.JAB_CAPTURE_TODOS)
+    await dialog.screenshot({
+      path: 'docs/images/todo-folder.png',
+      animations: 'disabled',
+    });
+  await dialog.getByRole('button', { name: 'Save Todo' }).click();
+  await dialog.getByRole('button', { name: /Edit Todo/ }).click();
+  await expect(project).toHaveValue(cwd);
+  await expect(dialog.getByText(cwd)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await dialog.getByRole('button', { name: 'New Todo' }).click();
+  await expect(project).toHaveValue('');
+  await expect(project.locator('option')).toHaveCount(1);
+});

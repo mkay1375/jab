@@ -69,8 +69,11 @@ fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Resu
     Ok(())
 }
 
-fn check_project(profile: &Value, cwd: &str) -> Result<()> {
+fn check_project(profile: &Value, cwd: &str, browsed: bool) -> Result<()> {
     directory(cwd).context("Check the selected project folder.")?;
+    if browsed {
+        return Ok(());
+    }
     ensure!(
         projects(profile)
             .context("Cannot load this instance's Codex projects.")?
@@ -144,9 +147,9 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
+pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str, browsed: bool) -> Result<()> {
     check_profile(profiles, profile)?;
-    check_project(profile, cwd)?;
+    check_project(profile, cwd, browsed)?;
     // A cached project may be available even when the configured read
     // socket is down. Check this dependency before creating a persistent chat.
     if profile["socket"].is_string() {

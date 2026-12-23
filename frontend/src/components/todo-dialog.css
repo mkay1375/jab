@@ -116,8 +116,16 @@
   }
 }
 .todo-path {
+  gap: 6px;
   margin: -13px 0 12px;
   justify-content: space-between;
+}
+.todo-path > span {
+  flex: 1;
+  min-width: 0;
+}
+.todo-path button {
+  flex-shrink: 0;
 }
 .todo-dialog .form-hint {
   color: var(--amber);

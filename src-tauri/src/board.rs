@@ -54,6 +54,7 @@ pub struct Board {
     pub profiles: Vec<Value>,
     // In-flight work is process-local. Durable draft states are always safe
     // to show again after a crash or a failed final SQLite write.
+    pub(crate) picked_folder: Option<drafts::PickedFolder>,
     pub(crate) active_handoffs: HashMap<String, Uuid>,
     pub settings: Settings,
     pub revision: u64,
@@ -150,6 +151,7 @@ impl Board {
             }
         }
         Ok(Self {
+            picked_folder: None,
             active_handoffs: HashMap::new(),
             store,
             profiles,

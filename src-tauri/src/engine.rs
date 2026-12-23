@@ -325,6 +325,29 @@ impl Engine {
                 drop(b);
                 return platform::open(&profiles, field(&v["url"], 32768)?);
             }
+            "browse_folder" => {
+                let id = field(&v["id"], 36)?;
+                let p = profile(&b.profiles, &json!(input.instance_id))?.clone();
+                ensure!(p["distro"].is_null(), "Choose a local instance.");
+                drop(b);
+                let Some(path) = rfd::FileDialog::new()
+                    .set_title("Choose a task folder")
+                    .pick_folder()
+                else {
+                    return Ok(Value::Null);
+                };
+                ensure!(
+                    path.is_absolute() && path.is_dir(),
+                    "Choose an existing folder."
+                );
+                let cwd = path.to_str().context("Unsupported folder name.")?;
+                ensure!(
+                    cwd.encode_utf16().count() <= 4096,
+                    "Folder path is too long."
+                );
+                self.lock().picked_folder = Some(drafts::PickedFolder::new(id, &p, cwd));
+                return Ok(json!(cwd));
+            }
             "projects" | "project_terminal" => {
                 let instance = input
                     .instance_id

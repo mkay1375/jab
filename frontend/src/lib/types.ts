@@ -148,6 +148,7 @@ export interface ColumnLayout {
 }
 
 export interface Todo {
+  browsed?: boolean;
   id: string;
   title: string;
   cwd: string;

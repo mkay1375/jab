@@ -1,6 +1,6 @@
 use super::*;
 use crate::{
-    board::drafts::{destination, Draft, Status},
+    board::drafts::{Draft, Status},
     platform::handoff,
 };
 use serde::Deserialize;
@@ -20,6 +20,8 @@ pub(crate) enum TodoChange {
         title: String,
         instance_id: String,
         cwd: String,
+        #[serde(default)]
+        browsed: bool,
         prompt: String,
         #[serde(default)]
         note: String,
@@ -52,7 +54,7 @@ enum Operation {
 // The only native operations permitted by this flow. In tests these are
 // substituted with deterministic functions that never access live profiles.
 pub(super) struct Handoff {
-    prepare: fn(&[Value], &Value, &str) -> Result<()>,
+    prepare: fn(&[Value], &Value, &str, bool) -> Result<()>,
     require_empty: fn(&Value, &str, &str) -> Result<()>,
     prepare_wake: fn(&[Value], &Value) -> Result<()>,
     create: fn(&Value, &str, &str, handoff::Created) -> Result<String>,
@@ -84,6 +86,7 @@ impl Engine {
                 title,
                 instance_id,
                 cwd,
+                browsed,
                 prompt,
                 note,
             } => {
@@ -92,10 +95,11 @@ impl Engine {
                     key.to_string() == id && key.get_version_num() == 4,
                     "Invalid Todo ID."
                 );
+                let previous = Draft::load(&b, &id)?;
                 ensure!(
                     !b.active_handoffs.contains_key(&id)
                         && b.store.row(&id)?.is_none()
-                        && Draft::load(&b, &id)?.is_none_or(|d| d.status == Status::Draft),
+                        && previous.as_ref().is_none_or(|d| d.status == Status::Draft),
                     "Conflict: this Todo can no longer be edited."
                 );
                 let title = title.trim();
@@ -118,19 +122,37 @@ impl Engine {
                         },
                     "Choose an absolute project folder."
                 );
+                let picked = drafts::PickedFolder::new(&id, p, &cwd);
+                if browsed {
+                    let unchanged = previous.is_some_and(|d| {
+                        d.browsed
+                            && d.instance_id == instance_id
+                            && d.cwd == cwd
+                            && d.target == picked.target
+                            && d.project == picked.project
+                    });
+                    ensure!(
+                        p["distro"].is_null()
+                            && Path::new(&cwd).is_dir()
+                            && (unchanged || b.picked_folder.as_ref() == Some(&picked)),
+                        "Select this folder again with Browse folder."
+                    );
+                }
                 Draft {
+                    browsed,
                     id,
                     title: title.into(),
                     instance_id,
-                    project: drafts::directory_identity(p, &cwd),
+                    project: picked.project,
                     cwd,
                     note: note.trim().into(),
-                    target: destination(p),
+                    target: picked.target,
                     status: Status::Draft,
                     thread_id: None,
                     error: None,
                 }
                 .save(&b, &prompt)?;
+                b.picked_folder = None;
             }
             TodoChange::Delete { id } => {
                 let draft = Draft::find(&b, &id)?;
@@ -230,7 +252,7 @@ impl Engine {
         let mut queued = false;
         let result = (|| -> Result<()> {
             let thread = if let Some(prompt) = prompt {
-                (desktop.prepare)(&profiles, &p, &d.cwd)?;
+                (desktop.prepare)(&profiles, &p, &d.cwd, d.browsed)?;
                 d.profile(&self.lock())?;
                 let thread = if let Some(thread) = &d.thread_id {
                     thread.clone()

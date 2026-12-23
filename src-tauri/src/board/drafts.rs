@@ -25,7 +25,31 @@ pub(crate) struct Draft {
     pub error: Option<String>,
     pub thread_id: Option<String>,
     pub target: Value,
+    #[serde(default)]
+    pub browsed: bool,
     pub project: Option<(u64, u64)>,
+}
+
+// A native selection is valid only for this draft and unchanged destination.
+#[derive(PartialEq)]
+pub(crate) struct PickedFolder {
+    id: String,
+    instance: String,
+    cwd: String,
+    pub target: Value,
+    pub project: Option<(u64, u64)>,
+}
+
+impl PickedFolder {
+    pub fn new(id: &str, p: &Value, cwd: &str) -> Self {
+        Self {
+            id: id.into(),
+            instance: text(&p["id"]).into(),
+            cwd: cwd.into(),
+            target: destination(p),
+            project: directory_identity(p, cwd),
+        }
+    }
 }
 
 pub(crate) fn directory_identity(p: &Value, path: &str) -> Option<(u64, u64)> {
@@ -150,7 +174,7 @@ impl Draft {
         };
         json!({
             "id":self.id,"title":self.title,"instanceId":self.instance_id,
-            "cwd":self.cwd,"note":self.note,"status":if active {json!("sending")} else {json!(self.status)},
+            "cwd":self.cwd,"browsed":self.browsed,"note":self.note,"status":if active {json!("sending")} else {json!(self.status)},
             "error":error.filter(|_| !active),"openUrl":open
         })
     }

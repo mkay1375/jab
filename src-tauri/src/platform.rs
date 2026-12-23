@@ -19,7 +19,7 @@ pub mod handoff;
 pub mod handoff {
     use super::*;
     const UNAVAILABLE: &str = "Sending Todos requires a local Codex Desktop profile on macOS.";
-    pub fn prepare(_: &[Value], _: &Value, _: &str) -> Result<()> {
+    pub fn prepare(_: &[Value], _: &Value, _: &str, _: bool) -> Result<()> {
         bail!(UNAVAILABLE)
     }
     pub fn require_empty(_: &Value, _: &str, _: &str) -> Result<()> {

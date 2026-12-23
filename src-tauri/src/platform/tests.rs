@@ -106,6 +106,7 @@ fn same_thread_targets_selected_profile() {
 #[test]
 fn saved_projects_survive_missing_socket() {
     let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("Demo 雪")).unwrap();
     fs::write(
         dir.path().join(".codex-global-state.json"),
         json!({"local-projects":{"a":{"name":"Demo","rootPaths":[dir.path().join("Demo 雪")]}}})
@@ -167,6 +168,9 @@ fn accept_drive_paths_but_reject_foreign_sqlite_homes() {
 fn live_projects_do_not_hide_saved_or_legacy_roots() {
     let dir = tempfile::tempdir().unwrap();
     let shared = dir.path().join("shared");
+    for name in ["shared", "old", "legacy"] {
+        fs::create_dir(dir.path().join(name)).unwrap();
+    }
     let remote = [json!({"name":"Live","roots":[{"path":shared}]})];
     let saved = json!({
         "project-order":["recent"],
@@ -176,7 +180,7 @@ fn live_projects_do_not_hide_saved_or_legacy_roots() {
         },
         "electron-saved-workspace-roots":[shared,dir.path().join("legacy"),"relative"]
     });
-    let rows = projects::catalog(&json!({"id":"personal"}), &remote, &saved, &[], &[]);
+    let rows = projects::catalog(&json!({"id":"personal"}), &remote, &saved, &[]);
     let names: Vec<_> = rows
         .iter()
         .map(|row| row["name"].as_str().unwrap())
@@ -185,7 +189,7 @@ fn live_projects_do_not_hide_saved_or_legacy_roots() {
 }
 
 #[test]
-fn project_search_merges_existing_config_and_history_folders() {
+fn only_existing_saved_folders_receive_history_activity() {
     let dir = tempfile::tempdir().unwrap();
     let home = dir.path();
     let profile = json!({"id":"personal","home":home,"enabled":true});
@@ -218,11 +222,15 @@ fn project_search_merges_existing_config_and_history_folders() {
         )
         .unwrap();
     }
+    assert!(projects(&profile).unwrap().as_array().unwrap().is_empty());
+    fs::write(
+        home.join(".codex-global-state.json"),
+        json!({"electron-saved-workspace-roots":[home.join("shared"),home.join("deleted"),config]})
+            .to_string(),
+    )
+    .unwrap();
     let rows = projects(&profile).unwrap();
-    assert_eq!(rows.as_array().unwrap().len(), 3);
-    assert_eq!(rows[0]["name"], "configured.folder");
-    assert_eq!(rows[1]["lastUsed"], 3);
-    assert_eq!(rows[2]["lastUsed"], 9);
-    fs::write(config, "invalid = [").unwrap();
-    assert_eq!(projects(&profile).unwrap().as_array().unwrap().len(), 2);
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["name"], "shared");
+    assert_eq!(rows[0]["lastUsed"], 9);
 }

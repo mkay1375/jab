@@ -88,6 +88,7 @@ commands!(
     instances(Vec<ipc::Fields>) -> ipc::Instances,
     open_codex(ipc::Url) -> ipc::Requested,
     project_terminal(ipc::ProjectPath) -> ipc::Requested,
+    browse_folder(ipc::TodoId) -> Option<String>,
     projects(()) -> Vec<ipc::Project>,
     history_more(Option<ipc::Fields>) -> board::Snapshot,
     refresh(Option<ipc::Fields>) -> ipc::Refreshing,

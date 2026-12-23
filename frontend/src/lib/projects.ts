@@ -19,13 +19,18 @@ export async function readProjects(instanceId: string, signal: AbortSignal) {
     { signal },
   );
   const seen = new Set<string>();
-  return catalog.filter((project) => {
-    if (
-      (!project.projectOpenUrl && !project.environmentId) ||
-      seen.has(project.path)
-    )
-      return false;
-    seen.add(project.path);
-    return true;
-  });
+  return catalog
+    .filter((project) => {
+      if (
+        (!project.projectOpenUrl && !project.environmentId) ||
+        seen.has(project.path)
+      )
+        return false;
+      seen.add(project.path);
+      return true;
+    })
+    .sort(
+      (a, b) =>
+        (b.lastUsed ?? 0) - (a.lastUsed ?? 0) || a.name.localeCompare(b.name),
+    );
 }

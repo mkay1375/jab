@@ -215,7 +215,7 @@ export function ProjectFinder({
       </div>
       <div className="project-finder-body">
         <p id="project-finder-description">
-          Find saved projects and folders from Codex settings and past chats.
+          Find Codex projects and saved workspaces across enabled instances.
         </p>
         <label className="project-finder-search">
           <Icon name="search" />

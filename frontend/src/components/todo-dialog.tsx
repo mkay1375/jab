@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { ListTodo, Trash2 } from 'lucide-react';
+import { FolderOpen, ListTodo, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { post, request } from '../lib/api.ts';
 import { desktop } from '../lib/desktop.ts';
@@ -19,7 +19,10 @@ interface Props {
   cwd?: string | null;
 }
 
-type Fields = Pick<Todo, 'id' | 'title' | 'instanceId' | 'cwd' | 'note'> & {
+type Fields = Pick<
+  Todo,
+  'id' | 'title' | 'instanceId' | 'cwd' | 'note' | 'browsed'
+> & {
   prompt: string;
 };
 
@@ -133,7 +136,7 @@ export function TodoDialog({
     }
   }
 
-  function edit({ id, title, cwd, instanceId, note, status }: Todo) {
+  function edit({ id, title, cwd, instanceId, note, status, browsed }: Todo) {
     return run(async () => {
       const { prompt } = await request<{ prompt: string }>(
         '/api/todo/detail',
@@ -141,7 +144,7 @@ export function TodoDialog({
       );
       setPage({
         kind: status === 'draft' ? 'edit' : 'view',
-        fields: { id, title, cwd, instanceId, note, prompt },
+        fields: { id, title, cwd, instanceId, note, prompt, browsed },
       });
     });
   }
@@ -244,6 +247,19 @@ export function TodoDialog({
           supported={supported}
           back={close}
           discard={confirmDiscard ? back : undefined}
+          browse={(fields, choose) =>
+            run(async () => {
+              const path = await request<string | null>(
+                '/api/browse-folder?instanceId=' +
+                  encodeURIComponent(fields.instanceId),
+                post({ id: fields.id }),
+              );
+              if (path) {
+                dirty.current = true;
+                choose(path);
+              }
+            })
+          }
           save={(fields) =>
             run(async () => {
               applyBoard(
@@ -443,6 +459,7 @@ function TodoEditor({
   instances,
   busy,
   supported,
+  browse,
   save,
   back,
   discard,
@@ -451,6 +468,7 @@ function TodoEditor({
   instances: Instance[];
   busy: boolean;
   supported: boolean;
+  browse: (fields: Fields, choose: (path: string) => void) => Promise<void>;
   save: (fields: Fields) => Promise<void>;
   back: () => void;
   discard?: () => void;
@@ -481,7 +499,10 @@ function TodoEditor({
     );
     return () => controller.abort();
   }, [id, refresh, view]);
-  const project = projects?.find((p) => p.path === fields.cwd);
+  const selectedProject = projects?.find((p) => p.path === fields.cwd);
+  const custom =
+    fields.browsed && !selectedProject && !instance?.distro ? fields.cwd : '';
+  const path = selectedProject?.path || custom;
   const names = new Set<string>();
   const duplicates = new Set<string>();
   for (const p of projects ?? []) {
@@ -489,7 +510,7 @@ function TodoEditor({
     names.add(p.name);
   }
   const valid =
-    !!project &&
+    !!path &&
     fields.cwd.length <= 4096 &&
     !!id &&
     fields.title.trim() &&
@@ -534,6 +555,7 @@ function TodoEditor({
                       ...fields,
                       instanceId: event.target.value,
                       cwd: '',
+                      browsed: undefined,
                     })
                   }
                 >
@@ -553,10 +575,14 @@ function TodoEditor({
                 Project
                 <select
                   aria-label="Project"
-                  value={project?.path ?? ''}
-                  disabled={!projects?.length}
+                  value={path}
+                  disabled={!projects?.length && !custom}
                   onChange={(event) =>
-                    setFields({ ...fields, cwd: event.target.value })
+                    setFields({
+                      ...fields,
+                      cwd: event.target.value,
+                      browsed: undefined,
+                    })
                   }
                 >
                   <option value="" disabled>
@@ -564,6 +590,11 @@ function TodoEditor({
                       ? 'Loading…'
                       : 'Choose a project'}
                   </option>
+                  {custom && (
+                    <option value={custom}>
+                      {custom.split(/[\\/]/).pop() || custom}
+                    </option>
+                  )}
                   {projects?.map((p) => (
                     <option
                       key={p.path}
@@ -579,15 +610,28 @@ function TodoEditor({
             </div>
             <div className="todo-path">
               <span>
-                {failure ||
-                  (projects?.length === 0
-                    ? 'No projects found. Open one in Codex first.'
-                    : project?.path ||
-                      (fields.cwd && projects
-                        ? 'Choose an available folder. Previous folder was ' +
-                          fields.cwd
-                        : ''))}
+                {path ||
+                  failure ||
+                  (fields.cwd && projects
+                    ? 'Choose an available folder. Previous folder was ' +
+                      fields.cwd
+                    : projects?.length === 0
+                      ? 'No saved projects found.'
+                      : '')}
               </span>
+              {id && !instance?.distro && (
+                <Button
+                  variant="quiet"
+                  type="button"
+                  onClick={() =>
+                    void browse(fields, (cwd) =>
+                      setFields({ ...fields, cwd, browsed: true }),
+                    )
+                  }
+                >
+                  <FolderOpen size={15} /> Browse folder…
+                </Button>
+              )}
               {id && (
                 <Button
                   variant="icon"
