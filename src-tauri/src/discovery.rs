@@ -338,19 +338,130 @@ fn apply_origin(task: &mut Value, generated: bool) {
         json!(generated && task["userMessageCount"].as_u64().unwrap_or_default() <= 1);
 }
 
-pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
+pub fn discover(
+    profile: &Value,
+    since: i64,
+    outstanding: &[&str],
+) -> Result<(Vec<Value>, Option<String>)> {
     if profile["socket"].is_string() {
         match socket::discover(profile, since) {
-            Ok(result) => return Ok(result),
+            Ok(tasks) => return Ok(include_outstanding(profile, tasks, outstanding)),
             Err(error) if db(profile, "state_")?.is_none() => return Err(error),
             Err(_) => {}
         }
     }
-    let state = db(profile, "state_")?
-        .context("No state database. Initialize Codex or check this profile's home in Settings.")?;
+    let tasks = local(profile, Scope::Since(since))?;
+    Ok(include_outstanding(profile, tasks, outstanding))
+}
+
+// A name alone is not evidence that Desktop started a turn. In particular,
+// a socket can report an active turn without loading message counts.
+pub fn started(task: &Value) -> bool {
+    task["hasLocalActivity"] == true
+        || task["hasFirstUserMessage"] == true
+        || task["userMessageCount"].as_u64().unwrap_or_default() > 0
+        || task["turn"]["id"].is_string()
+        || matches!(
+            s(&task["codexStatus"]),
+            "Codex running"
+                | "Last recorded turn is in progress"
+                | "Waiting for input"
+                | "Waiting for approval"
+                | "Last turn interrupted"
+                | "Last turn failed"
+                | "Last turn completed"
+        )
+}
+
+pub fn exact_threads(profile: &Value, ids: &[&str]) -> Result<Vec<Value>> {
+    local(profile, Scope::Exact(ids))
+}
+
+// Read only outstanding IDs missing from the scan or lacking activity
+// evidence. An idle socket listing can be missing its turn history.
+fn include_outstanding(
+    profile: &Value,
+    mut tasks: Vec<Value>,
+    outstanding: &[&str],
+) -> (Vec<Value>, Option<String>) {
+    let missing: Vec<_> = outstanding
+        .iter()
+        .copied()
+        .filter(|&id| {
+            !tasks
+                .iter()
+                .any(|task| task["threadId"] == id && started(task))
+        })
+        .collect();
+    if !missing.is_empty() {
+        match exact_threads(profile, &missing) {
+            Ok(rows) => {
+                for row in rows {
+                    if let Some(existing) =
+                        tasks.iter_mut().find(|t| t["threadId"] == row["threadId"])
+                    {
+                        if started(&row) {
+                            existing["hasLocalActivity"] = json!(true);
+                            // Only supplement activity. Keep live metadata,
+                            // including explicit pull links and branch names.
+                            for key in [
+                                "hasFirstUserMessage",
+                                "userMessageCount",
+                                "turn",
+                                "codexStatus",
+                            ] {
+                                if key == "codexStatus"
+                                    && existing[key] == "Codex reported an error"
+                                {
+                                    continue;
+                                }
+                                if !row[key].is_null() {
+                                    existing[key] = row[key].clone();
+                                }
+                            }
+                        }
+                    } else {
+                        tasks.push(row);
+                    }
+                }
+            }
+            // Preserve a successful live scan if a supplementary local
+            // database is temporarily unavailable or incompatible.
+            Err(_) => {
+                return (
+                    tasks,
+                    Some("Could not check pending Todos in local Codex history.".into()),
+                )
+            }
+        }
+    }
+    (tasks, None)
+}
+
+enum Scope<'a> {
+    Since(i64),
+    Exact(&'a [&'a str]),
+}
+
+fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
+    let Some(state) = db(profile, "state_")? else {
+        if matches!(scope, Scope::Exact(_)) {
+            return Ok(vec![]);
+        }
+        anyhow::bail!(
+            "No state database. Initialize Codex or check this profile's home in Settings."
+        );
+    };
     let history_db = db(profile, "thread_history_")?;
-    let mut query=state.prepare("SELECT * FROM threads WHERE archived=0 AND updated_at>=? AND source IN ('cli','vscode','appServer','unknown') ORDER BY updated_at DESC")?;
-    let mut rows = query.query([since])?;
+    let (predicate, value) = match scope {
+        Scope::Since(since) => ("updated_at>=?", json!(since)),
+        Scope::Exact(ids) => ("id IN (SELECT value FROM json_each(?))", json!(ids)),
+    };
+    let mut query = state.prepare(&format!(
+        "SELECT * FROM threads WHERE archived=0 AND {predicate}
+         AND source IN ('cli','vscode','appServer','unknown') ORDER BY updated_at DESC"
+    ))?;
+    let mut rows = query.query([value])?;
     let mut tasks = Vec::new();
     while let Some(row) = rows.next()? {
         let field = |key: &str| row.get::<_, String>(key).ok().filter(|v| !v.is_empty());
@@ -372,8 +483,12 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
             History::default()
         };
         let mut created = vec![];
+        let mut unverified = !activity.status.is_empty() || activity.turn_id.is_some();
         if let Some(path) = field("rollout_path") {
             if let Some(scan) = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path)) {
+                unverified |= scan.incomplete
+                    || scan.has_content
+                    || scan.session_id.as_deref() != Some(id.as_str());
                 activity.count = activity.count.max(Some(scan.count));
                 if !scan.status.is_empty() {
                     activity.status = scan.status;
@@ -384,6 +499,8 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
                     activity.messages = scan.messages
                 }
                 created = scan.created;
+            } else {
+                unverified = true;
             }
         }
         let parent = field("attached_thread_parent_id");
@@ -405,6 +522,21 @@ pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
  "repo":github::remote_repo(&json!(field("git_origin_url")),&origin),"branch":field("git_branch"),
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
  "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
+        if matches!(scope, Scope::Exact(_)) {
+            unverified |= row.get::<_, bool>("has_user_event").unwrap_or(false);
+            if let Some(db) = &history_db {
+                unverified |= db.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM thread_items WHERE thread_id=?)",
+                    [&id],
+                    |row| row.get::<_, bool>(0),
+                )?;
+            }
+            task["unverifiedEmpty"] = json!(unverified);
+            // Carry evidence, never the first prompt or an invented count.
+            if let Ok(first) = row.get::<_, String>("first_user_message") {
+                task["hasFirstUserMessage"] = json!(!first.trim().is_empty());
+            }
+        }
         apply_origin(&mut task, generated);
         // A successful automation may intentionally have no final reply.
         if task["codexGenerated"] == true && task["turn"].is_null() {

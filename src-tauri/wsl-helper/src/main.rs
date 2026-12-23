@@ -36,7 +36,7 @@ fn handle(request: Request) -> Result<Value> {
     }
     let p = json!({"id":request.profile,"home":home,"enabled":true});
     match request.operation {
-        Operation::Discover { since } => Ok(Value::Array(discovery::discover(&p, since)?)),
+        Operation::Discover { since } => Ok(Value::Array(discovery::discover(&p, since, &[])?.0)),
         Operation::Conversation { thread, cursor } => {
             discovery::conversation(&p, &thread, cursor.as_deref())
         }

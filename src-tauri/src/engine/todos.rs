@@ -1,0 +1,321 @@
+use super::*;
+use crate::{
+    board::drafts::{destination, Draft, Status},
+    platform::handoff,
+};
+use serde::Deserialize;
+use std::path::Path;
+use uuid::Uuid;
+
+#[derive(Deserialize)]
+#[serde(
+    tag = "action",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub(crate) enum TodoChange {
+    Save {
+        id: String,
+        title: String,
+        instance_id: String,
+        cwd: String,
+        prompt: String,
+        #[serde(default)]
+        note: String,
+    },
+    Delete {
+        id: String,
+    },
+    Send {
+        id: String,
+    },
+    Queue {
+        id: String,
+    },
+    Wake {
+        id: String,
+    },
+    Open {
+        id: String,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Operation {
+    Start,
+    Queue,
+    Wake,
+    Open,
+}
+
+// The only native operations permitted by this flow. In tests these are
+// substituted with deterministic functions that never access live profiles.
+pub(super) struct Handoff {
+    prepare: fn(&[Value], &Value, &str) -> Result<()>,
+    require_empty: fn(&Value, &str, &str) -> Result<()>,
+    prepare_wake: fn(&[Value], &Value) -> Result<()>,
+    create: fn(&Value, &str, &str, handoff::Created) -> Result<String>,
+    queue: fn(&Value, &str, &str, &str, &str, handoff::Reserve) -> Result<()>,
+    wake: fn(&Value, &str) -> Result<()>,
+    open: fn(&Value, &str) -> Result<()>,
+}
+
+pub(super) const DESKTOP: Handoff = Handoff {
+    prepare: handoff::prepare,
+    prepare_wake: handoff::prepare_wake,
+    require_empty: handoff::require_empty,
+    create: handoff::create,
+    queue: handoff::queue,
+    wake: handoff::wake,
+    open: handoff::open,
+};
+
+fn valid(s: &str, max: usize) -> bool {
+    !s.contains('\0') && s.encode_utf16().count() <= max
+}
+
+impl Engine {
+    pub(super) fn todo(self: &Arc<Self>, change: TodoChange, desktop: &Handoff) -> Result<Value> {
+        let mut b = self.lock();
+        match change {
+            TodoChange::Save {
+                id,
+                title,
+                instance_id,
+                cwd,
+                prompt,
+                note,
+            } => {
+                let key = Uuid::parse_str(&id)?;
+                ensure!(
+                    key.to_string() == id && key.get_version_num() == 4,
+                    "Invalid Todo ID."
+                );
+                ensure!(
+                    !b.active_handoffs.contains_key(&id)
+                        && b.store.row(&id)?.is_none()
+                        && Draft::load(&b, &id)?.is_none_or(|d| d.status == Status::Draft),
+                    "Conflict: this Todo can no longer be edited."
+                );
+                let title = title.trim();
+                ensure!(
+                    !title.is_empty() && valid(title, 240),
+                    "Enter a title up to 240 characters."
+                );
+                ensure!(
+                    !prompt.trim().is_empty() && valid(&prompt, 32000),
+                    "Enter a prompt up to 32000 characters."
+                );
+                ensure!(valid(&note, 4000), "Notes must be at most 4000 characters.");
+                let p = profile(&b.profiles, &json!(instance_id))?;
+                ensure!(
+                    valid(&cwd, 4096)
+                        && if p["distro"].is_string() {
+                            cwd.starts_with('/')
+                        } else {
+                            Path::new(&cwd).is_absolute()
+                        },
+                    "Choose an absolute project folder."
+                );
+                Draft {
+                    id,
+                    title: title.into(),
+                    instance_id,
+                    project: drafts::directory_identity(p, &cwd),
+                    cwd,
+                    note: note.trim().into(),
+                    target: destination(p),
+                    status: Status::Draft,
+                    thread_id: None,
+                    error: None,
+                }
+                .save(&b, &prompt)?;
+            }
+            TodoChange::Delete { id } => {
+                let draft = Draft::find(&b, &id)?;
+                ensure!(
+                    !b.active_handoffs.contains_key(&id),
+                    "Conflict: this Todo is being sent."
+                );
+                // Deleting a local draft never cancels a submission in Codex.
+                draft.remove(&b)?;
+            }
+            TodoChange::Send { id } => {
+                drop(b);
+                return self.handoff(&id, Operation::Start, desktop);
+            }
+            TodoChange::Queue { id } => {
+                drop(b);
+                return self.handoff(&id, Operation::Queue, desktop);
+            }
+            TodoChange::Wake { id } => {
+                drop(b);
+                return self.handoff(&id, Operation::Wake, desktop);
+            }
+            TodoChange::Open { id } => {
+                drop(b);
+                return self.handoff(&id, Operation::Open, desktop);
+            }
+        }
+        self.publish(&mut b);
+        b.snapshot()
+    }
+
+    fn record_thread(&self, id: &str, attempt: Uuid, thread: &str) -> Result<()> {
+        let b = self.lock();
+        // A timed-out helper must never modify a later attempt.
+        ensure!(
+            b.active_handoffs.get(id) == Some(&attempt),
+            "Todo start expired."
+        );
+        let mut d = Draft::find(&b, id)?;
+        let p = d.profile(&b)?;
+        ensure!(
+            d.status == Status::Draft
+                && d.thread_id.is_none()
+                && b.store
+                    .task_id(&environment(p), &d.instance_id, thread)?
+                    .is_none()
+                && !b
+                    .drafts()?
+                    .iter()
+                    .any(|other| other.instance_id == d.instance_id
+                        && other.thread_id.as_deref() == Some(thread)),
+            "This chat is already linked. Check Codex before trying again."
+        );
+        // Persist the native ID as soon as thread/start replies. Naming or
+        // shutting down the creator can still fail before a queue attempt.
+        d.status = Status::Created;
+        d.thread_id = Some(thread.into());
+        d.error = None;
+        d.persist(&b)
+    }
+
+    fn handoff(self: &Arc<Self>, id: &str, op: Operation, desktop: &Handoff) -> Result<Value> {
+        let mut b = self.lock();
+        let d = Draft::find(&b, id)?;
+        ensure!(
+            !b.active_handoffs.contains_key(id),
+            "Conflict: this Todo is being sent."
+        );
+        let p = d.profile(&b)?.clone();
+        let profiles = b.profiles.clone();
+        let prompt = if matches!(op, Operation::Open | Operation::Wake) {
+            ensure!(
+                (matches!(d.status, Status::Queued | Status::Uncertain)
+                    || (op == Operation::Open && d.status == Status::Review))
+                    && d.thread_id.is_some(),
+                "Conflict: this chat is no longer pending."
+            );
+            None
+        } else {
+            ensure!(
+                matches!(
+                    (op, d.status, d.thread_id.is_some()),
+                    (Operation::Start, Status::Draft, false)
+                        | (Operation::Queue, Status::Created, true)
+                ),
+                "Conflict: this Todo changed. Check its current status."
+            );
+            Some(d.prompt(&b)?)
+        };
+
+        // Don't persist a busy flag. The last durable state always describes
+        // the next safe action even if the final write fails or JAB quits.
+        let attempt = Uuid::new_v4();
+        b.active_handoffs.insert(id.to_owned(), attempt);
+        self.publish(&mut b);
+        drop(b);
+        let mut queued = false;
+        let result = (|| -> Result<()> {
+            let thread = if let Some(prompt) = prompt {
+                (desktop.prepare)(&profiles, &p, &d.cwd)?;
+                d.profile(&self.lock())?;
+                let thread = if let Some(thread) = &d.thread_id {
+                    thread.clone()
+                } else {
+                    let engine = self.clone();
+                    let key = id.to_owned();
+                    (desktop.create)(
+                        &p,
+                        &d.cwd,
+                        &d.title,
+                        Arc::new(move |thread| engine.record_thread(&key, attempt, thread)),
+                    )?
+                };
+                let engine = self.clone();
+                let key = id.to_owned();
+                let expected = thread.clone();
+                let require_empty = desktop.require_empty;
+                let (profile, cwd) = (p.clone(), d.cwd.clone());
+                let reserve = Box::new(move || {
+                    // A fresh chat is already visible to other clients during
+                    // creator shutdown. Check both new and recovered threads.
+                    require_empty(&profile, &cwd, &expected)?;
+                    let b = engine.lock();
+                    ensure!(
+                        b.active_handoffs.get(&key) == Some(&attempt),
+                        "Todo start expired."
+                    );
+                    let mut created = Draft::find(&b, &key)?;
+                    let current = created.profile(&b)?;
+                    ensure!(
+                        b.store
+                            .task_id(&environment(current), &created.instance_id, &expected)?
+                            .is_none(),
+                        "This chat is already linked. Check Codex before trying again."
+                    );
+                    ensure!(
+                        created.status == Status::Created
+                            && created.thread_id.as_ref() == Some(&expected),
+                        "Conflict: the new chat could not be verified."
+                    );
+                    created.status = Status::Uncertain;
+                    created.error = None;
+                    created.persist(&b)
+                });
+                (desktop.queue)(&p, &d.cwd, &thread, &d.id, &prompt, reserve)?;
+                queued = true;
+                // A restart while waking Desktop must retain the receipt.
+                let b = self.lock();
+                let mut delivered = Draft::find(&b, id)?;
+                delivered.status = Status::Queued;
+                delivered.persist(&b)?;
+                thread
+            } else {
+                (desktop.prepare_wake)(&profiles, &p)?;
+                d.thread_id.clone().context("Missing chat ID.")?
+            };
+            d.profile(&self.lock())?;
+            if op == Operation::Open {
+                (desktop.open)(&p, &thread)
+            } else {
+                (desktop.wake)(&p, &thread)
+            }
+        })();
+
+        let mut b = self.lock();
+        b.active_handoffs.remove(id);
+        if op == Operation::Open {
+            self.publish(&mut b);
+            self.refresh();
+            result?;
+            return b.snapshot();
+        }
+        let saved = Draft::find(&b, id).and_then(|mut latest| {
+            if queued {
+                latest.status = Status::Queued;
+            }
+            latest.error = result.err().map(|e| e.to_string());
+            latest.persist(&b)
+        });
+        self.publish(&mut b);
+        self.refresh();
+        saved?;
+        b.snapshot()
+    }
+}
+
+#[cfg(test)]
+mod tests;

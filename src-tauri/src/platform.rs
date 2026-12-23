@@ -13,6 +13,36 @@ mod executable;
 pub use executable::executable;
 #[cfg(target_os = "macos")]
 mod desktop;
+#[cfg(target_os = "macos")]
+pub mod handoff;
+#[cfg(not(target_os = "macos"))]
+pub mod handoff {
+    use super::*;
+    const UNAVAILABLE: &str = "Sending Todos requires a local Codex Desktop profile on macOS.";
+    pub fn prepare(_: &[Value], _: &Value, _: &str) -> Result<()> {
+        bail!(UNAVAILABLE)
+    }
+    pub fn require_empty(_: &Value, _: &str, _: &str) -> Result<()> {
+        bail!(UNAVAILABLE)
+    }
+    pub fn prepare_wake(_: &[Value], _: &Value) -> Result<()> {
+        bail!(UNAVAILABLE)
+    }
+    pub type Created = std::sync::Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
+    pub fn create(_: &Value, _: &str, _: &str, _: Created) -> Result<String> {
+        bail!(UNAVAILABLE)
+    }
+    pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;
+    pub fn queue(_: &Value, _: &str, _: &str, _: &str, _: &str, _: Reserve) -> Result<()> {
+        bail!(UNAVAILABLE)
+    }
+    pub fn open(_: &Value, _: &str) -> Result<()> {
+        bail!(UNAVAILABLE)
+    }
+    pub fn wake(_: &Value, _: &str) -> Result<()> {
+        bail!(UNAVAILABLE)
+    }
+}
 mod projects;
 pub use projects::projects;
 #[cfg(unix)]

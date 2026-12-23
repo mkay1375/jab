@@ -74,6 +74,7 @@ export interface Task {
   note?: string;
   createdAt?: number;
   updatedAt?: number;
+  todoLinkedAt?: number;
   statusChangedAt?: number;
   project?: string;
   cwd?: string | null;
@@ -146,7 +147,19 @@ export interface ColumnLayout {
   widthMode?: 'full' | 'limited';
 }
 
+export interface Todo {
+  id: string;
+  title: string;
+  cwd: string;
+  instanceId: string;
+  note: string;
+  status: 'draft' | 'sending' | 'created' | 'queued' | 'uncertain' | 'review';
+  error?: string | null;
+  openUrl?: string | null;
+}
+
 export interface BoardSnapshot {
+  drafts?: Todo[];
   briefing?: BriefingSettings;
   mcp?: McpSettings & { command: string };
   revision?: number;

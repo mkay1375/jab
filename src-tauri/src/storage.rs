@@ -435,9 +435,15 @@ impl Store {
         let id = identifier(row)?;
         let profile = row["instanceId"].as_str();
         let thread = row["threadId"].as_str();
+        // Keep a newly linked Todo visible for its first day on this board,
+        // even if Codex finished while JAB was closed. Preserve native dates.
+        let visible_at = row["updatedAt"]
+            .as_f64()
+            .unwrap_or_default()
+            .max(row["todoLinkedAt"].as_f64().unwrap_or_default());
         self.db.execute("INSERT INTO tasks VALUES (?,?,?,?,?,?,(SELECT coalesce(max(position),-1)+1 FROM tasks))
                 ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,instance_id=excluded.instance_id,thread_id=excluded.thread_id,updated_at=excluded.updated_at,later=excluded.later",
-                params![id,row.to_string(),profile,thread,row["updatedAt"].as_f64().unwrap_or_default(),row["later"].as_bool().unwrap_or(false)])?;
+                params![id,row.to_string(),profile,thread,visible_at,row["later"].as_bool().unwrap_or(false)])?;
         Ok(())
     }
 

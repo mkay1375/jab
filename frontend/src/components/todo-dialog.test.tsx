@@ -1,0 +1,243 @@
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { Instance, Todo } from '../lib/types.ts';
+import { TodoDialog } from './todo-dialog.tsx';
+
+const platform = vi.hoisted(() => ({ desktop: false, os: 'macos' }));
+vi.mock('../lib/desktop.ts', () => platform);
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: async () => ({ desktop: true, os: platform.os }),
+}));
+
+const main = { id: 'main', name: 'Codex', enabled: true, custom: false };
+const other = {
+  ...main,
+  id: 'other',
+  name: 'Work',
+  custom: true,
+  profile: 'Work',
+};
+const todo: Todo = {
+  id: 'one',
+  title: 'Review navigation',
+  note: 'By Friday',
+  status: 'draft',
+  instanceId: main.id,
+  cwd: '/workspace/demo',
+};
+const prompt = 'Check keyboard navigation.';
+let root: Root;
+let container: HTMLDivElement;
+const applyBoard = vi.fn();
+
+function render(row: Todo = todo, instances: Instance[] = [main, other]) {
+  const board = {
+    drafts: [row],
+    instances,
+    tasks: [],
+  };
+  return act(async () =>
+    root.render(
+      <TodoDialog
+        board={board}
+        open
+        onClose={() => {}}
+        applyBoard={applyBoard}
+        instanceId={row.instanceId}
+        cwd={row.cwd}
+      />,
+    ),
+  );
+}
+const button = (label: string) =>
+  [...container.querySelectorAll('button')].find(
+    (el) => (el.getAttribute('aria-label') || el.textContent) === label,
+  );
+const click = (name: string) => act(async () => button(name)!.click());
+const select = (name: string) =>
+  container.querySelector<HTMLSelectElement>(
+    'select[aria-label="' + name + '"]',
+  )!;
+function choose(name: string, value: string) {
+  return act(async () => {
+    const field = select(name);
+    field.value = value;
+    field.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+beforeEach(() => {
+  Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+  Object.defineProperty(HTMLDialogElement.prototype, 'showModal', {
+    configurable: true,
+    value: function () {
+      this.open = true;
+    },
+  });
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(async () => {
+  await act(() => root.unmount());
+  container.remove();
+  platform.desktop = false;
+  platform.os = 'macos';
+  vi.unstubAllGlobals();
+  vi.clearAllMocks();
+});
+
+it('requires a current project from the selected instance and preserves edits after a failed save', async () => {
+  const fetch = vi.fn(async (url: string, _init: RequestInit) => {
+    if (url === '/api/todo/detail') return Response.json({ prompt });
+    if (url === '/api/todo')
+      return Response.json({ error: 'Disk full' }, { status: 500 });
+    const path = url.endsWith('other') ? '/workspace/other' : todo.cwd;
+    return Response.json([{ path, name: 'Demo', environmentId: 'local' }]);
+  });
+  vi.stubGlobal('fetch', fetch);
+  await render();
+  expect(fetch).not.toHaveBeenCalled();
+  await click('Edit Todo');
+  expect(select('Project').value).toBe(todo.cwd);
+  await choose('Codex instance', other.id);
+  expect(select('Project').value).toBe('');
+  expect([...select('Project').options].map((option) => option.value)).toEqual([
+    '',
+    '/workspace/other',
+  ]);
+  expect(button('Save changes')!.disabled).toBe(true);
+  await choose('Project', '/workspace/other');
+  await click('Save changes');
+  expect(container.querySelector('[role=alert]')!.textContent).toBe(
+    'Disk full',
+  );
+  expect(container.querySelector('textarea')!.value).toBe(prompt);
+  expect(select('Project').value).toBe('/workspace/other');
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)![1].body))).toEqual({
+    action: 'save',
+    id: todo.id,
+    title: todo.title,
+    note: todo.note,
+    prompt,
+    cwd: '/workspace/other',
+    instanceId: other.id,
+  });
+  await click('Cancel');
+  await click('Keep editing');
+  expect(container.querySelector('textarea')!.value).toBe(prompt);
+  await click('Back to Todos');
+  await click('Discard changes');
+  expect(button('Edit Todo')).toBeDefined();
+  expect(applyBoard).not.toHaveBeenCalled();
+});
+
+it('submits the saved ID once and shows a recoverable launch failure', async () => {
+  const failed = { ...todo, error: 'Could not open Codex.' };
+  const fetch = vi.fn(async () => Response.json({ drafts: [failed] }));
+  vi.stubGlobal('fetch', fetch);
+  await render();
+  const start = button('Start in Codex')!;
+  await act(async () => {
+    start.click();
+    start.click();
+  });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/todo',
+    expect.objectContaining({
+      body: JSON.stringify({ action: 'send', id: todo.id }),
+    }),
+  );
+  expect(applyBoard).toHaveBeenCalledWith({ drafts: [failed] });
+  await render(failed);
+  expect(container.querySelector('[role=alert]')!.textContent).toBe(
+    failed.error,
+  );
+  expect(button('Edit Todo')!.disabled).toBe(false);
+});
+
+it('can queue the prompt in a created but unsent chat', async () => {
+  const fetch = vi.fn(async () => Response.json({ drafts: [] }));
+  vi.stubGlobal('fetch', fetch);
+  await render({ ...todo, status: 'created' });
+  expect(button('Retry wake')).toBeUndefined();
+  expect(button('Edit Todo')).toBeUndefined();
+  await click('Queue prompt');
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/todo',
+    expect.objectContaining({
+      body: JSON.stringify({ action: 'queue', id: todo.id }),
+    }),
+  );
+});
+
+it.each(['queued', 'uncertain'] as const)(
+  'allows only viewing, opening, waking or removing a %s Todo',
+  async (status) => {
+    const fetch = vi.fn(async (url: string, _init: RequestInit) =>
+      Response.json(url === '/api/todo/detail' ? { prompt } : {}),
+    );
+    vi.stubGlobal('fetch', fetch);
+    const openUrl = 'codex://threads/test';
+    await render({ ...todo, status, openUrl });
+    expect(button('Start in Codex')).toBeUndefined();
+    expect(button('Edit Todo')).toBeUndefined();
+    await click('View Todo');
+    expect(container.querySelector('textarea')!.readOnly).toBe(true);
+    expect(container.querySelector('textarea')!.value).toBe(prompt);
+    expect(button('Save changes')).toBeUndefined();
+    await click('Done');
+    await click('Open in Codex');
+    await click('Retry wake');
+    await click('Delete Todo');
+    expect(container.textContent).toContain('won’t cancel');
+    await click('Delete Todo');
+    expect(
+      fetch.mock.calls.map(([url, init]) => [
+        url,
+        JSON.parse(String(init.body)),
+      ]),
+    ).toEqual([
+      ['/api/todo/detail', { id: todo.id }],
+      ['/api/todo', { action: 'open', id: todo.id }],
+      ['/api/todo', { action: 'wake', id: todo.id }],
+      ['/api/todo', { action: 'delete', id: todo.id }],
+    ]);
+  },
+);
+
+it('blocks duplicate sends and removal during handoff', async () => {
+  await render({ ...todo, status: 'sending' });
+  expect(button('Start in Codex')).toBeUndefined();
+  expect(button('Starting…')!.disabled).toBe(true);
+  expect(button('Delete Todo')!.disabled).toBe(true);
+});
+
+it.each([
+  { ...main, enabled: false },
+  { ...main, distro: 'demo' },
+  { ...main, custom: true },
+])('blocks launch for an unsupported instance %#', async (instance) => {
+  await render(todo, [instance]);
+  expect(button('Start in Codex')!.disabled).toBe(true);
+  expect(button('Edit Todo')!.disabled).toBe(false);
+});
+
+it('blocks launch on non-macOS desktop hosts', async () => {
+  platform.desktop = true;
+  platform.os = 'windows';
+  await render();
+  expect(button('Start in Codex')!.disabled).toBe(true);
+  expect(container.textContent).toContain('macOS');
+});
+
+it('keeps the saved copy reviewable after activity without a receipt', async () => {
+  await render({ ...todo, status: 'review', openUrl: 'codex://threads/demo' });
+  expect(button('View Todo')).toBeDefined();
+  expect(button('Open in Codex')).toBeDefined();
+  expect(button('Start in Codex')).toBeUndefined();
+  expect(button('Queue prompt')).toBeUndefined();
+  expect(button('Retry wake')).toBeUndefined();
+  expect(container.textContent).toContain('delivery wasn’t confirmed');
+});

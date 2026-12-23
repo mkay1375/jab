@@ -9,6 +9,10 @@ use std::{
 #[derive(Default, Clone)]
 pub(super) struct Scan {
     pub count: u64,
+    // A best-effort scan is fine for display, but cannot prove emptiness.
+    pub incomplete: bool,
+    pub has_content: bool,
+    pub session_id: Option<String>,
     pub status: String,
     pub turn: Value,
     pub turn_id: Option<String>,
@@ -36,6 +40,16 @@ impl Parser {
     }
     fn record(&mut self, event: &Value) {
         let item = &event["payload"];
+        if event["type"] == "session_meta" {
+            self.result.incomplete |= self.result.session_id.is_some() || !item["id"].is_string();
+            self.result.session_id = item["id"].as_str().map(str::to_owned);
+        }
+        // A partial history may contain only an answer or a tool call.
+        // Only setup metadata is compatible with a known empty chat.
+        self.result.has_content |= !matches!(
+            (s(&event["type"]), s(&item["type"])),
+            ("session_meta", _) | ("event_msg", "thread_name_updated")
+        );
         let call = s(&item["call_id"]);
         let name = s(&item["name"]);
         match (s(&event["type"]), s(&item["type"])) {
@@ -179,12 +193,19 @@ pub(super) fn scan(home: &Path, path: &Path) -> Option<Scan> {
             break;
         }
         if !line.ends_with(b"\n") {
+            parser.result.incomplete = true;
             reader.skip_until(b'\n').ok()?;
             continue;
         }
-        if let Ok(event) = serde_json::from_slice(&line) {
-            parser.record(&event)
+        match serde_json::from_slice::<Value>(&line) {
+            Ok(event) if event["type"].is_string() && event["payload"].is_object() => {
+                parser.record(&event)
+            }
+            _ => parser.result.incomplete = true,
         }
+    }
+    if reader.get_ref().limit() != 0 {
+        parser.result.incomplete = true;
     }
     let result = parser.finish();
     let mut cache = CACHE.lock().ok()?;
