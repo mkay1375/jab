@@ -13,8 +13,15 @@ mod executable;
 pub use executable::executable;
 #[cfg(target_os = "macos")]
 mod desktop;
+#[cfg(any(target_os = "macos", test))]
+mod process_args;
+// Linux tests exercise the Unix helper protocol with stub executables.
+// The public handoff API stays unavailable outside macOS.
+#[cfg(any(target_os = "macos", all(test, unix)))]
+#[path = "platform/handoff.rs"]
+pub mod mac_handoff;
 #[cfg(target_os = "macos")]
-pub mod handoff;
+pub use mac_handoff as handoff;
 #[cfg(not(target_os = "macos"))]
 pub mod handoff {
     use super::*;
@@ -244,7 +251,7 @@ pub fn public_profiles(profiles: &[Value]) -> Value {
 }
 
 fn base(p: &Value) -> Option<String> {
-    if !cfg!(target_os = "macos") || !p["distro"].is_null() {
+    if !p["distro"].is_null() {
         return None;
     }
     let id = p["id"].as_str()?;
@@ -258,9 +265,23 @@ fn base(p: &Value) -> Option<String> {
     })
 }
 pub fn chat_link(profile: &Value, thread: &str) -> Value {
+    if !cfg!(target_os = "macos") {
+        return Value::Null;
+    }
+    desktop_chat_link(profile, thread)
+}
+
+fn desktop_chat_link(profile: &Value, thread: &str) -> Value {
     json!(base(profile).map(|b| format!("{b}threads/{thread}")))
 }
 pub fn project_link(profile: &Value, cwd: &str) -> Value {
+    if !cfg!(target_os = "macos") {
+        return Value::Null;
+    }
+    desktop_project_link(profile, cwd)
+}
+
+fn desktop_project_link(profile: &Value, cwd: &str) -> Value {
     if !profile["distro"].is_null() || !absolute(cwd) {
         return Value::Null;
     }
@@ -275,7 +296,7 @@ pub fn project_link(profile: &Value, cwd: &str) -> Value {
     json!(base(profile).map(|b| format!("{b}new?path={path}")))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 fn target<'a>(profiles: &'a [Value], url: &str) -> Result<(&'a Value, String)> {
     for p in profiles {
         let Some(prefix) = base(p) else { continue };
@@ -293,7 +314,10 @@ fn target<'a>(profiles: &'a [Value], url: &str) -> Result<(&'a Value, String)> {
                 .query_pairs()
                 .next()
                 .context("Missing project folder.")?;
-            ensure!(project_link(p, &path) == url, "Invalid project link.");
+            ensure!(
+                desktop_project_link(p, &path) == url,
+                "Invalid project link."
+            );
             directory(&path)?;
         }
         return Ok((p, format!("codex://{suffix}")));
@@ -379,7 +403,7 @@ pub fn capabilities() -> Value {
     json!({"terminal":terminal,"desktop":desktop,"notifications":crate::notifications::available(),"wsl":cfg!(windows) && executable("wsl").is_some(),"wslTerminal":cfg!(windows) && executable("wt").is_some(),"os":env::consts::OS,"socket":cfg!(unix)})
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", test))]
 fn terminal_command(cwd: &str) -> Command {
     let mut command = Command::new("/usr/bin/open");
     command.args(["-b", "com.apple.Terminal", cwd]);

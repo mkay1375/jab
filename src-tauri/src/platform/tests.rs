@@ -8,17 +8,17 @@ use tungstenite::{
 };
 
 #[test]
-#[cfg(target_os = "macos")]
 fn validate_links_and_profile_removal() {
     let previous = [json!({"id":"personal","name":"Personal","enabled":true})];
-    let mut list = json!([previous[0],{"name":"Other","enabled":true,"home":"/workspace/home","profile":"/workspace/profile"}]);
+    let temp = tempfile::tempdir().unwrap();
+    let mut list = json!([previous[0],{"name":"Other","enabled":true,"home":temp.path().join("home"),"profile":temp.path().join("profile")}]);
     let valid = validate_profiles(&previous, &list).unwrap();
     assert_eq!(valid.as_object().unwrap().len(), 2);
     assert!(validate_profiles(&previous, &json!([])).is_err());
     list[1]["socket"] = json!("relative");
     assert!(validate_profiles(&previous, &list).is_err());
     let id = "00000000-0000-0000-0000-000000000001";
-    let url = chat_link(&previous[0], id);
+    let url = desktop_chat_link(&previous[0], id);
     assert_eq!(url, format!("jab://personal/threads/{id}"));
     assert_eq!(
         target(&previous, url.as_str().unwrap()).unwrap().1,
@@ -26,10 +26,9 @@ fn validate_links_and_profile_removal() {
     );
     assert!(target(&previous, "jab://personal/threads/bad").is_err());
     assert!(target(&previous, "codex://new?path=%2Fworkspace").is_err());
-    let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("Example + Project");
     fs::create_dir(&path).unwrap();
-    let link = project_link(&previous[0], path.to_str().unwrap());
+    let link = desktop_project_link(&previous[0], path.to_str().unwrap());
     let link = link.as_str().unwrap();
     assert!(link.contains("Example%20%2B%20Project"));
     assert!(target(&previous, link).is_ok());
@@ -76,7 +75,6 @@ fn explicit_socket_only_accepts_read_operations() {
 }
 
 #[test]
-#[cfg(target_os = "macos")]
 fn terminal_uses_one_directory_argument() {
     let cwd = "/workspace/demo project + sample";
     let command = terminal_command(cwd);
@@ -88,7 +86,6 @@ fn terminal_uses_one_directory_argument() {
 }
 
 #[test]
-#[cfg(target_os = "macos")]
 fn same_thread_targets_selected_profile() {
     let profiles = [
         json!({"id":"personal","enabled":true}),
@@ -96,7 +93,7 @@ fn same_thread_targets_selected_profile() {
     ];
     let id = "00000000-0000-0000-0000-000000000001";
     for profile in &profiles {
-        let link = chat_link(profile, id);
+        let link = desktop_chat_link(profile, id);
         let (selected, url) = target(&profiles, link.as_str().unwrap()).unwrap();
         assert_eq!(selected, profile);
         assert_eq!(url, format!("codex://threads/{id}"));
