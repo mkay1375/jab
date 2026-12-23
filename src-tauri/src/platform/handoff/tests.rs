@@ -237,6 +237,17 @@ fn only_a_unique_local_profile_and_its_own_projects_are_eligible() -> Result<()>
     symlink(root.join("home"), root.join("aliased"))?;
     let p = json!({"id":"one","enabled":true,"home":root.join("home"),"profile":root.join("profile"),"custom":true});
     check_profile(std::slice::from_ref(&p), &p)?;
+    symlink(root.join("profile"), root.join("default"))?;
+    for id in ["personal", "local"] {
+        let profiles = [
+            p.clone(),
+            json!({"id":id,"enabled":true,"home":root.join("other")}),
+        ];
+        for selected in &profiles {
+            assert!(check_profile_at(&profiles, selected, &root.join("default")).is_err());
+            check_profile_at(&profiles, selected, &root.join("unused"))?;
+        }
+    }
     for other in [
         json!({"id":"two","enabled":true,"home":root.join("aliased")}),
         json!({"id":"two","enabled":true,"home":root.join("other"),"profile":root.join("profile")}),

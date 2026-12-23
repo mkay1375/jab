@@ -317,8 +317,16 @@ fn recover_both_sides_of_queue_reservation_and_check_destination() -> Result<()>
     assert!(wake(&e).is_err());
     e.lock().profiles[0]["enabled"] = json!(true);
     wake(&e)?;
-    merge(&e.lock(), 0, Some(1), "Last turn completed")?;
     let b = e.lock();
+    b.merge(
+        &b.profiles[0],
+        vec![
+            json!({"threadId":THREAD,"title":"Native name","updatedAt":b.since()-86400,
+        "projectFolder":CWD,"userMessageCount":1,"codexStatus":"Last turn completed"}),
+        ],
+        &HashMap::new(),
+    )?;
+    assert_eq!(b.snapshot()?["tasks"][0]["id"], ID);
     assert!(b.find(ID)?["note"].is_null());
     let saved = Draft::find(&b, ID)?;
     assert!(saved.status == Status::Review);
@@ -348,6 +356,13 @@ fn naming_failure_keeps_the_chat_and_only_queues_once_after_restart() -> Result<
     assert!(save(&e, ID).is_err());
     drop(e);
     let e = open(dir.path())?;
+    for field in ["socket", "profile"] {
+        e.lock().profiles[0][field] = json!("/demo/changed");
+        merge(&e.lock(), 0, Some(0), "Activity unavailable")?;
+        assert!(e.lock().store.tasks()?.is_empty());
+        assert!(queue(&e, &FAKE).is_err());
+        e.lock().profiles[0][field] = Value::Null;
+    }
     merge(&e.lock(), 0, Some(0), "Activity unavailable")?;
     assert!(e.lock().store.tasks()?.is_empty());
     assert!(send(&e, &FAKE).is_err());

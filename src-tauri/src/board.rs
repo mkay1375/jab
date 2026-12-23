@@ -327,6 +327,15 @@ impl Board {
                 && self.active_handoffs.contains_key(&d.id)
         });
         let target = drafts::destination(p);
+        // A temporary profile change can leave the same home readable. Don't
+        // give a pending chat a different owner before its target is restored.
+        let reserved: HashSet<_> = pending
+            .iter()
+            .filter(|d| {
+                d.status != drafts::Status::Review && d.instance_id == p["id"] && d.target != target
+            })
+            .filter_map(|d| d.thread_id.as_deref())
+            .collect();
         let linked: HashMap<_, _> = pending
             .iter()
             .filter(|d| {
@@ -341,7 +350,9 @@ impl Board {
             let known = self
                 .store
                 .task_id(&environment(p), text(&p["id"]), thread)?;
-            if awaiting_id && known.is_none() && !linked.contains_key(thread) {
+            if known.is_none()
+                && (reserved.contains(thread) || (awaiting_id && !linked.contains_key(thread)))
+            {
                 continue;
             }
             let local = known
@@ -412,6 +423,9 @@ impl Board {
                 } else if draft.status == drafts::Status::Uncertain || &draft.id != id {
                     // Activity proves the chat exists, not that our prompt
                     // arrived. Never attach a private note on that basis.
+                    if old.is_null() {
+                        patch["todoLinkedAt"] = json!(now() / 1000);
+                    }
                     let mut copy = drafts::Draft::find(self, &draft.id)?;
                     copy.status = drafts::Status::Review;
                     copy.error = None;

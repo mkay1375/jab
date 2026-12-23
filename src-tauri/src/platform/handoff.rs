@@ -19,20 +19,32 @@ pub fn shutdown() {
 }
 
 fn check_profile(profiles: &[Value], profile: &Value) -> Result<()> {
+    let default = env::home_dir()
+        .context("Missing user home.")?
+        .join("Library/Application Support/Codex");
+    check_profile_at(profiles, profile, &default)
+}
+
+fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Result<()> {
     ensure!(
         profiles.contains(profile) && base(profile).is_some(),
         "Choose an enabled local Codex instance with a desktop profile."
     );
-    let identity = |path: &str| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
-    let selected = identity(home(profile).context("Check the selected Codex home.")?)
-        .context("Cannot verify the selected Codex home.")?;
-    let desktop = profile["profile"]
-        .as_str()
-        .map(|path| {
-            directory(path).context("Check the selected desktop profile.")?;
-            identity(path).context("Cannot verify the selected desktop profile.")
-        })
-        .transpose()?;
+    let identity = |path: &Path| fs::metadata(path).ok().map(|m| (m.dev(), m.ino()));
+    let selected = identity(Path::new(
+        home(profile).context("Check the selected Codex home.")?,
+    ))
+    .context("Cannot verify the selected Codex home.")?;
+    let desktop_identity = |p: &Value| match p["profile"].as_str() {
+        Some(path) => identity(Path::new(path)),
+        None if matches!(p["id"].as_str(), Some("personal" | "local")) => identity(default),
+        None => None,
+    };
+    let desktop = desktop_identity(profile);
+    if let Some(path) = profile["profile"].as_str() {
+        directory(path).context("Check the selected desktop profile.")?;
+        desktop.context("Cannot verify the selected desktop profile.")?;
+    }
     // Compare directory identities so case variants and symlinks can't route
     // different instances to the same queue or desktop user data directory.
     for other in profiles {
@@ -40,8 +52,8 @@ fn check_profile(profiles: &[Value], profile: &Value) -> Result<()> {
             continue;
         }
         ensure!(
-            other["home"].as_str().and_then(identity) != Some(selected)
-                && (desktop.is_none() || other["profile"].as_str().and_then(identity) != desktop),
+            other["home"].as_str().map(Path::new).and_then(identity) != Some(selected)
+                && (desktop.is_none() || desktop_identity(other) != desktop),
             "Multiple Codex instances share a home or desktop profile. Choose separate directories."
         );
     }
