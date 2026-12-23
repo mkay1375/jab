@@ -74,6 +74,7 @@ export interface Task {
   note?: string;
   createdAt?: number;
   updatedAt?: number;
+  todoLinkedAt?: number;
   statusChangedAt?: number;
   project?: string;
   cwd?: string | null;

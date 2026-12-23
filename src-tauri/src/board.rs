@@ -232,7 +232,6 @@ impl Board {
                 "resolutionEvents",
                 "briefingSource",
                 "generatedOrigin",
-                "todoLinkedAt",
             ] {
                 t.as_object_mut().unwrap().remove(k);
             }

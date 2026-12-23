@@ -163,6 +163,8 @@ export async function startFixtureServer(port = 4199) {
             data.task,
           );
         if (data.board) Object.assign(board, data.board);
+        if (data.todoPrompt)
+          prompts.set(data.todoPrompt.id, data.todoPrompt.prompt);
         if (data.preferences) Object.assign(preferences, data.preferences);
         publish();
         return json(board);
@@ -315,10 +317,11 @@ export async function startFixtureServer(port = 4199) {
           ) {
             // Simulate the sync that observes the first user message in the new chat.
             const now = Math.floor(Date.now() / 1000);
+            const uncertain = draft.status === 'uncertain';
             board.tasks.push({
               id,
-              title: draft.title,
-              note: draft.note,
+              title: uncertain ? 'Existing chat activity' : draft.title,
+              note: uncertain ? '' : draft.note,
               instanceId: draft.instanceId,
               project: draft.cwd.split('/').at(-1),
               projectFolder: draft.cwd,
@@ -331,7 +334,9 @@ export async function startFixtureServer(port = 4199) {
               updatedAt: now,
               userMessageCount: 1,
             });
-            remove();
+            if (uncertain)
+              Object.assign(draft, { status: 'review', error: null });
+            else remove();
           } else {
             return json({ error: 'Todo changed. Refresh and try again.' }, 409);
           }

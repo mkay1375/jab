@@ -137,11 +137,13 @@ impl Engine {
                 for &p in batch {
                     let send = send.clone();
                     let drafts = &drafts;
+                    let visible = &before;
                     scope.spawn(move || {
                         let result = if p["distro"].is_string() {
                             wsl::discover(p, since).map(|rows| (rows, None))
                         } else {
-                            discovery::discover(p, since, &drafts::outstanding(drafts, p))
+                            let ids = drafts::discovery_ids(drafts, visible, p, since);
+                            discovery::discover(p, since, &ids)
                         };
                         let _ = send.send((p, result));
                     });

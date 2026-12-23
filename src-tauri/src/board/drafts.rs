@@ -184,3 +184,25 @@ pub(crate) fn outstanding<'a>(drafts: &'a [Draft], profile: &Value) -> Vec<&'a s
         .filter_map(|d| d.thread_id.as_deref())
         .collect()
 }
+
+// A chat first linked today may have finished before the history cutoff.
+// Keep it in discovery while the link date makes it eligible for reconciliation.
+pub(crate) fn discovery_ids<'a>(
+    drafts: &'a [Draft],
+    visible: &'a HashMap<String, Value>,
+    profile: &Value,
+    since: i64,
+) -> Vec<&'a str> {
+    let mut ids = outstanding(drafts, profile);
+    ids.extend(visible.values().filter_map(|task| {
+        if task["instanceId"] == profile["id"]
+            && task["todoLinkedAt"].as_i64()? >= since
+            && task["updatedAt"].as_f64().unwrap_or_default() < since as f64
+        {
+            task["threadId"].as_str()
+        } else {
+            None
+        }
+    }));
+    ids
+}

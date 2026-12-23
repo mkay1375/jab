@@ -166,6 +166,18 @@ test('combined filters preserve original project keys, and merged completion rul
   assert.equal(groupProjects(filterEntries(entries, {}, now)).find(g => g.name === 'JAB').entries.length, 1);
 });
 
+test('Today includes a newly linked Todo without changing the chat activity date', () => {
+  const now = new Date(2026, 11, 3, 12);
+  const today = now.getTime() / 1000;
+  const entries = boardEntries({ tasks: [
+    { id: 'linked', updatedAt: today - 86400, todoLinkedAt: today },
+    { id: 'old', updatedAt: today - 86400, todoLinkedAt: today - 86400 },
+  ] });
+  assert.deepEqual(filterEntries(entries, {}, now).map(e => e.task.id), ['linked']);
+  assert.equal(filterEntries(entries, {}, new Date(2026, 11, 4, 12)).length, 0);
+  assert.equal(entries[0].task.updatedAt, today - 86400);
+});
+
 test('Later tasks remain visible across days while keeping project and search filters', () => {
   const now = new Date(2026, 11, 3, 12);
   const yesterday = now.getTime() / 1000 - 86400;

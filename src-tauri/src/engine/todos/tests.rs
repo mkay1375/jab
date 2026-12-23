@@ -594,6 +594,13 @@ fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Resu
     assert_eq!(snapshot["tasks"].as_array().unwrap().len(), 1);
     assert_eq!(snapshot["tasks"][0]["id"], ID);
     assert_eq!(snapshot["tasks"][0]["updatedAt"], earlier);
-    assert!(snapshot["tasks"][0]["todoLinkedAt"].is_null());
+    let linked = snapshot["tasks"][0]["todoLinkedAt"].as_i64().unwrap();
+    assert!(linked >= b.since());
+    let visible = index(b.visible()?);
+    let ids = |p, since| drafts::discovery_ids(&[], &visible, p, since);
+    assert_eq!(ids(&b.profiles[0], b.since()), vec![THREAD]);
+    assert!(ids(&b.profiles[1], b.since()).is_empty());
+    assert!(ids(&b.profiles[0], earlier).is_empty());
+    assert!(ids(&b.profiles[0], linked + 1).is_empty());
     Ok(())
 }

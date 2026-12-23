@@ -104,10 +104,11 @@ test('an uncertain Todo can wake its linked thread without sending again', async
 }) => {
   const id = '00000000-0000-4000-8000-000000000003';
   const openUrl = 'jab://work/threads/00000000-0000-4000-8000-000000000004';
+  const prompt = 'Check all the keyboard shortcuts.';
   const draft = {
     id,
     title: 'Update the shortcuts',
-    note: '',
+    note: 'Private reminder for this task',
     instanceId: 'work',
     cwd: '/workspace/demo-project',
     openUrl,
@@ -115,7 +116,7 @@ test('an uncertain Todo can wake its linked thread without sending again', async
     error: 'Check the chat before retrying.',
   };
   await request.post(fixture + 'update', {
-    data: { board: { drafts: [draft] } },
+    data: { board: { drafts: [draft] }, todoPrompt: { id, prompt } },
   });
   const dialog = await openTodos(page);
   await expect(dialog).toContainText(draft.error);
@@ -124,8 +125,16 @@ test('an uncertain Todo can wake its linked thread without sending again', async
   ).toHaveCount(0);
   await dialog.getByRole('button', { name: /Retry wake/ }).click();
   await expect(page.locator('#task-total')).toHaveText(/^6 tasks/);
+  await expect(dialog).toContainText('delivery wasn’t confirmed');
+  await expect(dialog.getByRole('button', { name: /Retry wake/ })).toHaveCount(
+    0,
+  );
+  await dialog.getByRole('button', { name: /View Todo/ }).click();
+  await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
+  await expect(dialog.getByLabel('Private note')).toHaveValue(draft.note);
   const { calls, board } = await (await request.get(fixture + 'state')).json();
-  expect(board.tasks.at(-1)).toMatchObject({ id, openUrl });
+  expect(board.tasks.at(-1)).toMatchObject({ id, openUrl, note: '' });
+  expect(board.drafts).toMatchObject([{ id, status: 'review' }]);
   expect(
     calls.filter((call: { path: string }) => call.path === '/api/todo'),
   ).toEqual([expect.objectContaining({ data: { id, action: 'wake' } })]);

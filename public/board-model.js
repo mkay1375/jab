@@ -178,6 +178,7 @@ export function filterEntries(entries, { project = '', instance = '', origin = '
       && (statuses === null || statuses.includes(entryStatusKey(entry)))
       && (!today || task.later || (Number.isFinite(task.updatedAt ?? task.createdAt)
         && day((task.updatedAt ?? task.createdAt) * 1000) === day(now))
+        || (Number.isFinite(task.todoLinkedAt) && day(task.todoLinkedAt * 1000) === day(now))
         || entry.children?.some(child => day(child.task.updatedAt * 1000) === day(now)))
       && (task.id === pinned || !tagIds.length || (match === 'all'
         ? tagIds.every(id => hasTag(task, id))
