@@ -12,6 +12,7 @@ pub(super) struct Scan {
     // A best-effort scan is fine for display, but cannot prove emptiness.
     pub incomplete: bool,
     pub has_content: bool,
+    pub session_id: Option<String>,
     pub status: String,
     pub turn: Value,
     pub turn_id: Option<String>,
@@ -39,6 +40,10 @@ impl Parser {
     }
     fn record(&mut self, event: &Value) {
         let item = &event["payload"];
+        if event["type"] == "session_meta" {
+            self.result.incomplete |= self.result.session_id.is_some() || !item["id"].is_string();
+            self.result.session_id = item["id"].as_str().map(str::to_owned);
+        }
         // A partial history may contain only an answer or a tool call.
         // Only setup metadata is compatible with a known empty chat.
         self.result.has_content |= !matches!(

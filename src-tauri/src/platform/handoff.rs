@@ -85,14 +85,21 @@ fn empty_page(page: &Value) -> bool {
     page["data"].as_array().is_some_and(Vec::is_empty) && page["nextCursor"].is_null()
 }
 
+fn same_project(cwd: &str, reported: &Value) -> bool {
+    let Some(path) = reported.as_str().filter(|path| absolute(path)) else {
+        return false;
+    };
+    path == cwd || identity(Path::new(cwd)).is_some_and(|id| identity(Path::new(path)) == Some(id))
+}
+
 fn inactive_thread(info: &Value, id: &str, cwd: &str) -> bool {
+    let omitted_or_empty =
+        |field: Option<&Value>| field.is_none_or(|v| v.as_array().is_some_and(Vec::is_empty));
     info["id"] == id
-        && info["cwd"] == cwd
+        && same_project(cwd, &info["cwd"])
         && matches!(info["status"]["type"].as_str(), Some("idle" | "notLoaded"))
-        && info["status"]["activeFlags"]
-            .as_array()
-            .is_none_or(Vec::is_empty)
-        && info["turns"].as_array().is_none_or(Vec::is_empty)
+        && omitted_or_empty(info["status"].get("activeFlags"))
+        && omitted_or_empty(info.get("turns"))
 }
 
 // A previous attempt may have left an empty thread in Desktop. The user
@@ -105,7 +112,7 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
         .first()
         .context("Could not find the unfinished chat in Codex.")?;
     ensure!(
-        task["projectFolder"] == cwd
+        same_project(cwd, &task["projectFolder"])
             && task["unverifiedEmpty"] == false
             && !crate::discovery::started(task)
             && (task["hasFirstUserMessage"] == false || task["userMessageCount"] == 0),
@@ -282,7 +289,8 @@ impl Helper {
             let response = client.call("thread/start", &start)?;
             let thread = &response["thread"];
             ensure!(
-                thread["cwd"] == start["cwd"] && thread["ephemeral"] != true,
+                same_project(start["cwd"].as_str().unwrap_or_default(), &thread["cwd"])
+                    && thread["ephemeral"] != true,
                 "Codex did not open the requested project."
             );
             let id = thread_id(thread["id"].as_str().unwrap_or_default())?;

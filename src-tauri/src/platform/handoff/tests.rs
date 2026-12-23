@@ -45,10 +45,13 @@ echo "$$" >> "$CODEX_HOME/finished"
         fs::create_dir_all(&path)?;
         let cwd = path.to_str().unwrap();
         let p = json!({"id":folder,"enabled":true,"home":home});
+        let alias = home.join("alias");
+        symlink(&path, &alias)?;
+        assert!(!same_project(cwd, &json!(home)));
         let mut creator = Helper::new(&p, cwd, &bin)?;
         creator.command.env(
             "START",
-            json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":cwd}}}).to_string(),
+            json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":alias}}}).to_string(),
         );
         assert_eq!(
             creator.create(
@@ -304,6 +307,14 @@ fn check_the_original_empty_thread_before_recovering_setup() -> Result<()> {
     )?;
     assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
     for data in [
+        "",
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"other\"}}\n",
+    ] {
+        fs::write(&path, data)?;
+        assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
+    }
+    let header = "{\"type\":\"session_meta\",\"payload\":{\"id\":\"demo\"}}\n";
+    for data in [
         "malformed\n".to_string(),
         "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\"}}\n"
             .to_string(),
@@ -313,11 +324,14 @@ fn check_the_original_empty_thread_before_recovering_setup() -> Result<()> {
         "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\"}}\n"
             .to_string(),
     ] {
-        fs::write(&path, data)?;
+        fs::write(&path, format!("{header}{data}"))?;
         assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
     }
-    fs::write(&path, "{\"type\":\"session_meta\",\"payload\":{}}\n")?;
+    fs::write(&path, header)?;
     require_empty(&p, "/workspace/sample", "demo")?;
+    state.execute_batch("ALTER TABLE threads ADD COLUMN has_user_event INTEGER DEFAULT 1;")?;
+    assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
+    state.execute_batch("UPDATE threads SET has_user_event=0;")?;
     state.execute_batch("UPDATE threads SET first_user_message='Used elsewhere';")?;
     assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
     Ok(())
@@ -335,7 +349,11 @@ fn check_live_activity_even_when_the_turn_page_is_empty() {
     }
     info["status"] = json!({"type":"active","activeFlags":["waitingOnApproval"]});
     assert!(!inactive_thread(&info, "demo", "/workspace/sample"));
+    info["status"] = json!({"type":"idle","activeFlags":{"unexpected":true}});
+    assert!(!inactive_thread(&info, "demo", "/workspace/sample"));
     info["status"] = json!({"type":"idle"});
+    info["turns"] = json!({});
+    assert!(!inactive_thread(&info, "demo", "/workspace/sample"));
     info["turns"] = json!([{"id":"turn"}]);
     assert!(!inactive_thread(&info, "demo", "/workspace/sample"));
 }

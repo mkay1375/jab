@@ -486,7 +486,9 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         let mut unverified = !activity.status.is_empty() || activity.turn_id.is_some();
         if let Some(path) = field("rollout_path") {
             if let Some(scan) = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path)) {
-                unverified |= scan.incomplete || scan.has_content;
+                unverified |= scan.incomplete
+                    || scan.has_content
+                    || scan.session_id.as_deref() != Some(id.as_str());
                 activity.count = activity.count.max(Some(scan.count));
                 if !scan.status.is_empty() {
                     activity.status = scan.status;
@@ -521,6 +523,7 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
  "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
         if matches!(scope, Scope::Exact(_)) {
+            unverified |= row.get::<_, bool>("has_user_event").unwrap_or(false);
             if let Some(db) = &history_db {
                 unverified |= db.query_row(
                     "SELECT EXISTS(SELECT 1 FROM thread_items WHERE thread_id=?)",
