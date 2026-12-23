@@ -23,4 +23,6 @@ JAB opens its own database directly. Version 1 upgrades retain a `backup-*.sqlit
 
 New task IDs are local UUIDs. Existing IDs and profile-thread links remain usable. A task can have no session or several through `task_sessions`. Each environment, harness, profile and native session ID combination identifies one task. Existing threads map to local Codex. Version 3 removes the Todo table from the active database and skips legacy Todos during import. Existing chat tasks remain available. Previous backups and original import sources can still contain sensitive prompts. Connector files, host caches and pending jobs are excluded.
 
+New [Todo drafts](usage.md#todos) live in the private board database independently of legacy Todos. The board loads a saved prompt separately when you view, edit or start the Todo. Back up this database only to a trusted location.
+
 The board opens Codex databases read-only. The app owns its own database. Never copy an open SQLite database or share it with a previous board process.

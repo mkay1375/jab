@@ -2,7 +2,13 @@
 
 Build on a Mac with Apple command-line tools, stable Rust, Node 24 and npm. Run `npm ci`, `npm run build`, then `cargo run --manifest-path src-tauri/Cargo.toml` for a local native build. Use a synthetic home and isolated app directory for testing. See [release checks](release.md) for both DMG targets and the restricted-PATH smoke script.
 
-Start conversations in Codex. Daily briefing is a separate, opt-in, ephemeral Codex CLI job with a fixed prompt and schema. JAB never posts into tracked chats. Schema v3 removes legacy Todo storage. Keep old drafts out of imports and snapshots. The packaged executable embeds frontend/dist. Tauri uses the system WebView. The window listens for a committed revision before requesting a snapshot. Every invalidation fetches a full snapshot, so gaps and wake-ups converge without replay. The web transport is for development and tests only. Run `npm run dev:fixture` and `npm run dev:frontend` in separate terminals for a synthetic board.
+Discovery opens Codex databases read-only. Only **Start in Codex** on a saved Todo creates a chat. On macOS, one bundled `codex app-server` process creates and names a persistent thread. After that process exits, another queues the first message with `thread/queue/add` and exits. Combining the two can let the creating process consume the queue and interrupt the turn on exit. JAB sends the experimental `codex://threads/wake/<thread-id>` link to the verified desktop process. Test this path with stub executables and synthetic homes only.
+
+JAB stores the destination and native thread ID before attempting to queue. Once that attempt is possible, recovery can only wake the selected thread. Discovery promotes the draft to a task when it sees activity on that thread in the same profile. Ordinary board snapshots omit draft prompts.
+
+Daily briefing is a separate, opt-in, ephemeral Codex CLI job with a fixed prompt and schema. JAB never posts into tracked chats. Schema v3 removes legacy Todo storage. Keep old drafts out of imports and snapshots.
+
+The packaged executable embeds frontend/dist. Tauri uses the system WebView. The window listens for a committed revision before requesting a snapshot. Every invalidation fetches a full snapshot, so gaps and wake-ups converge without replay. The web transport is for development and tests only. Run `npm run dev:fixture` and `npm run dev:frontend` in separate terminals for a synthetic board.
 
 | Area | Location |
 | --- | --- |

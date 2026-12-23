@@ -14,6 +14,23 @@ To receive alerts, open **Board settings → General**, turn on **Desktop notifi
 
 A chat appears in **Open** when the board discovers it. When GitHub confirms its linked PR was closed or merged, it shows a cancellable countdown before moving to **Resolved**. In **Board settings → Auto-resolve → Countdown, limits and PRs**, turn off **Auto-resolve closed or merged PRs** to keep these tasks open. This option is on by default and covers both merged PRs and PRs closed without merging. Turning it off cancels pending PR countdowns and prevents quick-answer rules from resolving closed or merged PR tasks; tasks already marked or auto-resolved stay resolved. Completed answers that take less than two minutes get a 30-second progress bar by default before moving to **Resolved** automatically; use **Cancel** to keep one in **Open**. In **Board settings**, you can change the countdown (1–3600 seconds), set the short-task limit (1–86400 seconds, default 120), set the maximum user messages per session (0–1000000, default 3), or disable auto-resolve. Sessions with more than the configured message count stay open even when their latest answer is quick; closed or merged PRs still qualify regardless of message count when their option is enabled. Set the maximum to 0 to keep user conversations open. Lowering it cancels time-based countdowns that exceed the new limit. Existing saved countdown preferences are preserved. Settings persist across restarts. Delay changes apply to new countdowns; disabling cancels pending countdowns.
 
+## Todos
+
+1. Choose **Todos → New Todo**. Give the task a title, choose a Codex instance and project, and write the first prompt. Use **Private note** for a reminder you want to keep on the board.
+2. Choose **Save Todo**. You can edit or delete the draft in **Todos**. Saving sends nothing to Codex.
+3. On macOS, check the instance and folder, then choose **Start in Codex**. JAB sends the title and prompt to a new chat. Codex Desktop runs the task without an extra Enter press. The temporary command-line helpers exit before JAB asks Desktop to start.
+4. Once JAB sees the first message or turn, the Todo becomes a task with your title and note. Open the task in Codex to continue that conversation or respond to approval requests. JAB links by instance and chat ID, so identical prompts can start separate tasks.
+
+![Saving a Todo with an instance and project selected](images/todo-editor.png)
+
+The private note stays out of the initial prompt. Once the Todo becomes a task, the usual settings for sharing task notes with MCP and daily briefings apply.
+
+**If a Todo stays queued**, use **Open in Codex** to check the linked chat. **Retry wake** asks Desktop to pick up that same chat without resending the prompt. After an interrupted handoff JAB may be unable to confirm whether Codex received the prompt. Use **View Todo** to recover the text and check the chat before submitting anything manually. Deleting the Todo removes the local copy and cannot cancel work in Codex.
+
+![Saved and queued Todos in dark appearance](images/todos-dark.png)
+
+Starting a Todo requires an enabled local macOS instance, a project known to that instance, and a compatible ChatGPT app with its bundled Codex CLI. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
+
 ## Codex-generated chats
 
 Turn on **Board settings → General → Show Codex-generated chats** to include automated chats on the board and in List. Hover over the sparkles icon to see its meaning. Use **Filters → Chat origin** to see only your chats or only generated chats. JAB uses the origin reported by Codex. Because the initial prompt can count as a user message, JAB treats a second recorded user message as a sign you took over the chat. It then uses your personal rules.
@@ -69,7 +86,7 @@ Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or
 
 [View project search results ordered by recent activity](images/project-finder.png).
 
-Start conversations and respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
+You can also [start a saved Todo](#todos) on macOS. Respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
 
 **Open Terminal** on a task card, list row, or in task details opens macOS Terminal in that task’s saved working directory, including its worktree. The folder must still exist on the Mac.
 
