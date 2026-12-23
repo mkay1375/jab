@@ -318,7 +318,12 @@ fn recover_both_sides_of_queue_reservation_and_check_destination() -> Result<()>
     e.lock().profiles[0]["enabled"] = json!(true);
     wake(&e)?;
     merge(&e.lock(), 0, Some(1), "Last turn completed")?;
-    assert_eq!(e.lock().find(ID)?["note"], "Local note");
+    let b = e.lock();
+    assert!(b.find(ID)?["note"].is_null());
+    let saved = Draft::find(&b, ID)?;
+    assert!(saved.status == Status::Review);
+    assert_eq!(saved.prompt(&b)?, PROMPT);
+    assert_eq!(saved.note, "Local note");
     Ok(())
 }
 
@@ -387,7 +392,12 @@ fn failed_final_writes_release_the_reservation_without_a_restart() -> Result<()>
     assert!(send(&e, &FAKE).is_err());
     wake(&e)?;
     merge(&e.lock(), 0, Some(1), "Codex running")?;
-    assert_eq!(e.lock().find(ID)?["note"], "Local note");
+    let b = e.lock();
+    assert!(b.find(ID)?["note"].is_null());
+    let saved = Draft::find(&b, ID)?;
+    assert!(saved.status == Status::Review);
+    assert_eq!(saved.prompt(&b)?, PROMPT);
+    assert_eq!(saved.note, "Local note");
     Ok(())
 }
 
@@ -531,5 +541,59 @@ fn awaiting_a_thread_id_keeps_known_sessions_up_to_date() -> Result<()> {
     let rows = b.store.tasks()?;
     assert_eq!(rows.len(), 1);
     assert_eq!(rows[0]["title"], "Updated chat");
+    Ok(())
+}
+
+#[test]
+fn fresh_reservation_rejects_an_existing_session_owner() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    send(
+        &e,
+        &Handoff {
+            create: |_, _, _, created| {
+                created(THREAD)?;
+                anyhow::bail!("Naming failed")
+            },
+            ..FAKE
+        },
+    )?;
+    e.lock().store.put(
+        &json!({"id":"existing","instanceId":"demo","threadId":THREAD,
+        "title":"Existing chat","updatedAt":now()/1000}),
+    )?;
+    let reply = queue(
+        &e,
+        &Handoff {
+            wake: |_, _| panic!("must not wake existing chat"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(reply["drafts"][0]["status"], "created");
+    assert!(text(&reply["drafts"][0]["error"]).contains("already linked"));
+    assert!(Draft::find(&e.lock(), ID)?.status == Status::Created);
+    Ok(())
+}
+
+#[test]
+fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    send(&e, &FAKE)?;
+    let b = e.lock();
+    let earlier = b.since() - 3 * 86400;
+    let incoming = vec![
+        json!({"threadId":THREAD,"title":"Previous chat","updatedAt":earlier,"userMessageCount":1}),
+        json!({"threadId":"unrelated","title":"Other chat","updatedAt":earlier,"userMessageCount":1}),
+    ];
+    b.merge(&b.profiles[0], incoming.clone(), &HashMap::new())?;
+    b.merge(&b.profiles[0], incoming, &HashMap::new())?;
+    let snapshot = b.snapshot()?;
+    assert_eq!(snapshot["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(snapshot["tasks"][0]["id"], ID);
+    assert_eq!(snapshot["tasks"][0]["updatedAt"], earlier);
+    assert!(snapshot["tasks"][0]["todoLinkedAt"].is_null());
     Ok(())
 }

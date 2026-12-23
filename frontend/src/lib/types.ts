@@ -152,7 +152,7 @@ export interface Todo {
   cwd: string;
   instanceId: string;
   note: string;
-  status: 'draft' | 'sending' | 'created' | 'queued' | 'uncertain';
+  status: 'draft' | 'sending' | 'created' | 'queued' | 'uncertain' | 'review';
   error?: string | null;
   openUrl?: string | null;
 }

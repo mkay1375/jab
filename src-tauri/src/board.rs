@@ -232,6 +232,7 @@ impl Board {
                 "resolutionEvents",
                 "briefingSource",
                 "generatedOrigin",
+                "todoLinkedAt",
             ] {
                 t.as_object_mut().unwrap().remove(k);
             }
@@ -329,7 +330,9 @@ impl Board {
         let target = drafts::destination(p);
         let linked: HashMap<_, _> = pending
             .iter()
-            .filter(|d| d.instance_id == p["id"] && d.target == target)
+            .filter(|d| {
+                d.status != drafts::Status::Review && d.instance_id == p["id"] && d.target == target
+            })
             .filter_map(|d| Some((d.thread_id.as_deref()?, d)))
             .collect();
         let tx = self.store.db.unchecked_transaction()?;
@@ -358,6 +361,7 @@ impl Board {
             let fields = patch.as_object_mut().context("Invalid task")?;
             for key in [
                 "hasFirstUserMessage",
+                "todoLinkedAt",
                 "tagIds",
                 "columnId",
                 "later",
@@ -406,7 +410,15 @@ impl Board {
                             .into(),
                     );
                     unsent.persist(self)?;
+                } else if draft.status == drafts::Status::Uncertain || &draft.id != id {
+                    // Activity proves the chat exists, not that our prompt
+                    // arrived. Never attach a private note on that basis.
+                    let mut copy = drafts::Draft::find(self, &draft.id)?;
+                    copy.status = drafts::Status::Review;
+                    copy.error = None;
+                    copy.persist(self)?;
                 } else {
+                    patch["todoLinkedAt"] = json!(now() / 1000);
                     if old["customTitle"].is_null() {
                         patch["customTitle"] = json!(draft.title);
                     }

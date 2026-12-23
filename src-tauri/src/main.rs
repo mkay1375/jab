@@ -380,8 +380,10 @@ fn main() {
     match result {
         Ok(app) => app.run(|_app, _event| {
             #[cfg(target_os = "macos")]
-            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
-                show(_app)
+            match _event {
+                tauri::RunEvent::Reopen { .. } => show(_app),
+                tauri::RunEvent::Exit => platform::handoff::shutdown(),
+                _ => {}
             }
         }),
         Err(error) => {

@@ -10,6 +10,14 @@ use std::{
 };
 use wait_timeout::ChildExt;
 
+// A helper owns a read guard until its child is reaped. Normal quit waits
+// for the bounded operation to finish and prevents the next helper starting.
+static STOPPING: std::sync::RwLock<bool> = std::sync::RwLock::new(false);
+
+pub fn shutdown() {
+    *STOPPING.write().unwrap_or_else(|e| e.into_inner()) = true;
+}
+
 fn check_profile(profiles: &[Value], profile: &Value) -> Result<()> {
     ensure!(
         profiles.contains(profile) && base(profile).is_some(),
@@ -274,6 +282,11 @@ impl Helper {
         mut self,
         exchange: impl FnOnce(&mut Client) -> Result<T> + Send + 'static,
     ) -> Result<T> {
+        let stopping = STOPPING.read().unwrap_or_else(|e| e.into_inner());
+        ensure!(
+            !*stopping,
+            "JAB is quitting. Check this Todo after reopening."
+        );
         let mut child = self
             .command
             .spawn()

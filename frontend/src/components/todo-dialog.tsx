@@ -220,7 +220,7 @@ export function TodoDialog({
             Delete “{page.todo.title}” from JAB?
             {page.todo.status === 'created' &&
               ' The empty chat will stay in Codex.'}
-            {['queued', 'uncertain'].includes(page.todo.status) &&
+            {['queued', 'uncertain', 'review'].includes(page.todo.status) &&
               ' This won’t cancel queued or running work in Codex.'}
           </div>
           <footer className="dialog-footer">
@@ -384,28 +384,30 @@ function TodoRow({
               <Icon name="open" />
             </Button>
           )}
-          <Button
-            className="todo-start"
-            disabled={
-              busy ||
-              sending ||
-              !!reason ||
-              (!draft && !created && !todo.openUrl)
-            }
-            onClick={onStart}
-          >
-            <Icon
-              name={draft || created ? 'chatgpt' : 'refresh'}
-              className={sending ? 'spin' : ''}
-            />
-            {draft
-              ? 'Start in Codex'
-              : created
-                ? 'Queue prompt'
-                : sending
-                  ? 'Starting…'
-                  : 'Retry wake'}
-          </Button>
+          {todo.status !== 'review' && (
+            <Button
+              className="todo-start"
+              disabled={
+                busy ||
+                sending ||
+                !!reason ||
+                (!draft && !created && !todo.openUrl)
+              }
+              onClick={onStart}
+            >
+              <Icon
+                name={draft || created ? 'chatgpt' : 'refresh'}
+                className={sending ? 'spin' : ''}
+              />
+              {draft
+                ? 'Start in Codex'
+                : created
+                  ? 'Queue prompt'
+                  : sending
+                    ? 'Starting…'
+                    : 'Retry wake'}
+            </Button>
+          )}
         </div>
       </div>
       {created && (
@@ -417,6 +419,12 @@ function TodoRow({
       {todo.status === 'queued' && (
         <p role="status">
           Queued. The chat will appear on the board when Codex starts.
+        </p>
+      )}
+      {todo.status === 'review' && (
+        <p role="status">
+          This chat has activity, but delivery wasn’t confirmed. Check it in
+          Codex before deleting your saved prompt and note.
         </p>
       )}
       {todo.status === 'uncertain' && (

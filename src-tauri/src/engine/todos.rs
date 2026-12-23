@@ -203,7 +203,9 @@ impl Engine {
         let profiles = b.profiles.clone();
         let prompt = if matches!(op, Operation::Open | Operation::Wake) {
             ensure!(
-                matches!(d.status, Status::Queued | Status::Uncertain) && d.thread_id.is_some(),
+                (matches!(d.status, Status::Queued | Status::Uncertain)
+                    || (op == Operation::Open && d.status == Status::Review))
+                    && d.thread_id.is_some(),
                 "Conflict: this chat is no longer pending."
             );
             None
@@ -257,7 +259,13 @@ impl Engine {
                         "Todo start expired."
                     );
                     let mut created = Draft::find(&b, &key)?;
-                    created.profile(&b)?;
+                    let current = created.profile(&b)?;
+                    ensure!(
+                        b.store
+                            .task_id(&environment(current), &created.instance_id, &expected)?
+                            .is_none(),
+                        "This chat is already linked. Check Codex before trying again."
+                    );
                     ensure!(
                         created.status == Status::Created
                             && created.thread_id.as_ref() == Some(&expected),

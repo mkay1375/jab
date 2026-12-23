@@ -10,6 +10,7 @@ pub(crate) enum Status {
     Created,
     Queued,
     Uncertain,
+    Review,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -135,7 +136,7 @@ impl Draft {
             .or_else(|| self.error.clone());
         // Do not open the just-created chat before the writer has exited.
         let open = match (active, self.status, profile, &self.thread_id) {
-            (false, Status::Queued | Status::Uncertain, Ok(p), Some(id)) => {
+            (false, Status::Queued | Status::Uncertain | Status::Review, Ok(p), Some(id)) => {
                 platform::chat_link(p, id)
             }
             _ => Value::Null,
@@ -177,7 +178,9 @@ pub(crate) fn outstanding<'a>(drafts: &'a [Draft], profile: &Value) -> Vec<&'a s
     let source = destination(profile);
     drafts
         .iter()
-        .filter(|d| d.instance_id == profile["id"] && d.target == source)
+        .filter(|d| {
+            d.status != Status::Review && d.instance_id == profile["id"] && d.target == source
+        })
         .filter_map(|d| d.thread_id.as_deref())
         .collect()
 }

@@ -231,3 +231,13 @@ it('blocks launch on non-macOS desktop hosts', async () => {
   expect(button('Start in Codex')!.disabled).toBe(true);
   expect(container.textContent).toContain('macOS');
 });
+
+it('keeps the saved copy reviewable after activity without a receipt', async () => {
+  await render({ ...todo, status: 'review', openUrl: 'codex://threads/demo' });
+  expect(button('View Todo')).toBeDefined();
+  expect(button('Open in Codex')).toBeDefined();
+  expect(button('Start in Codex')).toBeUndefined();
+  expect(button('Queue prompt')).toBeUndefined();
+  expect(button('Retry wake')).toBeUndefined();
+  expect(container.textContent).toContain('delivery wasn’t confirmed');
+});

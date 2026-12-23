@@ -51,7 +51,15 @@ echo "$$" >> "$CODEX_HOME/finished"
             json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":cwd}}}).to_string(),
         );
         assert_eq!(
-            creator.create(cwd, "Example", Arc::new(|_| Ok(())))?,
+            creator.create(
+                cwd,
+                "Example",
+                Arc::new(|_| {
+                    // App exit cannot take its write guard while the helper is active.
+                    assert!(STOPPING.try_write().is_err());
+                    Ok(())
+                })
+            )?,
             THREAD
         );
         Helper::new(&p, cwd, &bin)?.queue(THREAD, "test-id", PROMPT, Box::new(|| Ok(())))?;
