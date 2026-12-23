@@ -29,7 +29,8 @@ pub mod handoff {
     pub fn create(_: &Value, _: &str, _: &str, _: Created) -> Result<String> {
         bail!(UNAVAILABLE)
     }
-    pub fn queue(_: &Value, _: &str, _: &str, _: &str, _: &str) -> Result<()> {
+    pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;
+    pub fn queue(_: &Value, _: &str, _: &str, _: &str, _: &str, _: Reserve) -> Result<()> {
         bail!(UNAVAILABLE)
     }
     pub fn wake(_: &Value, _: &str) -> Result<()> {

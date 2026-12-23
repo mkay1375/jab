@@ -53,7 +53,7 @@ echo "$$" >> "$CODEX_HOME/finished"
             creator.create(cwd, "Example", Arc::new(|_| Ok(())))?,
             THREAD
         );
-        Helper::new(&p, cwd, &bin)?.queue(THREAD, "test-id", PROMPT)?;
+        Helper::new(&p, cwd, &bin)?.queue(THREAD, "test-id", PROMPT, Box::new(|| Ok(())))?;
         let pids = fs::read_to_string(home.join("pids"))?;
         assert_eq!(pids, fs::read_to_string(home.join("finished"))?);
         assert_eq!(pids.lines().collect::<HashSet<_>>().len(), 2);
@@ -182,7 +182,7 @@ read -r msg
         );
         let bin = stub(dir.path(), &script)?;
         let failure = Helper::new(&p, dir.path().to_str().unwrap(), &bin)?
-            .queue(THREAD, "demo", "private prompt")
+            .queue(THREAD, "demo", "private prompt", Box::new(|| Ok(())))
             .unwrap_err();
         assert!(!failure.to_string().contains("private prompt"));
     }
@@ -197,7 +197,14 @@ fn stalled_helper_is_killed_and_reaped() -> Result<()> {
     let bin = stub(home, r#"echo "$$" > "$CODEX_HOME/pid"; exec /bin/sleep 60"#)?;
     let mut helper = Helper::new(&p, home.to_str().unwrap(), &bin)?;
     helper.timeout = Duration::from_millis(500);
-    let error = helper.queue(THREAD, "demo", PROMPT).unwrap_err();
+    let error = helper
+        .queue(
+            THREAD,
+            "demo",
+            PROMPT,
+            Box::new(|| panic!("no initialization response")),
+        )
+        .unwrap_err();
     assert!(error.to_string().contains("timed out"));
     let pid = fs::read_to_string(home.join("pid"))?
         .trim()

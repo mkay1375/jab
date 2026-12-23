@@ -122,15 +122,18 @@ pub fn create(profile: &Value, cwd: &str, title: &str, created: Created) -> Resu
     Helper::new(profile, cwd, &cli)?.create(cwd, title, created)
 }
 
+pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;
+
 pub fn queue(
     profile: &Value,
     cwd: &str,
     thread: &str,
     message_id: &str,
     prompt: &str,
+    reserve: Reserve,
 ) -> Result<()> {
     let (_, cli) = verified_installation(&desktop::bundle()?)?;
-    Helper::new(profile, cwd, &cli)?.queue(thread, message_id, prompt)
+    Helper::new(profile, cwd, &cli)?.queue(thread, message_id, prompt, reserve)
 }
 
 fn wake_link(thread: &str) -> Result<String> {
@@ -196,7 +199,7 @@ impl Helper {
         })
     }
 
-    fn queue(self, thread: &str, message_id: &str, prompt: &str) -> Result<()> {
+    fn queue(self, thread: &str, message_id: &str, prompt: &str, reserve: Reserve) -> Result<()> {
         // A server that has loaded the thread may drain its own queue and
         // interrupt the turn on exit. This helper never starts or resumes it.
         let params = json!({
@@ -204,6 +207,9 @@ impl Helper {
             "input":[{"type":"text", "text":prompt}]
         });
         self.run(move |client| {
+            // Verification, spawn and initialization cannot have sent anything.
+            // After this reservation the request may reach Codex even on error.
+            reserve()?;
             let reply = client.call("thread/queue/add", &params)?;
             let receipt = &reply["queuedSubmission"];
             ensure!(

@@ -341,7 +341,12 @@ impl Board {
             let local = self
                 .store
                 .task_id(&environment(p), text(&p["id"]), thread)?
-                .or_else(|| linked.get(thread).map(|d| d.id.clone()))
+                .or_else(|| {
+                    linked
+                        .get(thread)
+                        .filter(|d| d.status != drafts::Status::Created)
+                        .map(|d| d.id.clone())
+                })
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
             ids.insert(format!("{}-{thread}", text(&p["id"])), local);
         }
@@ -385,26 +390,35 @@ impl Board {
                 // Socket discovery does not count messages on every active turn.
                 let started = patch["userMessageCount"].as_u64().unwrap_or_default() > 0
                     || patch["turn"]["id"].is_string()
+                    || active(&patch)
                     || matches!(
                         text(&patch["codexStatus"]),
-                        "Codex running"
-                            | "Waiting for input"
-                            | "Waiting for approval"
-                            | "Last turn interrupted"
-                            | "Last turn failed"
-                            | "Last turn completed"
+                        "Last turn interrupted" | "Last turn failed" | "Last turn completed"
                     );
                 if self.active_handoffs.contains_key(&draft.id) || !started {
                     continue;
                 }
-                if old["customTitle"].is_null() {
-                    patch["customTitle"] = json!(draft.title);
+                if draft.status == drafts::Status::Created {
+                    // This turn started outside JAB. Keep the unsent prompt
+                    // and give the independently started chat its own card.
+                    let mut unsent = drafts::Draft::find(self, &draft.id)?;
+                    unsent.thread_id = None;
+                    unsent.status = drafts::Status::Draft;
+                    unsent.error = Some(
+                        "The chat was used before JAB sent your prompt. Your Todo is still saved."
+                            .into(),
+                    );
+                    unsent.persist(self)?;
+                } else {
+                    if old["customTitle"].is_null() {
+                        patch["customTitle"] = json!(draft.title);
+                    }
+                    if old["note"].is_null() {
+                        patch["note"] = json!(draft.note);
+                    }
+                    // Removal and first task/session write share the transaction.
+                    draft.remove(self)?;
                 }
-                if old["note"].is_null() {
-                    patch["note"] = json!(draft.note);
-                }
-                // Removal and first task/session write share the transaction.
-                draft.remove(self)?;
             }
             let previous = before.get(id).unwrap_or(&Value::Null);
             let unchanged = old["revision"] == previous["revision"];

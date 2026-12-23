@@ -28,7 +28,8 @@ const FAKE: Handoff = Handoff {
         created(THREAD)?;
         Ok(THREAD.into())
     },
-    queue: |p, cwd, thread, id, prompt| {
+    queue: |p, cwd, thread, id, prompt, reserve| {
+        reserve()?;
         assert_eq!(p["id"], "demo");
         assert_eq!((cwd, thread, id, prompt), (CWD, THREAD, ID, PROMPT));
         Ok(())
@@ -78,7 +79,7 @@ fn wake(e: &Arc<Engine>) -> Result<Value> {
         TodoChange::Wake { id: ID.into() },
         &Handoff {
             create: |_, _, _, _| panic!("must not create another thread"),
-            queue: |_, _, _, _, _| panic!("must not resubmit"),
+            queue: |_, _, _, _, _, _| panic!("must not resubmit"),
             ..FAKE
         },
     )
@@ -156,8 +157,12 @@ fn reserves_before_io_then_links_exact_session_atomically() -> Result<()> {
                     .starts_with("Conflict:"));
                 (FAKE.create)(p, cwd, title, created)
             },
-            queue: |p, cwd, thread, id, prompt| {
+            queue: |p, cwd, thread, id, prompt, reserve| {
                 let e = OWNER.get().unwrap().upgrade().unwrap();
+                let b = e.state.try_lock().unwrap();
+                assert!(Draft::find(&b, ID)?.status == Status::Created);
+                drop(b);
+                reserve()?;
                 let b = e.state.try_lock().unwrap();
                 let d = Draft::find(&b, ID)?;
                 assert_eq!(d.thread_id.as_deref(), Some(THREAD));
@@ -165,7 +170,7 @@ fn reserves_before_io_then_links_exact_session_atomically() -> Result<()> {
                 assert_eq!(b.snapshot()?["drafts"][0]["status"], "sending");
                 merge(&b, 0, Some(1), "Codex running")?;
                 assert!(b.store.tasks()?.is_empty());
-                (FAKE.queue)(p, cwd, thread, id, prompt)
+                (FAKE.queue)(p, cwd, thread, id, prompt, Box::new(|| Ok(())))
             },
             ..FAKE
         },
@@ -219,7 +224,10 @@ fn lost_ack_or_wake_failure_never_resubmits() -> Result<()> {
     let uncertain = send(
         &e,
         &Handoff {
-            queue: |_, _, _, _, _| anyhow::bail!("Lost acknowledgement"),
+            queue: |_, _, _, _, _, reserve| {
+                reserve()?;
+                anyhow::bail!("Lost acknowledgement")
+            },
             wake: |_, _| panic!("not acknowledged"),
             ..FAKE
         },
@@ -312,7 +320,7 @@ fn naming_failure_keeps_the_chat_and_only_queues_once_after_restart() -> Result<
                 created(THREAD)?;
                 anyhow::bail!("Could not name this chat")
             },
-            queue: |_, _, _, _, _| panic!("creator failed"),
+            queue: |_, _, _, _, _, _| panic!("creator failed"),
             ..FAKE
         },
     )?;
@@ -394,5 +402,66 @@ fn changing_symlink_targets_invalidates_saved_and_queued_destinations() -> Resul
         assert!(drafts::outstanding(&b.drafts()?, &b.profiles[0]).is_empty());
         assert!(b.snapshot()?["drafts"][0]["openUrl"].is_null());
     }
+    Ok(())
+}
+
+#[test]
+fn setup_failures_keep_the_first_send_available_and_external_turns_leave_a_draft() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    let saved = send(
+        &e,
+        &Handoff {
+            queue: |_, _, _, _, _, _| anyhow::bail!("Helper unavailable before initialize"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(saved["drafts"][0]["status"], "created");
+    let b = e.lock();
+    merge(&b, 0, None, "Last recorded turn is in progress")?;
+    let draft = Draft::find(&b, ID)?;
+    assert!(draft.status == Status::Draft);
+    assert!(draft.thread_id.is_none());
+    assert_eq!(draft.prompt(&b)?, PROMPT);
+    let tasks = b.store.tasks()?;
+    assert_eq!(tasks.len(), 1);
+    assert_ne!(tasks[0]["id"], ID);
+    assert!(tasks[0]["note"].is_null());
+    Ok(())
+}
+
+#[test]
+fn recorded_turn_without_message_count_promotes_an_attempted_todo() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    send(&e, &FAKE)?;
+    let b = e.lock();
+    merge(&b, 0, None, "Last recorded turn is in progress")?;
+    assert!(b.drafts()?.is_empty());
+    assert_eq!(b.find(ID)?["note"], "Local note");
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn replacing_a_project_requires_saving_the_destination_again() -> Result<()> {
+    use std::{fs, os::unix::fs::symlink};
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let a = tempfile::tempdir()?;
+    let b = tempfile::tempdir()?;
+    let alias = dir.path().join("project");
+    symlink(a.path(), &alias)?;
+    let fields = json!({"action":"save","id":ID,"instanceId":"demo","cwd":alias,"title":"Review","prompt":PROMPT});
+    request(&e, "todo", fields.clone())?;
+    fs::remove_file(&alias)?;
+    symlink(b.path(), &alias)?;
+    let error = send(&e, &FAKE).unwrap_err();
+    assert!(error.to_string().contains("project folder changed"));
+    request(&e, "todo", fields)?;
+    let board = e.lock();
+    Draft::find(&board, ID)?.profile(&board)?;
     Ok(())
 }

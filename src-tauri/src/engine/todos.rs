@@ -41,7 +41,7 @@ pub(super) struct Handoff {
     prepare: fn(&[Value], &Value, &str) -> Result<()>,
     prepare_wake: fn(&[Value], &Value) -> Result<()>,
     create: fn(&Value, &str, &str, handoff::Created) -> Result<String>,
-    queue: fn(&Value, &str, &str, &str, &str) -> Result<()>,
+    queue: fn(&Value, &str, &str, &str, &str, handoff::Reserve) -> Result<()>,
     wake: fn(&Value, &str) -> Result<()>,
 }
 
@@ -104,6 +104,7 @@ impl Engine {
                     id,
                     title: title.into(),
                     instance_id,
+                    project: drafts::directory_identity(p, &cwd),
                     cwd,
                     note: note.trim().into(),
                     target: destination(p),
@@ -211,22 +212,27 @@ impl Engine {
                         Arc::new(move |thread| engine.record_thread(&key, attempt, thread)),
                     )?
                 };
-                {
-                    let b = self.lock();
-                    let mut created = Draft::find(&b, id)?;
+                let engine = self.clone();
+                let key = id.to_owned();
+                let expected = thread.clone();
+                let reserve = Box::new(move || {
+                    let b = engine.lock();
+                    ensure!(
+                        b.active_handoffs.get(&key) == Some(&attempt),
+                        "Todo start expired."
+                    );
+                    let mut created = Draft::find(&b, &key)?;
                     created.profile(&b)?;
                     ensure!(
                         created.status == Status::Created
-                            && created.thread_id.as_ref() == Some(&thread),
+                            && created.thread_id.as_ref() == Some(&expected),
                         "Conflict: the new chat could not be verified."
                     );
-                    // Commit the reservation *before* handing over the prompt.
-                    // Even a lost acknowledgement can only be followed by a wake.
                     created.status = Status::Uncertain;
                     created.error = None;
-                    created.persist(&b)?;
-                }
-                (desktop.queue)(&p, &d.cwd, &thread, &d.id, &prompt)?;
+                    created.persist(&b)
+                });
+                (desktop.queue)(&p, &d.cwd, &thread, &d.id, &prompt, reserve)?;
                 queued = true;
                 thread
             } else {

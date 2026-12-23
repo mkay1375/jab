@@ -24,24 +24,34 @@ pub(crate) struct Draft {
     pub error: Option<String>,
     pub thread_id: Option<String>,
     pub target: Value,
+    pub project: Option<(u64, u64)>,
+}
+
+pub(crate) fn directory_identity(p: &Value, path: &str) -> Option<(u64, u64)> {
+    #[cfg(target_os = "macos")]
+    if p["distro"].is_null() {
+        use std::os::unix::fs::MetadataExt;
+        // Follow symlinks so redirecting one invalidates the saved destination.
+        let dir = std::fs::metadata(path).ok()?;
+        return dir.is_dir().then(|| (dir.dev(), dir.ino()));
+    }
+    #[cfg(not(target_os = "macos"))]
+    let _ = (p, path);
+    None
 }
 
 // A custom instance or a local override can change its destination without
 // changing its ID. Never reinterpret consent to an earlier destination.
 pub(crate) fn destination(p: &Value) -> Value {
-    let paths = json!([p["home"], p["profile"], p["distro"], p["socket"]]);
-    #[cfg(target_os = "macos")]
-    if p["distro"].is_null() {
-        use std::os::unix::fs::MetadataExt;
-        // Follow symlinks. Replacing a directory at the same path or
-        // redirecting a profile must require saving the destination again.
-        let identity = |path: &Value| {
-            let dir = std::fs::metadata(path.as_str()?).ok()?;
-            Some((dir.dev(), dir.ino()))
-        };
-        return json!([paths, identity(&p["home"]), identity(&p["profile"])]);
-    }
-    paths
+    let identity = |path: &Value| directory_identity(p, path.as_str()?);
+    json!([
+        p["home"],
+        p["profile"],
+        p["distro"],
+        p["socket"],
+        identity(&p["home"]),
+        identity(&p["profile"])
+    ])
 }
 
 fn key(id: &str) -> String {
@@ -71,6 +81,10 @@ impl Draft {
         ensure!(
             destination(p) == self.target,
             "The Codex instance changed. Check the original profile before continuing."
+        );
+        ensure!(
+            directory_identity(p, &self.cwd) == self.project,
+            "The project folder changed. Check the original folder before continuing."
         );
         Ok(p)
     }
