@@ -408,6 +408,11 @@ fn include_outstanding(
                                 "turn",
                                 "codexStatus",
                             ] {
+                                if key == "codexStatus"
+                                    && existing[key] == "Codex reported an error"
+                                {
+                                    continue;
+                                }
                                 if !row[key].is_null() {
                                     existing[key] = row[key].clone();
                                 }

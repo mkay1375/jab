@@ -52,8 +52,8 @@ fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Resu
     let desktop = desktop_identity(profile, Some(default));
     if let Some(path) = profile["profile"].as_str() {
         directory(path).context("Check the selected desktop profile.")?;
-        desktop.context("Cannot verify the selected desktop profile.")?;
     }
+    desktop.context("Open the selected desktop profile once, then save the Todo again.")?;
     // Compare directory identities so case variants and symlinks can't route
     // different instances to the same queue or desktop user data directory.
     for other in profiles {
@@ -81,6 +81,10 @@ fn check_project(profile: &Value, cwd: &str) -> Result<()> {
     Ok(())
 }
 
+fn empty_page(page: &Value) -> bool {
+    page["data"].as_array().is_some_and(Vec::is_empty) && page["nextCursor"].is_null()
+}
+
 // A previous attempt may have left an empty thread in Desktop. The user
 // could have started a different task in it since the last board refresh.
 // Read it immediately before reservation, without resuming it in a helper.
@@ -102,7 +106,7 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
             json!({"threadId":thread,"limit":1,"itemsView":"full"}),
         )?;
         ensure!(
-            turns["data"].as_array().is_some_and(Vec::is_empty),
+            empty_page(&turns),
             "This chat may already be in use. Check Codex before continuing."
         );
     }
@@ -281,8 +285,7 @@ impl Helper {
                 json!({"threadId": params["threadId"], "limit": 1}),
             )?;
             ensure!(
-                queue["data"].as_array().is_some_and(Vec::is_empty)
-                    && queue["nextCursor"].is_null(),
+                empty_page(&queue),
                 "Could not verify an empty queue. Check the chat in Codex."
             );
             // Verification, spawn and initialization cannot have sent anything.

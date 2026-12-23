@@ -248,6 +248,7 @@ fn only_a_unique_local_profile_and_its_own_projects_are_eligible() -> Result<()>
             check_profile_at(&profiles, selected, &root.join("unused"))?;
         }
         let default = root.join("default");
+        assert!(check_profile_at(&profiles, &profiles[1], &root.join("missing")).is_err());
         let target = || crate::board::drafts::destination_at(&profiles[1], Some(&default));
         let saved = target();
         fs::remove_file(&default)?;
@@ -345,7 +346,7 @@ fn missing_configured_socket_blocks_setup_even_with_a_saved_project() -> Result<
         dir.path().join(".codex-global-state.json"),
         json!({"electron-saved-workspace-roots":[project]}).to_string(),
     )?;
-    let p = json!({"id":"personal","home":dir.path(),"enabled":true,"socket":dir.path().join("missing.sock")});
+    let p = json!({"id":"demo","home":dir.path(),"profile":dir.path().join("demo"),"enabled":true,"socket":dir.path().join("missing.sock")});
     let failure = prepare(std::slice::from_ref(&p), &p, project.to_str().unwrap()).unwrap_err();
     assert!(failure.to_string().contains("configured Codex socket"));
     Ok(())
