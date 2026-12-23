@@ -143,6 +143,14 @@ fn period_item(
     previous: &Value,
     current: &Value,
 ) -> Option<Value> {
+    let request_checkpoint = previous;
+    // A recap can use the age of a matching request, but task activity
+    // must come only from the dates in the recap.
+    let previous = if window.compare {
+        previous
+    } else {
+        &Value::Null
+    };
     let range = window.from..=window.to;
     let created = millis(&task["createdAt"]);
     if created.is_some_and(|at| at > window.to) {
@@ -241,12 +249,16 @@ fn period_item(
         text(&task["codexStatus"]),
         "Waiting for input" | "Waiting for approval"
     );
-    let same_request = previous["request"] == current["request"]
-        && (waiting || previous["pullState"] == current["pullState"]);
-    let request_at = if same_request {
-        previous["requestAt"].as_i64().unwrap_or(updated)
+    let same_request = request_checkpoint["request"] == current["request"]
+        && (waiting || request_checkpoint["pullState"] == current["pullState"]);
+    let request_at = request_checkpoint["requestAt"]
+        .as_i64()
+        .filter(|&at| same_request && at <= window.to)
+        .unwrap_or(updated);
+    let request_new = if window.compare {
+        changed && !same_request
     } else {
-        updated
+        range.contains(&request_at)
     };
     let title = if task["customTitle"].is_string() {
         &task["customTitle"]
@@ -257,7 +269,7 @@ fn period_item(
         "id":task["id"], "title":clipped(title,240), "state":status,
         "done":resolved && !activity_only,"changed":changed,"held":!newer && lane!="open" && !resolved,
         "at":at, "updatedAt":updated, "mergedAt":merged,"events":recent_events,
-        "reopened":reopened, "requestNew":changed && !same_request, "requestAt":request_at,
+        "reopened":reopened, "requestNew":request_new, "requestAt":request_at,
     });
     if created.is_some_and(|t| range.contains(&t)) {
         item["createdAt"] = json!(created);
@@ -396,7 +408,10 @@ impl Board {
             let thread = task["threadId"]
                 .as_str()
                 .filter(|_| {
-                    context && settings.chats && item["done"] == false && item["held"] == false
+                    context
+                        && settings.chats
+                        && lane == "open"
+                        && item["state"] != "Activity recorded"
                 })
                 .map(str::to_owned);
             rows.push((priority, item, source, thread, note));
@@ -510,6 +525,7 @@ mod tests {
             to: now(),
             earlier: true,
             historical: false,
+            compare: true,
         }
     }
 
@@ -542,6 +558,7 @@ mod tests {
             from: yesterday,
             to: today - 1,
             historical: true,
+            compare: false,
             earlier: true,
         };
         let snapshot = b.briefing(&settings, "", &period, &Value::Null)?.finish();
@@ -630,6 +647,7 @@ mod tests {
             from: 2000,
             to: 3000,
             historical: true,
+            compare: false,
             earlier: true,
         };
         for (id, created, updated) in [
@@ -837,20 +855,22 @@ mod tests {
 
     #[test]
     fn auto_resolution_after_checkpoint_is_an_update_only_once() -> Result<()> {
-        let (_dir, b, settings) = fixture()?;
+        let (_dir, b, mut settings) = fixture()?;
+        settings.chats = true;
         for id in ["closed", "merged"] {
             b.store
                 .put(&json!({"id":id,"instanceId":"work","pullState":"open"}))?;
         }
         let first = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         for id in ["closed", "merged"] {
-            b.store
-                .put(&json!({"id":id,"instanceId":"work","pullState":id,
-                "mergedAt":"2020-01-01T10:00:00Z","autoResolve":{"state":"resolved"}}))?;
+            b.store.put(
+                &json!({"id":id,"instanceId":"work","threadId":id,"pullState":id,
+                "mergedAt":"2020-01-01T10:00:00Z","autoResolve":{"state":"resolved"}}),
+            )?;
         }
-        let second = b
-            .briefing(&settings, "", &live(), &first["states"])?
-            .finish();
+        let input = b.briefing(&settings, "", &live(), &first["states"])?;
+        assert!(input.chats.is_empty());
+        let second = input.finish();
         let rows = second["tasks"].as_array().unwrap();
         assert_eq!(rows.len(), 2);
         for row in rows {
@@ -886,6 +906,19 @@ mod tests {
         assert_eq!(item["changed"], true);
         assert_eq!(item["requestNew"], false);
         assert_eq!(item["requestAt"], 1000);
+        let mut recap = live();
+        recap.compare = false;
+        recap.earlier = false;
+        let within_day = b
+            .briefing(&settings, "", &recap, &second["states"])?
+            .finish();
+        assert_eq!(within_day["tasks"][0]["changed"], true);
+        assert_eq!(within_day["tasks"][0]["requestNew"], false);
+        recap.from = 500;
+        let wider = b
+            .briefing(&settings, "", &recap, &second["states"])?
+            .finish();
+        assert_eq!(wider["tasks"][0]["requestNew"], true);
         task["turn"]["id"] = json!("b");
         b.store.put(&task)?;
         let third = b

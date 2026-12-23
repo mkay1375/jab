@@ -150,6 +150,17 @@ fn regular_runs_advance_only_on_success_and_regenerate_uses_original_checkpoint(
     assert_eq!(second["reports"].as_array().unwrap().len(), 2);
     let recap = insert(&b, later + Duration::minutes(10), json!({"range":"day"}))?;
     assert_eq!(recap["baseline"], later.timestamp_millis());
+    let saved = Archive::load(&b, &config(), "")?;
+    let recent = plan(
+        &saved,
+        later + Duration::minutes(11),
+        json!({"range":"day"}),
+    )?;
+    assert!(!recent.window.compare);
+    assert_eq!(
+        saved.previous_states(&recent)["private"],
+        later.timestamp_millis()
+    );
     drop(b);
     let b = board(&dir)?;
     let archive = Archive::load(&b, &config(), "")?;
@@ -201,6 +212,11 @@ fn corrections_are_local_to_the_scope_and_reset_restores_suggestions() -> Result
         &plan(&a, t + Duration::minutes(1), json!({}))?,
     );
     assert_eq!(snapshot["overrides"]["api"], "Warehouse");
+    assert_eq!(snapshot["overrides"]["web"], "Shop");
+    let mut suggestion = json!({"groups":[{"name":"Warehouse","summary":"","sources":[
+        {"id":"web","label":"Web"},{"id":"api","label":"API"}]}]});
+    report::regroup(&mut suggestion, &snapshot["overrides"])?;
+    assert_eq!(suggestion["groups"].as_array().unwrap().len(), 2);
     assert_eq!(snapshot["hints"]["api"], "Shop");
     assert_eq!(snapshot["previous"]["heading"], "Progress");
     assert_eq!(edit(json!({}))?["reports"], original["reports"]);
@@ -238,6 +254,16 @@ fn editing_an_older_group_keeps_newer_corrections_to_other_sources() -> Result<(
         a.get(first.timestamp_millis())?["groups"][0]["name"],
         "Shop"
     );
+    a.save(&b)?;
+    let mut a = Archive::load(&b, &config(), "")?;
+    a.edit(serde_json::from_value(
+        json!({"project":"","generatedAt":first.timestamp_millis(),"names":{}}),
+    )?)?;
+    a.context(
+        &mut snapshot,
+        &plan(&a, second + Duration::minutes(2), json!({}))?,
+    );
+    assert_eq!(snapshot["overrides"], json!({"api":"Warehouse"}));
     Ok(())
 }
 

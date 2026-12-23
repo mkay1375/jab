@@ -32,6 +32,7 @@ pub(crate) struct Window {
     pub to: i64,
     pub earlier: bool,
     pub historical: bool,
+    pub compare: bool,
 }
 pub(super) struct Plan {
     pub window: Window,
@@ -112,6 +113,7 @@ impl Generation {
                 to,
                 earlier: self.earlier,
                 historical: to < at,
+                compare: advance,
             },
         })
     }

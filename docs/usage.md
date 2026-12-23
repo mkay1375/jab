@@ -52,6 +52,8 @@ Generation can consume Codex usage. For multiple projects, automatic grouping ru
 
 The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation never posts to an existing chat. JAB stores up to 30 reports across all scopes in its private database, including source evidence and comparison snapshots. Changing sharing choices or turning briefings off hides previous reports. Changing enabled sources or homes can require selecting the generator again.
 
+For very large reports, the MCP tool returns a shorter response marked `truncated` with task counts. Open the saved briefing in JAB for the full list.
+
 Existing reports remain readable without a migration. The latest matching legacy report supplies a starting timestamp. Use **New briefing** for reports created before JAB recorded time ranges.
 
 [Desktop briefing](images/daily-briefing.png) · [Narrow dark view](images/briefing-mobile.png) · [Briefing settings](images/briefing-settings.png)

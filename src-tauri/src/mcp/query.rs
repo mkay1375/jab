@@ -254,7 +254,49 @@ fn report(b: &Board, cfg: &Settings, rows: &[Row], a: &Value) -> Result<Value> {
             DENIED
         );
     }
-    Ok(value.take())
+    bounded_report(value.take())
+}
+
+// MCP embeds the serialized report inside a JSON string. Allow up to
+// double its size for escaping, plus room for the request ID and envelope.
+// Check access to *every* source before reducing the returned detail.
+fn bounded_report(mut report: Value) -> Result<Value> {
+    const MAX: usize = 3 * 1024 * 1024;
+    if serde_json::to_vec(&report)?.len() <= MAX {
+        return Ok(report);
+    }
+    for key in ["open", "done"] {
+        report[format!("{key}Count")] = json!(report[key].as_array().map_or(0, Vec::len));
+        report[key] = json!([]);
+    }
+    report["truncated"] = json!(true);
+    report["warning"] = json!(format!(
+        "Large briefing. Open JAB for the full task list. {}",
+        text(&report["warning"])
+    ));
+    if serde_json::to_vec(&report)?.len() > MAX {
+        report["groupCount"] = json!(report["groups"].as_array().map_or(0, Vec::len));
+        report["groups"] = json!([]);
+    }
+    ensure!(
+        serde_json::to_vec(&report)?.len() <= MAX,
+        PublicError("Open this large briefing in JAB.")
+    );
+    Ok(report)
+}
+
+#[test]
+fn large_briefing_keeps_project_summaries_and_requests_within_transport_limit() -> Result<()> {
+    let report = json!({"heading":"Update", "groups":[{"summary":"Recent work"}],
+        "open":[{"evidence":"a".repeat(4 * 1024 * 1024)}], "done":[], "next":[{"title":"Review"}]});
+    let result = bounded_report(report)?;
+    assert_eq!(result["openCount"], 1);
+    assert_eq!(result["open"], json!([]));
+    assert_eq!(result["truncated"], true);
+    assert_eq!(result["groups"][0]["summary"], "Recent work");
+    assert_eq!(result["next"][0]["title"], "Review");
+    assert!(serde_json::to_vec(&result.to_string())?.len() < 8 * 1024 * 1024);
+    Ok(())
 }
 
 pub(super) fn call(engine: &Arc<Engine>, name: &str, a: &Value) -> Result<Value> {

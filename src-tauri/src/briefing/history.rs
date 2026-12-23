@@ -87,7 +87,12 @@ impl Archive {
         }
     }
     pub fn previous_states(&self, plan: &Plan) -> &Value {
-        &self.prior(plan)["states"]
+        if plan.advance {
+            &self.prior(plan)["states"]
+        } else {
+            // Recaps use these only to date a matching request.
+            &self.memory["last"]["states"]
+        }
     }
     pub fn context(&self, snapshot: &mut Value, plan: &Plan) {
         // Do not pass narrative derived from now-hidden chats to Codex.
@@ -144,6 +149,10 @@ impl Archive {
             .as_object()
             .cloned()
             .unwrap_or_default();
+        let mut owners = self.memory["overrideOwners"]
+            .as_object()
+            .cloned()
+            .unwrap_or_default();
         let mut assignments = json!({});
         let mut destinations = std::collections::HashSet::new();
         let mut names = edit.names;
@@ -152,7 +161,14 @@ impl Archive {
             for source in group["sources"].as_array().into_iter().flatten() {
                 let id = text(&source["id"]);
                 if reset {
-                    overrides.remove(id);
+                    if !owners
+                        .get(id)
+                        .and_then(Value::as_i64)
+                        .is_some_and(|at| at > edit.generated_at)
+                    {
+                        overrides.remove(id);
+                        owners.remove(id);
+                    }
                     continue;
                 }
                 let name = names.remove(id).context("Missing project name.")?;
@@ -170,15 +186,36 @@ impl Archive {
                 }
                 assignments[id] = json!(clean);
             }
+            // Pin both sides of a split without replacing an explicit
+            // correction made elsewhere for an unchanged member.
+            if !reset {
+                let sources = group["sources"].as_array().context("Missing sources.")?;
+                if sources
+                    .iter()
+                    .any(|s| assignments[text(&s["id"])] != group["name"])
+                {
+                    for source in sources {
+                        let id = text(&source["id"]);
+                        if assignments[id] == group["name"] && !overrides.contains_key(id) {
+                            overrides.insert(id.into(), group["name"].clone());
+                            owners.insert(id.into(), json!(edit.generated_at));
+                        }
+                    }
+                }
+            }
         }
         ensure!(names.is_empty(), "Unknown project.");
         // Merging into an existing name must pin the destination too.
         // Other groups (even those with duplicate labels) keep their identity.
         if let Some(submitted) = assignments.as_object_mut() {
             submitted.retain(|_, name| destinations.contains(text(name)));
-            overrides.extend(submitted.clone());
+            for (id, name) in submitted.iter() {
+                overrides.insert(id.clone(), name.clone());
+                owners.insert(id.clone(), json!(edit.generated_at));
+            }
         }
         self.memory["overrides"] = Value::Object(overrides);
+        self.memory["overrideOwners"] = Value::Object(owners);
         if reset {
             entry["report"]["groups"] = entry["suggested"].clone();
         } else {
