@@ -423,7 +423,7 @@ fn failed_final_writes_release_the_reservation_without_a_restart() -> Result<()>
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 fn changing_symlink_targets_invalidates_saved_and_queued_destinations() -> Result<()> {
     use std::{fs, os::unix::fs::symlink};
@@ -504,7 +504,7 @@ fn recorded_turn_without_message_count_promotes_an_attempted_todo() -> Result<()
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(unix)]
 #[test]
 fn replacing_a_project_requires_saving_the_destination_again() -> Result<()> {
     use std::{fs, os::unix::fs::symlink};
