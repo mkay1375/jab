@@ -157,17 +157,26 @@ echo "$name" > "$CODEX_HOME/name"
 }
 
 #[test]
-fn refuses_unsigned_app_and_symlinked_helper() -> Result<()> {
+fn refuses_symlinked_helper() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let app = dir.path().join("ChatGPT.app");
     let cli = app.join(CLI);
     fs::create_dir_all(cli.parent().unwrap())?;
     let fake = stub(dir.path(), "exit 0")?;
     symlink(&fake, &cli)?;
-    let err = verified_installation(&app).unwrap_err();
+    let err = installation_paths(&app).unwrap_err();
     assert!(err.to_string().contains("bundled Codex CLI"));
-    fs::remove_file(&cli)?;
-    fs::copy(&fake, &cli)?;
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn refuses_unsigned_app() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let app = dir.path().join("ChatGPT.app");
+    let cli = app.join(CLI);
+    fs::create_dir_all(cli.parent().unwrap())?;
+    fs::copy(stub(dir.path(), "exit 0")?, &cli)?;
     let err = verified_installation(&app).unwrap_err();
     assert!(err.to_string().contains("OpenAI signature"));
     assert!(verify_signature(Path::new("/usr/bin/true"), "codex").is_err());
@@ -404,7 +413,7 @@ fn missing_configured_socket_blocks_setup_even_with_a_saved_project() -> Result<
         json!({"electron-saved-workspace-roots":[project]}).to_string(),
     )?;
     let p = json!({"id":"demo","home":dir.path(),"profile":dir.path().join("demo"),"enabled":true,"socket":dir.path().join("missing.sock")});
-    let failure = prepare(std::slice::from_ref(&p), &p, project.to_str().unwrap()).unwrap_err();
+    let failure = check_setup(std::slice::from_ref(&p), &p, project.to_str().unwrap()).unwrap_err();
     assert!(failure.to_string().contains("configured Codex socket"));
     Ok(())
 }

@@ -14,6 +14,7 @@ use wait_timeout::ChildExt;
 // for the bounded operation to finish and prevents the next helper starting.
 static STOPPING: std::sync::RwLock<bool> = std::sync::RwLock::new(false);
 
+#[cfg(target_os = "macos")]
 pub fn shutdown() {
     *STOPPING.write().unwrap_or_else(|e| e.into_inner()) = true;
 }
@@ -144,7 +145,7 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
+fn check_setup(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
     check_profile(profiles, profile)?;
     check_project(profile, cwd)?;
     // A cached project may be available even when the configured read
@@ -152,10 +153,17 @@ pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
     if profile["socket"].is_string() {
         rpc(profile).context("Check the configured Codex socket before starting this Todo.")?;
     }
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
+    check_setup(profiles, profile, cwd)?;
     verified_target(profile)?;
     Ok(())
 }
 
+#[cfg(target_os = "macos")]
 pub fn prepare_wake(profiles: &[Value], profile: &Value) -> Result<()> {
     check_profile(profiles, profile)?;
     verified_target(profile)?;
@@ -167,6 +175,7 @@ const CLI: &str = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/code
 // Launch Services resolves by bundle ID, which isn't proof of authorship.
 // Check both code objects before using them. A decimal target verifies the
 // actual running process, including when another copy is already open.
+#[cfg(target_os = "macos")]
 fn verify_signature(target: &Path, identifier: &str) -> Result<()> {
     let requirement = format!(
         r#"-R=identifier "{identifier}" and anchor apple generic and certificate leaf[subject.OU] = "2DC432GLL2""#
@@ -181,7 +190,7 @@ fn verify_signature(target: &Path, identifier: &str) -> Result<()> {
     .context("Cannot verify the OpenAI signature. Reinstall ChatGPT Desktop.")
 }
 
-fn verified_installation(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
+fn installation_paths(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
     ensure!(
         candidate.is_absolute() && candidate.is_dir(),
         "Invalid ChatGPT application path."
@@ -192,11 +201,18 @@ fn verified_installation(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
         binary.is_file() && binary.canonicalize()? == binary,
         "Update ChatGPT Desktop to a version with the bundled Codex CLI."
     );
+    Ok((app, binary))
+}
+
+#[cfg(target_os = "macos")]
+fn verified_installation(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
+    let (app, binary) = installation_paths(candidate)?;
     verify_signature(&app, desktop::BUNDLE)?;
     verify_signature(&binary, "codex")?;
     Ok((app, binary))
 }
 
+#[cfg(target_os = "macos")]
 fn verified_target(profile: &Value) -> Result<i32> {
     let (app, _) = verified_installation(&desktop::bundle()?)?;
     let pid = desktop::ensure_running(profile, Some(&app))?;
@@ -214,6 +230,7 @@ fn thread_id(id: &str) -> Result<&str> {
 
 pub type Created = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
 
+#[cfg(target_os = "macos")]
 pub fn create(profile: &Value, cwd: &str, title: &str, created: Created) -> Result<String> {
     let (_, cli) = verified_installation(&desktop::bundle()?)?;
     Helper::new(profile, cwd, &cli)?.create(cwd, title, created)
@@ -221,6 +238,7 @@ pub fn create(profile: &Value, cwd: &str, title: &str, created: Created) -> Resu
 
 pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;
 
+#[cfg(target_os = "macos")]
 pub fn queue(
     profile: &Value,
     cwd: &str,
@@ -237,11 +255,13 @@ fn wake_link(thread: &str) -> Result<String> {
     Ok(format!("codex://threads/wake/{}", thread_id(thread)?))
 }
 
+#[cfg(target_os = "macos")]
 pub fn open(profile: &Value, thread: &str) -> Result<()> {
     let link = format!("codex://threads/{}", thread_id(thread)?);
     desktop::open_link(verified_target(profile)?, &link)
 }
 
+#[cfg(target_os = "macos")]
 pub fn wake(profile: &Value, thread: &str) -> Result<()> {
     // A wake is a delivery request, not proof of acceptance or execution.
     let link = wake_link(thread)?;
@@ -388,6 +408,7 @@ impl Helper {
 }
 
 #[cfg(test)]
+#[path = "handoff/tests.rs"]
 mod tests;
 
 struct Client {
