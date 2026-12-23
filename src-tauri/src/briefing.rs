@@ -141,9 +141,11 @@ pub fn configure(board: &Board, cfg: Settings) -> Result<()> {
     board.store.save_setting(CONFIG, &saved)
 }
 
-fn check_scope(board: &Board, cfg: &Settings, scope: &Value) -> Result<()> {
+fn check_scope(board: &Board, cfg: &Settings, scope: &Value, show_generated: bool) -> Result<()> {
     ensure!(
-        settings(board)? == *cfg && binding(board, cfg) == *scope,
+        board.settings.show_generated == show_generated
+            && settings(board)? == *cfg
+            && binding(board, cfg) == *scope,
         "Briefing settings changed. Generate again."
     );
     Ok(())
@@ -172,7 +174,7 @@ pub fn generate(engine: &Engine, request: Generation) -> Result<Value> {
     snapshot["to"] = json!(plan.window.to);
     snapshot["earlier"] = json!(plan.window.earlier);
     history.context(&mut snapshot, &plan);
-    let check = || check_scope(&engine.lock(), &cfg, &history.scope);
+    let check = || check_scope(&engine.lock(), &cfg, &history.scope, history.show_generated);
     check()?;
     let mut result = report::generate(text(&p["home"]), &cfg, &snapshot, check)?;
     result["date"] = json!(now.date_naive().to_string());
@@ -187,7 +189,7 @@ pub fn generate(engine: &Engine, request: Generation) -> Result<Value> {
         .collect::<Vec<_>>()
         .join(" "));
     let board = engine.lock();
-    check_scope(&board, &cfg, &history.scope)?;
+    check_scope(&board, &cfg, &history.scope, history.show_generated)?;
     history.insert(&plan, result, states)?;
     history.save(&board)
 }

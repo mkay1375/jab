@@ -21,6 +21,7 @@ pub struct GroupEdit {
 // checkpoint. Recaps move the metadata without advancing the checkpoint.
 pub(super) struct Archive {
     pub scope: Value,
+    pub show_generated: bool,
     project: String,
     entries: Vec<Value>,
     memory: Value,
@@ -48,8 +49,13 @@ impl Archive {
                 memory = json!({"last":{"at":first["report"]["generatedAt"]}});
             }
         }
+        let show_generated = board.settings.show_generated;
+        if memory["hintsGenerated"] != show_generated && memory.is_object() {
+            memory["hints"] = Value::Null;
+        }
         Ok(Self {
             scope,
+            show_generated,
             project: project.into(),
             entries,
             memory,
@@ -84,7 +90,14 @@ impl Archive {
         &self.prior(plan)["states"]
     }
     pub fn context(&self, snapshot: &mut Value, plan: &Plan) {
-        snapshot["previous"] = self.prior(plan)["summary"].clone();
+        // Do not pass narrative derived from now-hidden chats to Codex.
+        // Timestamps and local state comparisons stay usable.
+        let prior = self.prior(plan);
+        snapshot["previous"] = if prior["showGenerated"] == self.show_generated {
+            prior["summary"].clone()
+        } else {
+            Value::Null
+        };
         snapshot["hints"] = self.memory["hints"].clone();
         snapshot["overrides"] = self.memory["overrides"].clone();
     }
@@ -101,7 +114,7 @@ impl Archive {
             if plan.replace.is_none() {
                 self.memory["before"] = self.memory["last"].take();
             }
-            self.memory["last"] = json!({"at":plan.window.to,"states":states,
+            self.memory["last"] = json!({"at":plan.window.to,"states":states, "showGenerated":self.show_generated,
             "summary":{"heading":report["heading"],"lead":report["lead"]}});
         }
         let suggested = report
@@ -110,6 +123,7 @@ impl Archive {
             .remove("suggestedGroups")
             .unwrap_or_else(|| report["groups"].clone());
         if report["group"] == true {
+            self.memory["hintsGenerated"] = json!(self.show_generated);
             for group in suggested.as_array().into_iter().flatten() {
                 for source in group["sources"].as_array().into_iter().flatten() {
                     self.memory["hints"][text(&source["id"])] = group["name"].clone();
@@ -131,6 +145,7 @@ impl Archive {
             .cloned()
             .unwrap_or_default();
         let mut assignments = json!({});
+        let mut destinations = std::collections::HashSet::new();
         let mut names = edit.names;
         let reset = names.is_empty();
         for group in groups {
@@ -151,12 +166,18 @@ impl Archive {
                 // An older report can have stale names for unrelated
                 // sources. Only persist deliberate changes to this report.
                 if clean != text(&group["name"]) {
-                    overrides.insert(id.into(), json!(clean));
-                    assignments[id] = json!(clean);
+                    destinations.insert(clean.to_owned());
                 }
+                assignments[id] = json!(clean);
             }
         }
         ensure!(names.is_empty(), "Unknown project.");
+        // Merging into an existing name must pin the destination too.
+        // Other groups (even those with duplicate labels) keep their identity.
+        if let Some(submitted) = assignments.as_object_mut() {
+            submitted.retain(|_, name| destinations.contains(text(name)));
+            overrides.extend(submitted.clone());
+        }
         self.memory["overrides"] = Value::Object(overrides);
         if reset {
             entry["report"]["groups"] = entry["suggested"].clone();

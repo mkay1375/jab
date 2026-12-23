@@ -221,6 +221,8 @@ export interface BriefingItem {
   at: number | null;
 }
 export interface BriefingStep extends BriefingItem {
+  requestNew?: boolean;
+  requestAt?: number;
   level: 'Confirmed' | 'Likely' | 'Suggested';
 }
 export interface DailyBriefing {

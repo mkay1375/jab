@@ -108,6 +108,10 @@ function syntheticBriefing(board, today, data, baseline, original) {
         ? [
             {
               ...open[1],
+              changed: true,
+              requestNew: false,
+              requestAt: open[1].updatedAt,
+              updatedAt: to,
               level: 'Likely',
               title: 'Review the compact list',
               detail: 'PR #42 is open. Check the narrow layout before merging.',

@@ -244,7 +244,14 @@ fn assemble(
             t["done"] == false && t["held"] != true && t["state"] != "Activity recorded",
             "Next step must reference an open task."
         );
+        // A task can have a new update but an old request. Keep the
+        // update in its project even when the reader excludes carryover.
+        if brief.input["earlier"] != true && t["requestNew"] == false {
+            continue;
+        }
         let mut row = item(t, field(&step["detail"], 240)?);
+        row["requestNew"] = t["requestNew"].clone();
+        row["requestAt"] = t["requestAt"].clone();
         row["title"] = json!(field(&step["title"], 140)?);
         row["level"] = step["level"].clone();
         next.push(row);

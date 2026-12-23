@@ -112,12 +112,20 @@ pub(super) fn infer(
 // Equal names express a merge. Manual names always win over the model,
 // even if they conflict with the answer or a hint from a past briefing.
 pub(super) fn combine(original: &[Group], names: &Value) -> Vec<Group> {
+    combine_sources(original, names, false)
+}
+
+fn combine_sources(original: &[Group], names: &Value, editing: bool) -> Vec<Group> {
     let mut indexes = HashMap::new();
     let mut groups = Vec::new();
-    for group in original {
+    for (original_index, group) in original.iter().enumerate() {
         for source in &group.sources {
-            let name = names[&source.id].as_str().unwrap_or(&group.name);
-            let index = *indexes.entry(name).or_insert_with(|| {
+            let assigned = names[&source.id].as_str();
+            let name = assigned.unwrap_or(&group.name);
+            // During an edit, only explicitly assigned sources can merge.
+            // Two unedited workspaces may share a display label.
+            let keep = (editing && assigned.is_none()).then_some(original_index);
+            let index = *indexes.entry((name, keep)).or_insert_with(|| {
                 groups.push(Group {
                     name: name.into(),
                     summary: String::new(),
@@ -136,7 +144,7 @@ pub(super) fn combine(original: &[Group], names: &Value) -> Vec<Group> {
 // fallback until the next generation can synthesize the new group.
 pub(in crate::briefing) fn regroup(report: &mut Value, names: &Value) -> Result<()> {
     let original: Vec<Group> = serde_json::from_value(report["groups"].clone())?;
-    let groups = combine(&original, names);
+    let groups = combine_sources(&original, names, true);
     report["groups"] = summarized(report, &original, groups);
     Ok(())
 }

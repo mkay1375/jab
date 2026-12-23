@@ -89,6 +89,7 @@ test('daily briefing groups, date ranges and same-day history', async ({
   await expect(page.locator('.briefing footer')).toContainText(
     'demo-small · low',
   );
+  await expect(page.locator('.brief-step').nth(1)).toContainText('Since');
   const workspace = page
     .locator('.brief-group')
     .filter({ hasText: 'Workspace Desktop' })

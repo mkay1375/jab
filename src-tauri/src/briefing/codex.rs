@@ -35,8 +35,8 @@ A completed turn or closed PR alone does not prove delivery. Respect holds and r
 Return at most three next entries across all groups, ranked by urgency and impact, direct requests
 first. Include only decisions, approvals, outstanding commitments or blockers requiring the reader's
 input. Reference the exact numeric task of an open, unheld task. Activity recorded alone cannot
-establish an open request. Include unchanged tasks only for
-still-unresolved requests when earlier=true. Use an imperative title and a one-sentence reason.
+establish an open request. Include a task with requestNew=false only for
+a still-unresolved request when earlier=true, even if changed=true. Use an imperative title and a one-sentence reason.
 Use Confirmed for a current explicit request or requirement, Likely for a strongly supported inference.
 Never invent dependencies or deadlines. Return an empty next list if no action is justified."#;
 

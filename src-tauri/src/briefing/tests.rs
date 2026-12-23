@@ -60,7 +60,7 @@ fn legacy_history_survives_upgrades_and_model_changes_but_respects_permissions()
     assert_eq!(settings(&b)?.model, "demo-model");
     assert_eq!(history(&b, "demo")?["baseline"], 1234);
     assert_eq!(history(&b, "")?["reports"], json!([]));
-    assert!(check_scope(&b, &config(), &scope).is_err());
+    assert!(check_scope(&b, &config(), &scope, b.settings.show_generated).is_err());
     configure(
         &b,
         Settings {
@@ -88,7 +88,7 @@ fn legacy_history_survives_upgrades_and_model_changes_but_respects_permissions()
     configure(&b, config())?;
     b.profiles[0]["home"] = json!("/workspace/changed");
     assert!(settings(&b)?.instance_id.is_empty());
-    assert!(check_scope(&b, &config(), &scope).is_err());
+    assert!(check_scope(&b, &config(), &scope, b.settings.show_generated).is_err());
     Ok(())
 }
 
@@ -238,5 +238,55 @@ fn editing_an_older_group_keeps_newer_corrections_to_other_sources() -> Result<(
         a.get(first.timestamp_millis())?["groups"][0]["name"],
         "Shop"
     );
+    Ok(())
+}
+
+#[test]
+fn hiding_generated_chats_drops_prior_prose_and_hints_but_keeps_checkpoint() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = board(&dir)?;
+    configure(&b, config())?;
+    b.settings.show_generated = true;
+    let t = Local::now();
+    insert(&b, t, json!({}))?;
+    b.settings.show_generated = false;
+    let archive = Archive::load(&b, &config(), "")?;
+    let mut next = json!({});
+    archive.context(
+        &mut next,
+        &plan(&archive, t + Duration::minutes(1), json!({}))?,
+    );
+    assert!(next["previous"].is_null() && next["hints"].is_null());
+    assert_eq!(archive.baseline(), Some(t.timestamp_millis()));
+    assert_eq!(archive.get(t.timestamp_millis())?["heading"], "Progress");
+    assert!(check_scope(&b, &config(), &archive.scope, true).is_err());
+    Ok(())
+}
+
+#[test]
+fn a_merge_pins_the_destination_across_new_suggestions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let b = board(&dir)?;
+    configure(&b, config())?;
+    let t = Local::now();
+    insert(&b, t, json!({}))?;
+    let mut archive = Archive::load(&b, &config(), "")?;
+    for name in ["Warehouse", "Shop"] {
+        archive.edit(serde_json::from_value(json!({"project":"","generatedAt":t.timestamp_millis(),"names":{"api":name,"web":"Shop"}}))?)?;
+    }
+    archive.save(&b)?;
+    let archive = Archive::load(&b, &config(), "")?;
+    let mut next = json!({});
+    archive.context(
+        &mut next,
+        &plan(&archive, t + Duration::minutes(1), json!({}))?,
+    );
+    assert_eq!(next["overrides"], json!({"api":"Shop","web":"Shop"}));
+    let mut next_report = json!({"groups":[
+        {"name":"API","summary":"","sources":[{"id":"api","label":"API"}]},
+        {"name":"New web suggestion","summary":"","sources":[{"id":"web","label":"Shop Web"}]}]});
+    report::regroup(&mut next_report, &next["overrides"])?;
+    assert_eq!(next_report["groups"].as_array().unwrap().len(), 1);
+    assert_eq!(next_report["groups"][0]["name"], "Shop");
     Ok(())
 }

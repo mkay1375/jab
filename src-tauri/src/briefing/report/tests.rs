@@ -104,3 +104,33 @@ fn evidence_budget_is_shared_across_projects_after_grouping() -> Result<()> {
     assert_eq!(result["open"].as_array().unwrap().len(), tasks.len());
     Ok(())
 }
+
+#[test]
+fn unedited_duplicate_names_remain_distinct() -> Result<()> {
+    let tasks = [
+        json!({"project":"Web","sourceId":"a"}),
+        json!({"project":"Web","sourceId":"b"}),
+        json!({"project":"API","sourceId":"c"}),
+    ];
+    let mut result = json!({"groups":separate(&tasks)?});
+    for edits in [json!({}), json!({"c":"Services"})] {
+        regroup(&mut result, &edits)?;
+        assert_eq!(result["groups"].as_array().unwrap().len(), 3);
+    }
+    Ok(())
+}
+
+#[test]
+fn exclude_earlier_requests_without_losing_project_activity() -> Result<()> {
+    let tasks = [json!({"id":"a","sourceId":"a","done":false,"changed":true,
+        "state":"Waiting for approval","requestNew":false,"requestAt":1000,"updatedAt":5000})];
+    let answer = json!({"heading":"Update","lead":"Updated","summaries":[{"group":0,"summary":"Review updated"}],
+        "next":[{"task":0,"level":"Confirmed","title":"Approve","detail":"Review"}]});
+    let result = report(&tasks, false, &answer)?;
+    assert_eq!(result["next"], json!([]));
+    assert_eq!(result["open"][0]["changed"], true);
+    let next = report(&tasks, true, &answer)?;
+    assert_eq!(next["next"][0]["requestAt"], 1000);
+    assert_eq!(next["next"][0]["requestNew"], false);
+    Ok(())
+}

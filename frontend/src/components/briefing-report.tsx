@@ -299,6 +299,7 @@ export function BriefingReport({
         <ol>
           {report.next.map((step, i) => {
             const group = bySource.get(step.sourceId!);
+            const requestAt = step.requestAt ?? step.updatedAt;
             return (
               <li key={step.id}>
                 <button className="brief-step" onClick={() => onSelect(step)}>
@@ -309,14 +310,12 @@ export function BriefingReport({
                         {group?.name ?? step.project}
                       </span>
                       {report.groups ? (
-                        step.changed ? (
+                        (step.requestNew ?? step.changed) ? (
                           <span className="brief-green">New</span>
                         ) : (
                           <span className="brief-amber">
                             <Clock size={12} />
-                            {step.updatedAt
-                              ? 'Since ' + date(step.updatedAt)
-                              : 'Earlier'}
+                            {requestAt ? 'Since ' + date(requestAt) : 'Earlier'}
                           </span>
                         )
                       ) : (

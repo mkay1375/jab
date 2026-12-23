@@ -124,7 +124,15 @@ fn checkpoint(task: &Value, lane: &str, notes: bool) -> Value {
         &task["customTitle"],
         notes.then_some(&task["note"]),
     ));
-    json!({"signature":signature,"lane":lane,"codexStatus":task["codexStatus"],"pullState":task["pullState"]})
+    // A rename, note edit or PR refresh is not a new request from the
+    // same waiting turn. A new turn or a change of request status is.
+    let request = fingerprint((
+        &task["codexStatus"],
+        &task["turn"]["id"],
+        &task["turn"]["startedAt"],
+        &task["userMessageCount"],
+    ));
+    json!({"signature":signature,"request":request,"lane":lane,"codexStatus":task["codexStatus"],"pullState":task["pullState"]})
 }
 
 fn period_item(
@@ -206,7 +214,8 @@ fn period_item(
     // A completed turn or auto-resolution alone is never a completed outcome.
     let reopened = recent_events.iter().any(|e| e["event"] == "reopened");
     let activity_only = resolved && at.is_none();
-    if activity_only && !reopened {
+    let newly_resolved = previous.is_object() && previous["lane"] != "resolved";
+    if activity_only && !reopened && !newly_resolved {
         return None;
     }
     let status = if activity_only {
@@ -228,6 +237,17 @@ fn period_item(
     } else {
         updated
     };
+    let waiting = matches!(
+        text(&task["codexStatus"]),
+        "Waiting for input" | "Waiting for approval"
+    );
+    let same_request = previous["request"] == current["request"]
+        && (waiting || previous["pullState"] == current["pullState"]);
+    let request_at = if same_request {
+        previous["requestAt"].as_i64().unwrap_or(updated)
+    } else {
+        updated
+    };
     let title = if task["customTitle"].is_string() {
         &task["customTitle"]
     } else {
@@ -237,7 +257,7 @@ fn period_item(
         "id":task["id"], "title":clipped(title,240), "state":status,
         "done":resolved && !activity_only,"changed":changed,"held":!newer && lane!="open" && !resolved,
         "at":at, "updatedAt":updated, "mergedAt":merged,"events":recent_events,
-        "reopened":reopened,
+        "reopened":reopened, "requestNew":changed && !same_request, "requestAt":request_at,
     });
     if created.is_some_and(|t| range.contains(&t)) {
         item["createdAt"] = json!(created);
@@ -289,7 +309,6 @@ impl Board {
         // Build folder fallbacks only from verified sources within this grant.
         for task in self.store.tasks()? {
             if !self.settings.visible(&task)
-                || !text(&task["attachedParentId"]).is_empty()
                 || (!settings.other && task["instanceId"] != settings.instance_id)
             {
                 continue;
@@ -314,7 +333,10 @@ impl Board {
                     environment_key(&task, &repo),
                 );
             }
-            candidates.push((task, source));
+            // The sidebar resolves folder aliases before folding attached chats.
+            if text(&task["attachedParentId"]).is_empty() {
+                candidates.push((task, source));
+            }
         }
         for (task, source) in candidates {
             let key = project_key(&task, &repositories);
@@ -331,6 +353,7 @@ impl Board {
             };
             if !window.historical {
                 current["activityAt"] = item["updatedAt"].clone();
+                current["requestAt"] = item["requestAt"].clone();
                 states[id] = current;
             }
             let repository = repository_name(&task).filter(|repo| {
@@ -795,6 +818,80 @@ mod tests {
             )?
             .finish();
         assert_eq!(remote["tasks"][0]["id"], "remote");
+        Ok(())
+    }
+
+    #[test]
+    fn attached_chat_can_supply_repository_but_not_report_content() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        b.store.put(&json!({"id":"root","instanceId":"work","projectFolder":"/workspace/demo","updatedAt":now()/1000}))?;
+        b.store.put(&json!({"id":"child","attachedParentId":"root","instanceId":"work","projectFolder":"/workspace/demo",
+            "repo":{"host":"github.com","owner":"sample","name":"mobile"},"updatedAt":now()/1000}))?;
+        let data = b
+            .briefing(&settings, "sample/mobile", &live(), &Value::Null)?
+            .finish();
+        assert_eq!(data["tasks"].as_array().unwrap().len(), 1);
+        assert_eq!(data["tasks"][0]["id"], "root");
+        Ok(())
+    }
+
+    #[test]
+    fn auto_resolution_after_checkpoint_is_an_update_only_once() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        for id in ["closed", "merged"] {
+            b.store
+                .put(&json!({"id":id,"instanceId":"work","pullState":"open"}))?;
+        }
+        let first = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        for id in ["closed", "merged"] {
+            b.store
+                .put(&json!({"id":id,"instanceId":"work","pullState":id,
+                "mergedAt":"2020-01-01T10:00:00Z","autoResolve":{"state":"resolved"}}))?;
+        }
+        let second = b
+            .briefing(&settings, "", &live(), &first["states"])?
+            .finish();
+        let rows = second["tasks"].as_array().unwrap();
+        assert_eq!(rows.len(), 2);
+        for row in rows {
+            assert_eq!(row["state"], "Activity recorded");
+            assert_eq!(row["done"], false);
+            assert_eq!(row["changed"], true);
+            assert!(row["at"].is_null());
+        }
+        let third = b
+            .briefing(&settings, "", &live(), &second["states"])?
+            .finish();
+        assert_eq!(third["tasks"], json!([]));
+        Ok(())
+    }
+
+    #[test]
+    fn old_approval_survives_metadata_changes_but_a_new_turn_is_fresh() -> Result<()> {
+        let (_dir, b, mut settings) = fixture()?;
+        settings.notes = true;
+        let mut task = json!({"id":"task","instanceId":"work","updatedAt":1,
+            "turn":{"id":"a"},"codexStatus":"Waiting for approval"});
+        b.store.put(&task)?;
+        let first = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        task["customTitle"] = json!("Renamed");
+        task["note"] = json!("Updated");
+        task["pullState"] = json!("open");
+        task["updatedAt"] = json!(now() / 1000);
+        b.store.put(&task)?;
+        let second = b
+            .briefing(&settings, "", &live(), &first["states"])?
+            .finish();
+        let item = &second["tasks"][0];
+        assert_eq!(item["changed"], true);
+        assert_eq!(item["requestNew"], false);
+        assert_eq!(item["requestAt"], 1000);
+        task["turn"]["id"] = json!("b");
+        b.store.put(&task)?;
+        let third = b
+            .briefing(&settings, "", &live(), &second["states"])?
+            .finish();
+        assert_eq!(third["tasks"][0]["requestNew"], true);
         Ok(())
     }
 
