@@ -371,6 +371,8 @@ impl Board {
             let fields = patch.as_object_mut().context("Invalid task")?;
             for key in [
                 "hasFirstUserMessage",
+                "hasLocalActivity",
+                "unverifiedEmpty",
                 "todoLinkedAt",
                 "tagIds",
                 "columnId",

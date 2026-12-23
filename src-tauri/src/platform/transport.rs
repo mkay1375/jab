@@ -60,6 +60,7 @@ impl Rpc {
                 "initialize"
                     | "project/list"
                     | "thread/list"
+                    | "thread/read"
                     | "thread/turns/list"
                     | "thread/attachment/list"
             ),

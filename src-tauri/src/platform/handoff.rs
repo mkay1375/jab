@@ -85,6 +85,16 @@ fn empty_page(page: &Value) -> bool {
     page["data"].as_array().is_some_and(Vec::is_empty) && page["nextCursor"].is_null()
 }
 
+fn inactive_thread(info: &Value, id: &str, cwd: &str) -> bool {
+    info["id"] == id
+        && info["cwd"] == cwd
+        && matches!(info["status"]["type"].as_str(), Some("idle" | "notLoaded"))
+        && info["status"]["activeFlags"]
+            .as_array()
+            .is_none_or(Vec::is_empty)
+        && info["turns"].as_array().is_none_or(Vec::is_empty)
+}
+
 // A previous attempt may have left an empty thread in Desktop. The user
 // could have started a different task in it since the last board refresh.
 // Read it immediately before reservation, without resuming it in a helper.
@@ -96,17 +106,24 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
         .context("Could not find the unfinished chat in Codex.")?;
     ensure!(
         task["projectFolder"] == cwd
+            && task["unverifiedEmpty"] == false
             && !crate::discovery::started(task)
             && (task["hasFirstUserMessage"] == false || task["userMessageCount"] == 0),
         "Could not verify an empty chat in this project. Check Codex before continuing."
     );
     if profile["socket"].is_string() {
-        let turns = rpc(profile)?.call(
+        let mut client = rpc(profile)?;
+        let turns = client.call(
             "thread/turns/list",
             json!({"threadId":thread,"limit":1,"itemsView":"full"}),
         )?;
+        // A live turn can be active before it appears in the paged history.
+        let response = client.call(
+            "thread/read",
+            json!({"threadId":thread,"includeTurns":false}),
+        )?;
         ensure!(
-            empty_page(&turns),
+            empty_page(&turns) && inactive_thread(&response["thread"], thread, cwd),
             "This chat may already be in use. Check Codex before continuing."
         );
     }

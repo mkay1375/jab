@@ -357,7 +357,8 @@ pub fn discover(
 // A name alone is not evidence that Desktop started a turn. In particular,
 // a socket can report an active turn without loading message counts.
 pub fn started(task: &Value) -> bool {
-    task["hasFirstUserMessage"] == true
+    task["hasLocalActivity"] == true
+        || task["hasFirstUserMessage"] == true
         || task["userMessageCount"].as_u64().unwrap_or_default() > 0
         || task["turn"]["id"].is_string()
         || matches!(
@@ -400,6 +401,7 @@ fn include_outstanding(
                         tasks.iter_mut().find(|t| t["threadId"] == row["threadId"])
                     {
                         if started(&row) {
+                            existing["hasLocalActivity"] = json!(true);
                             // Only supplement activity. Keep live metadata,
                             // including explicit pull links and branch names.
                             for key in [
@@ -481,8 +483,10 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
             History::default()
         };
         let mut created = vec![];
+        let mut unverified = !activity.status.is_empty() || activity.turn_id.is_some();
         if let Some(path) = field("rollout_path") {
             if let Some(scan) = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path)) {
+                unverified |= scan.incomplete || scan.user_item;
                 activity.count = activity.count.max(Some(scan.count));
                 if !scan.status.is_empty() {
                     activity.status = scan.status;
@@ -493,6 +497,8 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
                     activity.messages = scan.messages
                 }
                 created = scan.created;
+            } else {
+                unverified = true;
             }
         }
         let parent = field("attached_thread_parent_id");
@@ -515,6 +521,7 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
  "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
         if matches!(scope, Scope::Exact(_)) {
+            task["unverifiedEmpty"] = json!(unverified);
             // Carry evidence, never the first prompt or an invented count.
             if let Ok(first) = row.get::<_, String>("first_user_message") {
                 task["hasFirstUserMessage"] = json!(!first.trim().is_empty());

@@ -296,9 +296,45 @@ fn check_the_original_empty_thread_before_recovering_setup() -> Result<()> {
     require_empty(&p, "/workspace/sample", "demo")?;
     assert!(require_empty(&p, "/workspace/other", "demo").is_err());
     assert!(require_empty(&p, "/workspace/sample", "missing").is_err());
+    let path = dir.path().join("rollout.jsonl");
+    state.execute_batch("ALTER TABLE threads ADD COLUMN rollout_path TEXT;")?;
+    state.execute(
+        "UPDATE threads SET rollout_path=?1",
+        [path.to_str().unwrap()],
+    )?;
+    assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
+    for data in [
+        "malformed\n".to_string(),
+        "{\"type\":\"event_msg\",\"payload\":{".to_string(),
+        format!("{}\n", "x".repeat(1024 * 1024 + 8)),
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"user\"}}\n"
+            .to_string(),
+    ] {
+        fs::write(&path, data)?;
+        assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
+    }
+    fs::write(&path, "{\"type\":\"session_meta\",\"payload\":{}}\n")?;
+    require_empty(&p, "/workspace/sample", "demo")?;
     state.execute_batch("UPDATE threads SET first_user_message='Used elsewhere';")?;
     assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
     Ok(())
+}
+
+#[test]
+fn check_live_activity_even_when_the_turn_page_is_empty() {
+    let mut info = json!({"id":"demo","cwd":"/workspace/sample","turns":[]});
+    for kind in ["idle", "notLoaded", "active", "systemError", "unknown"] {
+        info["status"] = json!({"type":kind});
+        assert_eq!(
+            inactive_thread(&info, "demo", "/workspace/sample"),
+            matches!(kind, "idle" | "notLoaded")
+        );
+    }
+    info["status"] = json!({"type":"active","activeFlags":["waitingOnApproval"]});
+    assert!(!inactive_thread(&info, "demo", "/workspace/sample"));
+    info["status"] = json!({"type":"idle"});
+    info["turns"] = json!([{"id":"turn"}]);
+    assert!(!inactive_thread(&info, "demo", "/workspace/sample"));
 }
 
 #[test]

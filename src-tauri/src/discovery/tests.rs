@@ -263,5 +263,23 @@ fn first_message_supplements_an_idle_socket_listing_without_exposing_text() -> R
     assert!(tasks[0]["userMessageCount"].is_null());
     assert!(!tasks[0].to_string().contains("private message"));
     assert!(!started(&tasks[1]));
+    let path = dir.path().join("rollout.jsonl");
+    fs::write(
+        &path,
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"turn_aborted\"}}\n",
+    )?;
+    state.execute_batch("ALTER TABLE threads ADD COLUMN rollout_path TEXT;")?;
+    state.execute(
+        "UPDATE threads SET rollout_path=?1 WHERE id='empty'",
+        [path.to_str().unwrap()],
+    )?;
+    let (tasks, warning) = include_outstanding(
+        &profile,
+        vec![json!({"threadId":"empty","codexStatus":"Codex reported an error"})],
+        &["empty"],
+    );
+    assert!(warning.is_none());
+    assert_eq!(tasks[0]["codexStatus"], "Codex reported an error");
+    assert!(started(&tasks[0]));
     Ok(())
 }

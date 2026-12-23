@@ -9,6 +9,9 @@ use std::{
 #[derive(Default, Clone)]
 pub(super) struct Scan {
     pub count: u64,
+    // A best-effort scan is fine for display, but cannot prove emptiness.
+    pub incomplete: bool,
+    pub user_item: bool,
     pub status: String,
     pub turn: Value,
     pub turn_id: Option<String>,
@@ -60,7 +63,10 @@ impl Parser {
                 self.result.count += 1;
                 self.questions.clear()
             }
-            ("response_item", "message") if item["role"] == "user" => self.questions.clear(),
+            ("response_item", "message") if item["role"] == "user" => {
+                self.result.user_item = true;
+                self.questions.clear();
+            }
             ("response_item", "message")
                 if item["role"] == "assistant" && item["phase"] == "final_answer" =>
             {
@@ -179,12 +185,19 @@ pub(super) fn scan(home: &Path, path: &Path) -> Option<Scan> {
             break;
         }
         if !line.ends_with(b"\n") {
+            parser.result.incomplete = true;
             reader.skip_until(b'\n').ok()?;
             continue;
         }
-        if let Ok(event) = serde_json::from_slice(&line) {
-            parser.record(&event)
+        match serde_json::from_slice::<Value>(&line) {
+            Ok(event) if event["type"].is_string() && event["payload"].is_object() => {
+                parser.record(&event)
+            }
+            _ => parser.result.incomplete = true,
         }
+    }
+    if reader.get_ref().limit() != 0 {
+        parser.result.incomplete = true;
     }
     let result = parser.finish();
     let mut cache = CACHE.lock().ok()?;
