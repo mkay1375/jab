@@ -24,7 +24,7 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
             (i, message.to_string()),
         )?;
     }
-    let tasks = discover(&profile, 2)?;
+    let tasks = discover(&profile, 2, &[])?;
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0]["turn"]["completedAt"], 20000);
     assert_eq!(tasks[0]["repo"]["name"], "widget");
@@ -34,8 +34,8 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
         "INSERT INTO thread_attachments VALUES ('a','pull_request','key',?1)",
         [json!({"url":URL}).to_string()],
     )?;
-    assert_eq!(discover(&profile, 2)?[0]["linkSource"], "attachment");
-    assert!(discover(&profile, 3)?.is_empty());
+    assert_eq!(discover(&profile, 2, &[])?[0]["linkSource"], "attachment");
+    assert!(discover(&profile, 3, &[])?.is_empty());
     let page = conversation(&profile, "a", None)?;
     assert_eq!(arr(&page["messages"]).len(), 50);
     assert_eq!(page["nextCursor"], "2");
@@ -167,7 +167,7 @@ fn generated_chats_follow_personal_rules_after_a_follow_up() -> Result<()> {
          INSERT INTO thread_turns VALUES ('auto','failed',2,'failure',10,20,NULL);
          INSERT INTO thread_items VALUES ('auto',1,1,'userMessage','{}');"
     )?;
-    let tasks = discover(&profile, 0)?;
+    let tasks = discover(&profile, 0, &[])?;
     assert_eq!(tasks.len(), 2);
     assert_eq!(tasks[0]["codexGenerated"], true);
     assert_eq!(tasks[0]["turn"]["id"], "failure");
@@ -176,7 +176,7 @@ fn generated_chats_follow_personal_rules_after_a_follow_up() -> Result<()> {
         "UPDATE thread_turns SET status='completed' WHERE thread_id='auto'",
         [],
     )?;
-    let silent = discover(&profile, 0)?;
+    let silent = discover(&profile, 0, &[])?;
     assert_eq!(silent[0]["turn"]["id"], "failure");
     assert_eq!(silent[0]["codexStatus"], "Last turn completed");
     assert_eq!(tasks[1]["codexGenerated"], false);
@@ -184,8 +184,45 @@ fn generated_chats_follow_personal_rules_after_a_follow_up() -> Result<()> {
         "INSERT INTO thread_items VALUES ('auto',3,2,'userMessage','{}')",
         [],
     )?;
-    let continued = discover(&profile, 0)?;
+    let continued = discover(&profile, 0, &[])?;
     assert_eq!(continued[0]["generatedOrigin"], true);
     assert_eq!(continued[0]["codexGenerated"], false);
+    Ok(())
+}
+
+#[test]
+fn old_handoffs_use_exact_ids_without_widening_discovery() -> Result<()> {
+    let tmp = tempfile::tempdir()?;
+    let profile = json!({"id":"personal","home":tmp.path()});
+    let state = Connection::open(tmp.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id TEXT PRIMARY KEY,created_at,updated_at,source,archived,thread_source);
+         INSERT INTO threads VALUES
+            ('monday',300000,300001,'appServer',0,'user'),
+            ('friday',1,2,'appServer',0,'user'),
+            ('unrelated',1,2,'appServer',0,'user'),
+            ('archived',1,2,'appServer',1,'user'),
+            ('review',1,2,'appServer',0,'guardian_review'),
+            ('child',1,2,'subAgent',0,'agent');",
+    )?;
+    let history = Connection::open(tmp.path().join("thread_history_1.sqlite"))?;
+    history.execute_batch(
+        "CREATE TABLE thread_turns(thread_id,status,rollout_ordinal,turn_id,started_at,completed_at,final_agent_item_id);
+         CREATE TABLE thread_items(thread_id,rollout_ordinal,item_id,item_type,item_json);
+         INSERT INTO thread_items VALUES ('friday',1,1,'userMessage','{}');",
+    )?;
+    let outstanding = [
+        "monday", "friday", "friday", "archived", "review", "child", "missing",
+    ];
+    let tasks = discover(&profile, 300000, &outstanding)?;
+    assert_eq!(tasks.len(), 2);
+    assert_eq!(tasks[0]["threadId"], "monday");
+    assert_eq!(tasks[1]["threadId"], "friday");
+    assert_eq!(tasks[1]["userMessageCount"], 1);
+
+    // Keep live socket activity for a thread that is already in the window.
+    let live = json!({"threadId":"monday","codexStatus":"Codex running"});
+    let combined = include_outstanding(&profile, vec![live.clone()], &outstanding)?;
+    assert_eq!(combined, vec![live, tasks[1].clone()]);
     Ok(())
 }

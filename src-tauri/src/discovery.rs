@@ -338,19 +338,60 @@ fn apply_origin(task: &mut Value, generated: bool) {
         json!(generated && task["userMessageCount"].as_u64().unwrap_or_default() <= 1);
 }
 
-pub fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
+pub fn discover(profile: &Value, since: i64, outstanding: &[&str]) -> Result<Vec<Value>> {
     if profile["socket"].is_string() {
         match socket::discover(profile, since) {
-            Ok(result) => return Ok(result),
+            Ok(tasks) => return include_outstanding(profile, tasks, outstanding),
             Err(error) if db(profile, "state_")?.is_none() => return Err(error),
             Err(_) => {}
         }
     }
-    let state = db(profile, "state_")?
-        .context("No state database. Initialize Codex or check this profile's home in Settings.")?;
+    let tasks = local(profile, Scope::Since(since))?;
+    include_outstanding(profile, tasks, outstanding)
+}
+
+// Never page a socket or widen the board's time window to find an older
+// handoff. Query only the missing IDs in this instance's local state database.
+fn include_outstanding(
+    profile: &Value,
+    mut tasks: Vec<Value>,
+    outstanding: &[&str],
+) -> Result<Vec<Value>> {
+    let missing: Vec<_> = outstanding
+        .iter()
+        .copied()
+        .filter(|&id| !tasks.iter().any(|task| task["threadId"] == id))
+        .collect();
+    if !missing.is_empty() {
+        tasks.extend(local(profile, Scope::Exact(&missing))?);
+    }
+    Ok(tasks)
+}
+
+enum Scope<'a> {
+    Since(i64),
+    Exact(&'a [&'a str]),
+}
+
+fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
+    let Some(state) = db(profile, "state_")? else {
+        if matches!(scope, Scope::Exact(_)) {
+            return Ok(vec![]);
+        }
+        anyhow::bail!(
+            "No state database. Initialize Codex or check this profile's home in Settings."
+        );
+    };
     let history_db = db(profile, "thread_history_")?;
-    let mut query=state.prepare("SELECT * FROM threads WHERE archived=0 AND updated_at>=? AND source IN ('cli','vscode','appServer','unknown') ORDER BY updated_at DESC")?;
-    let mut rows = query.query([since])?;
+    let (predicate, value) = match scope {
+        Scope::Since(since) => ("updated_at>=?", json!(since)),
+        Scope::Exact(ids) => ("id IN (SELECT value FROM json_each(?))", json!(ids)),
+    };
+    let mut query = state.prepare(&format!(
+        "SELECT * FROM threads WHERE archived=0 AND {predicate}
+         AND source IN ('cli','vscode','appServer','unknown') ORDER BY updated_at DESC"
+    ))?;
+    let mut rows = query.query([value])?;
     let mut tasks = Vec::new();
     while let Some(row) = rows.next()? {
         let field = |key: &str| row.get::<_, String>(key).ok().filter(|v| !v.is_empty());
