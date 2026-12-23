@@ -232,3 +232,29 @@ fn old_handoffs_use_exact_ids_without_widening_discovery() -> Result<()> {
     assert!(warning.is_some());
     Ok(())
 }
+
+#[test]
+fn first_message_supplements_an_idle_socket_listing_without_exposing_text() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = json!({"id":"demo","home":dir.path()});
+    let state = Connection::open(dir.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id TEXT PRIMARY KEY, created_at, updated_at, source, archived, name, first_user_message);
+        INSERT INTO threads VALUES
+            ('empty',1,2,'appServer',0,'Named thread',''),
+            ('used',1,2,'appServer',0,'Named thread','private message');"
+    )?;
+    let (tasks, warning) = include_outstanding(
+        &profile,
+        vec![json!({"threadId":"used","codexStatus":"Activity unavailable"})],
+        &["used", "empty"],
+    );
+    assert!(warning.is_none());
+    assert_eq!(tasks.len(), 2);
+    assert_eq!(tasks[0]["threadId"], "used");
+    assert!(started(&tasks[0]));
+    assert!(tasks[0]["userMessageCount"].is_null());
+    assert!(!tasks[0].to_string().contains("private message"));
+    assert!(!started(&tasks[1]));
+    Ok(())
+}

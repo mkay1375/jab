@@ -30,6 +30,9 @@ pub(crate) enum TodoChange {
     Send {
         id: String,
     },
+    Queue {
+        id: String,
+    },
     Wake {
         id: String,
     },
@@ -39,6 +42,7 @@ pub(crate) enum TodoChange {
 // substituted with deterministic functions that never access live profiles.
 pub(super) struct Handoff {
     prepare: fn(&[Value], &Value, &str) -> Result<()>,
+    require_empty: fn(&Value, &str, &str) -> Result<()>,
     prepare_wake: fn(&[Value], &Value) -> Result<()>,
     create: fn(&Value, &str, &str, handoff::Created) -> Result<String>,
     queue: fn(&Value, &str, &str, &str, &str, handoff::Reserve) -> Result<()>,
@@ -48,6 +52,7 @@ pub(super) struct Handoff {
 pub(super) const DESKTOP: Handoff = Handoff {
     prepare: handoff::prepare,
     prepare_wake: handoff::prepare_wake,
+    require_empty: handoff::require_empty,
     create: handoff::create,
     queue: handoff::queue,
     wake: handoff::wake,
@@ -125,11 +130,15 @@ impl Engine {
             }
             TodoChange::Send { id } => {
                 drop(b);
-                return self.handoff(&id, false, desktop);
+                return self.handoff(&id, Some(Status::Draft), desktop);
+            }
+            TodoChange::Queue { id } => {
+                drop(b);
+                return self.handoff(&id, Some(Status::Created), desktop);
             }
             TodoChange::Wake { id } => {
                 drop(b);
-                return self.handoff(&id, true, desktop);
+                return self.handoff(&id, None, desktop);
             }
         }
         self.publish(&mut b);
@@ -166,7 +175,12 @@ impl Engine {
         d.persist(&b)
     }
 
-    fn handoff(self: &Arc<Self>, id: &str, wake_only: bool, desktop: &Handoff) -> Result<Value> {
+    fn handoff(
+        self: &Arc<Self>,
+        id: &str,
+        expected: Option<Status>,
+        desktop: &Handoff,
+    ) -> Result<Value> {
         let mut b = self.lock();
         let d = Draft::find(&b, id)?;
         ensure!(
@@ -175,7 +189,7 @@ impl Engine {
         );
         let p = d.profile(&b)?.clone();
         let profiles = b.profiles.clone();
-        let prompt = if wake_only {
+        let prompt = if expected.is_none() {
             ensure!(
                 matches!(d.status, Status::Queued | Status::Uncertain) && d.thread_id.is_some(),
                 "Conflict: no pending chat to wake."
@@ -183,8 +197,9 @@ impl Engine {
             None
         } else {
             ensure!(
-                matches!(d.status, Status::Draft | Status::Created),
-                "Conflict: this Todo has already been submitted."
+                Some(d.status) == expected
+                    && (d.status == Status::Created) == d.thread_id.is_some(),
+                "Conflict: this Todo changed. Check its current status."
             );
             Some(d.prompt(&b)?)
         };
@@ -215,7 +230,12 @@ impl Engine {
                 let engine = self.clone();
                 let key = id.to_owned();
                 let expected = thread.clone();
+                let require_empty = desktop.require_empty;
+                let recovered = d.thread_id.as_ref().map(|_| (p.clone(), d.cwd.clone()));
                 let reserve = Box::new(move || {
+                    if let Some((profile, cwd)) = recovered {
+                        require_empty(&profile, &cwd, &expected)?;
+                    }
                     let b = engine.lock();
                     ensure!(
                         b.active_handoffs.get(&key) == Some(&attempt),

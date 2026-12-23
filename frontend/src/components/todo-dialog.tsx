@@ -137,7 +137,7 @@ export function TodoDialog({
       });
     });
   }
-  function change(action: 'delete' | 'send' | 'wake', todo: Todo) {
+  function change(action: 'delete' | 'send' | 'queue' | 'wake', todo: Todo) {
     return run(async () => {
       if (action !== 'delete') setStarted(todo.id);
       const updated = await request<BoardSnapshot>(
@@ -272,9 +272,11 @@ export function TodoDialog({
                   }
                   onStart={() =>
                     void change(
-                      todo.status === 'draft' || todo.status === 'created'
+                      todo.status === 'draft'
                         ? 'send'
-                        : 'wake',
+                        : todo.status === 'created'
+                          ? 'queue'
+                          : 'wake',
                       todo,
                     )
                   }

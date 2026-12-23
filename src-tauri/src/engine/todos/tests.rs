@@ -17,6 +17,11 @@ const FAKE: Handoff = Handoff {
         assert_eq!(cwd, CWD);
         Ok(())
     },
+    require_empty: |p, cwd, thread| {
+        assert_eq!(p["id"], "demo");
+        assert_eq!((cwd, thread), (CWD, THREAD));
+        Ok(())
+    },
     prepare_wake: |_, p| {
         assert_eq!(p["id"], "demo");
         Ok(())
@@ -72,6 +77,10 @@ fn save(e: &Arc<Engine>, id: &str) -> Result<Value> {
 
 fn send(e: &Arc<Engine>, f: &Handoff) -> Result<Value> {
     e.todo(TodoChange::Send { id: ID.into() }, f)
+}
+
+fn queue(e: &Arc<Engine>, f: &Handoff) -> Result<Value> {
+    e.todo(TodoChange::Queue { id: ID.into() }, f)
 }
 
 fn wake(e: &Arc<Engine>) -> Result<Value> {
@@ -331,7 +340,8 @@ fn naming_failure_keeps_the_chat_and_only_queues_once_after_restart() -> Result<
     let e = open(dir.path())?;
     merge(&e.lock(), 0, Some(0), "Activity unavailable")?;
     assert!(e.lock().store.tasks()?.is_empty());
-    let sent = send(
+    assert!(send(&e, &FAKE).is_err());
+    let sent = queue(
         &e,
         &Handoff {
             create: |_, _, _, _| panic!("must reuse the same thread"),
@@ -418,6 +428,16 @@ fn setup_failures_keep_the_first_send_available_and_external_turns_leave_a_draft
         },
     )?;
     assert_eq!(saved["drafts"][0]["status"], "created");
+    let checked = queue(
+        &e,
+        &Handoff {
+            require_empty: |_, _, _| anyhow::bail!("Already used"),
+            wake: |_, _| panic!("must not wake an existing chat"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(checked["drafts"][0]["error"], "Already used");
+    assert_eq!(checked["drafts"][0]["status"], "created");
     let b = e.lock();
     merge(&b, 0, None, "Last recorded turn is in progress")?;
     let draft = Draft::find(&b, ID)?;
@@ -428,6 +448,9 @@ fn setup_failures_keep_the_first_send_available_and_external_turns_leave_a_draft
     assert_eq!(tasks.len(), 1);
     assert_ne!(tasks[0]["id"], ID);
     assert!(tasks[0]["note"].is_null());
+    drop(b);
+    // A stale Queue prompt click must never start another thread.
+    assert!(queue(&e, &FAKE).is_err());
     Ok(())
 }
 

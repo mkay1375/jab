@@ -161,7 +161,7 @@ it('can queue the prompt in a created but unsent chat', async () => {
   expect(fetch).toHaveBeenCalledWith(
     '/api/todo',
     expect.objectContaining({
-      body: JSON.stringify({ action: 'send', id: todo.id }),
+      body: JSON.stringify({ action: 'queue', id: todo.id }),
     }),
   );
 });

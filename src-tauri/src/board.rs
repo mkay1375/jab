@@ -351,9 +351,11 @@ impl Board {
             ids.insert(format!("{}-{thread}", text(&p["id"])), local);
         }
         for mut patch in incoming {
+            let started = discovery::started(&patch);
             // These fields belong to JAB, never to discovery records.
             let fields = patch.as_object_mut().context("Invalid task")?;
             for key in [
+                "hasFirstUserMessage",
                 "tagIds",
                 "columnId",
                 "later",
@@ -385,16 +387,6 @@ impl Board {
                 continue;
             }
             if let Some(draft) = linked.get(text(&patch["threadId"])) {
-                // A named but empty thread is not evidence that Desktop has
-                // started the queued turn. Until then keep the Todo actionable.
-                // Socket discovery does not count messages on every active turn.
-                let started = patch["userMessageCount"].as_u64().unwrap_or_default() > 0
-                    || patch["turn"]["id"].is_string()
-                    || active(&patch)
-                    || matches!(
-                        text(&patch["codexStatus"]),
-                        "Last turn interrupted" | "Last turn failed" | "Last turn completed"
-                    );
                 if self.active_handoffs.contains_key(&draft.id) || !started {
                     continue;
                 }

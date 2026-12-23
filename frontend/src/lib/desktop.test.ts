@@ -40,7 +40,7 @@ it('keeps profile-specific Codex links available', () => {
 
 it('sends Todo actions by local ID and fetches prompts separately', () => {
   const id = '00000000-0000-4000-8000-000000000001';
-  for (const action of ['send', 'wake', 'delete']) {
+  for (const action of ['send', 'queue', 'wake', 'delete']) {
     const body = { action, id };
     desktopRequest('/api/todo', { method: 'POST', body: JSON.stringify(body) });
     expect(invoke).toHaveBeenLastCalledWith('todo', {

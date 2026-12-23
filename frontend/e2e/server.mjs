@@ -307,8 +307,8 @@ export async function startFixtureServer(port = 4199) {
           } else if (action === 'delete' && draft) {
             remove();
           } else if (
-            (action === 'send' &&
-              ['draft', 'created'].includes(draft?.status)) ||
+            (action === 'send' && draft?.status === 'draft') ||
+            (action === 'queue' && draft?.status === 'created') ||
             (action === 'wake' &&
               ['queued', 'uncertain'].includes(draft?.status))
           ) {

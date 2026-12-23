@@ -249,3 +249,20 @@ fn only_a_unique_local_profile_and_its_own_projects_are_eligible() -> Result<()>
     assert!(check_project(&p, "relative").is_err());
     Ok(())
 }
+
+#[test]
+fn check_the_original_empty_thread_before_recovering_setup() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let p = json!({"id":"demo","home":dir.path()});
+    let state = rusqlite::Connection::open(dir.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id TEXT PRIMARY KEY, created_at, updated_at, source, archived, name, cwd, first_user_message);
+         INSERT INTO threads VALUES ('demo',1,2,'appServer',0,'Chat','/workspace/sample','');"
+    )?;
+    require_empty(&p, "/workspace/sample", "demo")?;
+    assert!(require_empty(&p, "/workspace/other", "demo").is_err());
+    assert!(require_empty(&p, "/workspace/sample", "missing").is_err());
+    state.execute_batch("UPDATE threads SET first_user_message='Used elsewhere';")?;
+    assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
+    Ok(())
+}

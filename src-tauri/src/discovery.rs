@@ -354,8 +354,30 @@ pub fn discover(
     Ok(include_outstanding(profile, tasks, outstanding))
 }
 
-// Never page a socket or widen the board's time window to find an older
-// handoff. Query only the missing IDs in this instance's local state database.
+// A name alone is not evidence that Desktop started a turn. In particular,
+// a socket can report an active turn without loading message counts.
+pub fn started(task: &Value) -> bool {
+    task["hasFirstUserMessage"] == true
+        || task["userMessageCount"].as_u64().unwrap_or_default() > 0
+        || task["turn"]["id"].is_string()
+        || matches!(
+            s(&task["codexStatus"]),
+            "Codex running"
+                | "Last recorded turn is in progress"
+                | "Waiting for input"
+                | "Waiting for approval"
+                | "Last turn interrupted"
+                | "Last turn failed"
+                | "Last turn completed"
+        )
+}
+
+pub fn exact_threads(profile: &Value, ids: &[&str]) -> Result<Vec<Value>> {
+    local(profile, Scope::Exact(ids))
+}
+
+// Read only outstanding IDs missing from the scan or lacking activity
+// evidence. An idle socket listing can be missing its turn history.
 fn include_outstanding(
     profile: &Value,
     mut tasks: Vec<Value>,
@@ -364,11 +386,27 @@ fn include_outstanding(
     let missing: Vec<_> = outstanding
         .iter()
         .copied()
-        .filter(|&id| !tasks.iter().any(|task| task["threadId"] == id))
+        .filter(|&id| {
+            !tasks
+                .iter()
+                .any(|task| task["threadId"] == id && started(task))
+        })
         .collect();
     if !missing.is_empty() {
-        match local(profile, Scope::Exact(&missing)) {
-            Ok(rows) => tasks.extend(rows),
+        match exact_threads(profile, &missing) {
+            Ok(rows) => {
+                for row in rows {
+                    if let Some(existing) =
+                        tasks.iter_mut().find(|t| t["threadId"] == row["threadId"])
+                    {
+                        if started(&row) {
+                            *existing = row;
+                        }
+                    } else {
+                        tasks.push(row);
+                    }
+                }
+            }
             // Preserve a successful live scan if a supplementary local
             // database is temporarily unavailable or incompatible.
             Err(_) => {
@@ -460,6 +498,12 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
  "repo":github::remote_repo(&json!(field("git_origin_url")),&origin),"branch":field("git_branch"),
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
  "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
+        if matches!(scope, Scope::Exact(_)) {
+            // Carry evidence, never the first prompt or an invented count.
+            if let Ok(first) = row.get::<_, String>("first_user_message") {
+                task["hasFirstUserMessage"] = json!(!first.trim().is_empty());
+            }
+        }
         apply_origin(&mut task, generated);
         // A successful automation may intentionally have no final reply.
         if task["codexGenerated"] == true && task["turn"].is_null() {

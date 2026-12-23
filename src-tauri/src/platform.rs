@@ -22,6 +22,9 @@ pub mod handoff {
     pub fn prepare(_: &[Value], _: &Value, _: &str) -> Result<()> {
         bail!(UNAVAILABLE)
     }
+    pub fn require_empty(_: &Value, _: &str, _: &str) -> Result<()> {
+        bail!(UNAVAILABLE)
+    }
     pub fn prepare_wake(_: &[Value], _: &Value) -> Result<()> {
         bail!(UNAVAILABLE)
     }

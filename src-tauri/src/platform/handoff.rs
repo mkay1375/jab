@@ -52,6 +52,34 @@ fn check_project(profile: &Value, cwd: &str) -> Result<()> {
     Ok(())
 }
 
+// A previous attempt may have left an empty thread in Desktop. The user
+// could have started a different task in it since the last board refresh.
+// Read it immediately before reservation, without resuming it in a helper.
+pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
+    let rows = crate::discovery::exact_threads(profile, &[thread])
+        .context("Could not check the unfinished chat in Codex.")?;
+    let task = rows
+        .first()
+        .context("Could not find the unfinished chat in Codex.")?;
+    ensure!(
+        task["projectFolder"] == cwd
+            && !crate::discovery::started(task)
+            && (task["hasFirstUserMessage"] == false || task["userMessageCount"] == 0),
+        "Could not verify an empty chat in this project. Check Codex before continuing."
+    );
+    if profile["socket"].is_string() {
+        let turns = rpc(profile)?.call(
+            "thread/turns/list",
+            json!({"threadId":thread,"limit":1,"itemsView":"full"}),
+        )?;
+        ensure!(
+            turns["data"].as_array().is_some_and(Vec::is_empty),
+            "This chat may already be in use. Check Codex before continuing."
+        );
+    }
+    Ok(())
+}
+
 pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
     check_profile(profiles, profile)?;
     check_project(profile, cwd)?;
