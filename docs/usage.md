@@ -16,7 +16,7 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 
 ## Todos
 
-1. Choose **Todos → New Todo**. Give the task a title, choose a Codex instance and project, and write the first prompt. For a local instance, **Browse folder…** lets you choose a folder just for this Todo, even when the project list is empty. This choice stays with the draft and does not add a project to Codex. Use **Private note** for a reminder you want to keep on the board.
+1. Choose **Todos → New Todo**. Give the task a title, choose a Codex instance and project, and write the first prompt. For a local instance, choose **Browse folder…** at the bottom of the **Project** menu to pick a folder just for this Todo. This works even when there are no saved projects. This choice stays with the draft and does not add a project to Codex. Use **Private note** for a reminder you want to keep on the board.
 2. Choose **Save Todo**. You can edit or delete the draft in **Todos**. Saving sends nothing to Codex.
 3. On macOS, check the instance and folder, then choose **Start in Codex**. JAB sends the title and prompt to a new chat. Codex Desktop runs the task without an extra Enter press. The temporary command-line helpers exit before JAB asks Desktop to start.
 4. Once JAB sees the first message or turn, the Todo becomes a task with your title and note. Open the task in Codex to continue that conversation or respond to approval requests. JAB links by instance and chat ID, so identical prompts can start separate tasks.

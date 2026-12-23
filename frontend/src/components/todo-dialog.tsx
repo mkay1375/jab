@@ -1,5 +1,5 @@
 import { invoke } from '@tauri-apps/api/core';
-import { FolderOpen, ListTodo, Trash2 } from 'lucide-react';
+import { ListTodo, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { post, request } from '../lib/api.ts';
 import { desktop } from '../lib/desktop.ts';
@@ -9,6 +9,9 @@ import type { BoardSnapshot, Instance, Todo } from '../lib/types.ts';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
 import './todo-dialog.css';
+
+// Project values are absolute paths.
+const browseFolder = 'browse-folder';
 
 interface Props {
   board: Pick<BoardSnapshot, 'drafts' | 'instances' | 'tasks'>;
@@ -191,7 +194,12 @@ export function TodoDialog({
       {...dialog}
       className="todo-dialog"
       aria-labelledby="todo-heading"
-      onChangeCapture={() => {
+      onChangeCapture={({ target }) => {
+        if (
+          target instanceof HTMLSelectElement &&
+          target.value === browseFolder
+        )
+          return;
         dirty.current = true;
       }}
     >
@@ -499,6 +507,7 @@ function TodoEditor({
     );
     return () => controller.abort();
   }, [id, refresh, view]);
+  const canBrowse = !!id && !instance?.distro;
   const selectedProject = projects?.find((p) => p.path === fields.cwd);
   const custom =
     fields.browsed && !selectedProject && !instance?.distro ? fields.cwd : '';
@@ -576,14 +585,17 @@ function TodoEditor({
                 <select
                   aria-label="Project"
                   value={path}
-                  disabled={!projects?.length && !custom}
-                  onChange={(event) =>
-                    setFields({
-                      ...fields,
-                      cwd: event.target.value,
-                      browsed: undefined,
-                    })
-                  }
+                  disabled={!canBrowse && !projects?.length}
+                  onChange={(event) => {
+                    const cwd = event.target.value;
+                    if (cwd === browseFolder) {
+                      void browse(fields, (folder) =>
+                        setFields({ ...fields, cwd: folder, browsed: true }),
+                      );
+                      return;
+                    }
+                    setFields({ ...fields, cwd, browsed: undefined });
+                  }}
                 >
                   <option value="" disabled>
                     {id && !projects && !failure
@@ -605,6 +617,11 @@ function TodoEditor({
                       {duplicates.has(p.name) ? ' · ' + p.path : ''}
                     </option>
                   ))}
+                  {canBrowse && (
+                    <option className="todo-browse" value={browseFolder}>
+                      Browse folder…
+                    </option>
+                  )}
                 </select>
               </label>
             </div>
@@ -619,19 +636,6 @@ function TodoEditor({
                       ? 'No saved projects found.'
                       : '')}
               </span>
-              {id && !instance?.distro && (
-                <Button
-                  variant="quiet"
-                  type="button"
-                  onClick={() =>
-                    void browse(fields, (cwd) =>
-                      setFields({ ...fields, cwd, browsed: true }),
-                    )
-                  }
-                >
-                  <FolderOpen size={15} /> Browse folder…
-                </Button>
-              )}
               {id && (
                 <Button
                   variant="icon"

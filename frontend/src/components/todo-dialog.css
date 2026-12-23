@@ -111,6 +111,13 @@
   overflow: hidden;
 }
 @supports (appearance: base-select) and selector(select::picker(select)) {
+  .todo-destination .todo-browse {
+    margin-top: 4px;
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 5px 5px;
+    color: var(--accent);
+    font-weight: 600;
+  }
   .todo-destination .form-field select {
     display: flex;
   }

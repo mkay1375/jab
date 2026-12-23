@@ -31,9 +31,12 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await dialog
     .getByRole('combobox', { name: 'Codex instance' })
     .selectOption('work');
-  await dialog
-    .getByRole('combobox', { name: 'Project', exact: true })
-    .selectOption(cwd);
+  const project = dialog.getByRole('combobox', {
+    name: 'Project',
+    exact: true,
+  });
+  await project.selectOption(cwd);
+  await expect(project.locator('option').last()).toHaveText('Browse folder…');
   await dialog.getByLabel('Title').fill('Review the share command');
   await dialog.getByLabel('Prompt').fill(prompt);
   await dialog.getByLabel('Private note').fill(note);
@@ -41,11 +44,13 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   if (process.env.JAB_CAPTURE_TODOS) {
-    await dialog.getByRole('heading', { name: 'New Todo' }).click();
+    await project.click();
+    await expect(project).toHaveValue(cwd);
     await dialog.screenshot({
       path: 'docs/images/todo-editor.png',
       animations: 'disabled',
     });
+    await page.keyboard.press('Escape');
   }
   await dialog.getByRole('button', { name: 'Save Todo' }).click();
   await expect(dialog.getByText('Review the share command')).toBeVisible();
@@ -197,19 +202,19 @@ test('Browse folder keeps a local folder with just the selected Todo', async ({
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: [] }));
   const dialog = await openTodos(page);
   await dialog.getByRole('button', { name: 'New Todo' }).click();
-  const browse = dialog.getByRole('button', { name: 'Browse folder' });
+  const browse = () => project.selectOption({ label: 'Browse folder…' });
   const project = dialog.getByRole('combobox', {
     name: 'Project',
     exact: true,
   });
   const cwd = '/workspace/design lab';
-  await browse.click();
+  await browse();
   await expect(project).toHaveValue(cwd);
   await dialog
     .getByRole('combobox', { name: 'Codex instance' })
     .selectOption('work');
   await expect(project).toHaveValue('');
-  await browse.click();
+  await browse();
   await dialog.getByLabel('Title').fill('Review the navigation');
   await dialog
     .getByLabel('Prompt')
@@ -217,7 +222,7 @@ test('Browse folder keeps a local folder with just the selected Todo', async ({
   await page.route('**/api/browse-folder?*', (route) =>
     route.fulfill({ body: 'null', contentType: 'application/json' }),
   );
-  await browse.click();
+  await browse();
   await expect(project).toHaveValue(cwd);
   if (process.env.JAB_CAPTURE_TODOS)
     await dialog.screenshot({
@@ -231,5 +236,8 @@ test('Browse folder keeps a local folder with just the selected Todo', async ({
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await dialog.getByRole('button', { name: 'New Todo' }).click();
   await expect(project).toHaveValue('');
-  await expect(project.locator('option')).toHaveCount(1);
+  await expect(project.locator('option')).toHaveText([
+    'Choose a project',
+    'Browse folder…',
+  ]);
 });
