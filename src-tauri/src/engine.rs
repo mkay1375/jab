@@ -1,3 +1,5 @@
+mod todos;
+pub(crate) use todos::TodoChange;
 mod watches;
 use crate::{board::*, discovery, lifecycle::*, platform, wsl};
 use anyhow::{ensure, Context, Result};
@@ -117,10 +119,15 @@ impl Engine {
         b.store.due(b.since(), now())
     }
     fn sync(&self) -> Result<()> {
-        let (profiles, since, before) = {
+        let (profiles, since, before, drafts) = {
             let mut b = self.lock();
             b.syncing = true;
-            (b.profiles.clone(), b.since(), index(b.visible()?))
+            (
+                b.profiles.clone(),
+                b.since(),
+                index(b.visible()?),
+                b.drafts()?,
+            )
         };
         let mut errors = vec![];
         let enabled: Vec<_> = profiles.iter().filter(|p| p["enabled"] == true).collect();
@@ -129,15 +136,27 @@ impl Engine {
                 let (send, results) = mpsc::channel();
                 for &p in batch {
                     let send = send.clone();
+                    let drafts = &drafts;
                     scope.spawn(move || {
-                        let _ = send.send((
-                            p,
-                            if p["distro"].is_string() {
-                                wsl::discover(p, since)
-                            } else {
-                                discovery::discover(p, since)
-                            },
-                        ));
+                        let scan_since = drafts::scan_since(drafts, p, since);
+                        let mut result = if p["distro"].is_string() {
+                            wsl::discover(p, since)
+                        } else {
+                            discovery::discover(p, scan_since)
+                        };
+                        if scan_since < since {
+                            if let Ok(rows) = &mut result {
+                                rows.retain(|row| {
+                                    row["updatedAt"].as_i64().is_some_and(|t| t >= since)
+                                        || drafts.iter().any(|d| {
+                                            d.instance_id == p["id"]
+                                                && d.thread_id.as_deref()
+                                                    == row["threadId"].as_str()
+                                        })
+                                });
+                            }
+                        }
+                        let _ = send.send((p, result));
                     });
                 }
                 drop(send);
@@ -244,12 +263,19 @@ impl Engine {
         Ok(())
     }
     pub fn execute(self: &Arc<Self>, action: &str, input: Input) -> Result<Value> {
-        let mut b = self.lock();
         let v = input.body;
+        if action == "todo" {
+            return self.todo(serde_json::from_value::<TodoChange>(v)?, &todos::DESKTOP);
+        }
+        let mut b = self.lock();
         let id = input.id.as_deref().unwrap_or_default();
         let mut reply = None;
         match action {
             "board" => return b.snapshot(),
+            "todo_detail" => {
+                let draft = drafts::Draft::find(&b, field(&v["id"], 36)?)?;
+                return Ok(json!({"prompt":draft.prompt(&b)?}));
+            }
             "briefing_settings" => crate::briefing::configure(&b, serde_json::from_value(v)?)?,
             "mcp_settings" => crate::mcp::configure(&b, serde_json::from_value(v)?)?,
             "briefing_history" => return crate::briefing::history(&b, text(&v["project"])),
@@ -281,6 +307,12 @@ impl Engine {
                 }
             }
             "instances" => {
+                ensure!(
+                    !b.drafts()?
+                        .iter()
+                        .any(|d| d.status == drafts::Status::Sending),
+                    "Conflict: wait for Todo handoff to finish before changing instances."
+                );
                 let saved = platform::validate_profiles(&b.profiles, &v)?;
                 let next = platform::profiles(Some(saved.clone()))?;
                 b.store.save_instances(&saved)?;

@@ -1,4 +1,5 @@
 pub(crate) mod briefing;
+pub(crate) mod drafts;
 use crate::{discovery, lifecycle::*, platform, storage::Store};
 use anyhow::{ensure, Context, Result};
 use chrono::{Days, Local, TimeZone};
@@ -83,6 +84,8 @@ pub struct Snapshot {
     #[serde(default)]
     mcp: Value,
     tags: Vec<crate::tags::SnapshotTag>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    drafts: Vec<Value>,
     tasks: Vec<Value>,
 }
 pub(crate) fn repository_name(task: &Value) -> Option<String> {
@@ -143,7 +146,7 @@ impl Board {
                 store.put(&task)?;
             }
         }
-        Ok(Self {
+        let board = Self {
             store,
             profiles,
             settings,
@@ -155,7 +158,9 @@ impl Board {
             github: false,
             pull_checks: HashMap::new(),
             tag_cache: Default::default(),
-        })
+        };
+        board.recover_drafts()?;
+        Ok(board)
     }
     pub fn since(&self) -> i64 {
         Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
@@ -248,6 +253,7 @@ impl Board {
             briefing: crate::briefing::settings(self)?,
             mcp: crate::mcp::snapshot(self)?,
             tags,
+            drafts: self.draft_snapshot()?,
             tasks,
         })?)
     }
@@ -309,6 +315,21 @@ impl Board {
         before: &HashMap<String, Value>,
     ) -> Result<MergeResult> {
         let mut result = MergeResult::default();
+        let pending = self.drafts()?;
+        // A fresh creation can be discovered before the helper returns its ID.
+        // Defer this instance's merge until the reservation is bound. The
+        // handoff always schedules a refresh, including on failure.
+        if pending.iter().any(|d| {
+            d.instance_id == p["id"] && d.thread_id.is_none() && d.status == drafts::Status::Sending
+        }) {
+            return Ok(result);
+        }
+        let target = drafts::destination(p);
+        let linked: HashMap<_, _> = pending
+            .iter()
+            .filter(|d| d.instance_id == p["id"] && d.target == target)
+            .filter_map(|d| Some((d.thread_id.as_deref()?, d)))
+            .collect();
         let tx = self.store.db.unchecked_transaction()?;
         let mut ids = HashMap::new();
         for row in &incoming {
@@ -316,6 +337,7 @@ impl Board {
             let local = self
                 .store
                 .task_id(&environment(p), text(&p["id"]), thread)?
+                .or_else(|| linked.get(thread).map(|d| d.id.clone()))
                 .unwrap_or_else(|| Uuid::new_v4().to_string());
             ids.insert(format!("{}-{thread}", text(&p["id"])), local);
         }
@@ -352,6 +374,33 @@ impl Board {
                 && old["updatedAt"].as_f64() > patch["updatedAt"].as_f64()
             {
                 continue;
+            }
+            if let Some(draft) = linked.get(text(&patch["threadId"])) {
+                // A named but empty thread is not evidence that Desktop has
+                // started the queued turn. Until then keep the Todo actionable.
+                // Socket discovery does not count messages on every active turn.
+                let started = patch["userMessageCount"].as_u64().unwrap_or_default() > 0
+                    || patch["turn"]["id"].is_string()
+                    || matches!(
+                        text(&patch["codexStatus"]),
+                        "Codex running"
+                            | "Waiting for input"
+                            | "Waiting for approval"
+                            | "Last turn interrupted"
+                            | "Last turn failed"
+                            | "Last turn completed"
+                    );
+                if draft.status == drafts::Status::Sending || !started {
+                    continue;
+                }
+                if old["customTitle"].is_null() {
+                    patch["customTitle"] = json!(draft.title);
+                }
+                if old["note"].is_null() {
+                    patch["note"] = json!(draft.note);
+                }
+                // Removal and first task/session write share the transaction.
+                draft.remove(self)?;
             }
             let previous = before.get(id).unwrap_or(&Value::Null);
             let unchanged = old["revision"] == previous["revision"];

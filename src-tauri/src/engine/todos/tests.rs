@@ -1,0 +1,305 @@
+use super::*;
+use crate::storage::Store;
+use std::sync::{OnceLock, Weak};
+
+const ID: &str = "10000000-0000-4000-8000-000000000001";
+const THREAD: &str = "20000000-0000-4000-8000-000000000002";
+const PROMPT: &str = "  Review 'café'\n  with quotes: \"سلام\"  ";
+const CWD: &str = if cfg!(windows) {
+    r"C:\workspace\demo-project"
+} else {
+    "/workspace/demo-project"
+};
+
+const FAKE: Handoff = Handoff {
+    prepare: |_, p, cwd| {
+        assert_eq!(p["id"], "demo");
+        assert_eq!(cwd, CWD);
+        Ok(())
+    },
+    prepare_wake: |_, p| {
+        assert_eq!(p["id"], "demo");
+        Ok(())
+    },
+    create: |p, cwd, title| {
+        assert_eq!(p["id"], "demo");
+        assert_eq!(cwd, CWD);
+        assert_eq!(title, "Review request");
+        Ok(THREAD.into())
+    },
+    queue: |p, cwd, thread, id, prompt| {
+        assert_eq!(p["id"], "demo");
+        assert_eq!((cwd, thread, id, prompt), (CWD, THREAD, ID, PROMPT));
+        Ok(())
+    },
+    wake: |p, thread| {
+        assert_eq!(p["id"], "demo");
+        assert_eq!(thread, THREAD);
+        Ok(())
+    },
+};
+
+fn open(dir: &Path) -> Result<Arc<Engine>> {
+    let mut b = Board::new(Store::open(dir, None)?)?;
+    b.profiles = vec![
+        json!({"id":"demo","home":"/demo/a","enabled":true,"name":"Demo"}),
+        json!({"id":"other","home":"/demo/b","enabled":true,"name":"Other"}),
+    ];
+    Ok(Arc::new(Engine {
+        state: Mutex::new(b),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    }))
+}
+
+fn request(e: &Arc<Engine>, action: &str, v: Value) -> Result<Value> {
+    e.execute(action, serde_json::from_value(json!({"body":v}))?)
+}
+
+fn save(e: &Arc<Engine>, id: &str) -> Result<Value> {
+    request(
+        e,
+        "todo",
+        json!({"action":"save","id":id,"instanceId":"demo","cwd":CWD,
+        "title":" Review request ","note":"Local note","prompt":PROMPT}),
+    )
+}
+
+fn send(e: &Engine, f: &Handoff) -> Result<Value> {
+    e.todo(TodoChange::Send { id: ID.into() }, f)
+}
+
+fn wake(e: &Engine) -> Result<Value> {
+    e.todo(
+        TodoChange::Wake { id: ID.into() },
+        &Handoff {
+            create: |_, _, _| panic!("must not create another thread"),
+            queue: |_, _, _, _, _| panic!("must not resubmit"),
+            ..FAKE
+        },
+    )
+}
+
+fn merge(b: &Board, index: usize, count: Option<usize>, status: &str) -> Result<()> {
+    b.merge(
+        &b.profiles[index],
+        vec![
+            json!({"threadId":THREAD,"title":"Native name","updatedAt":now()/1000,
+        "projectFolder":CWD,"userMessageCount":count,"codexStatus":status}),
+        ],
+        &HashMap::new(),
+    )?;
+    Ok(())
+}
+
+#[test]
+fn saves_private_prompts_only_on_the_board() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let snap = save(&e, ID)?;
+    assert!(!snap.to_string().contains("café"));
+    assert_eq!(snap["drafts"][0]["note"], "Local note");
+    assert_eq!(snap["drafts"][0]["status"], "draft");
+    assert_eq!(snap["tasks"], json!([]));
+    assert!(save(&e, "not-a-uuid").is_err());
+    assert!(request(&e,"todo",json!({"action":"save","id":ID,"title":"Example","prompt":" ","instanceId":"demo","cwd":CWD})).is_err());
+    assert!(request(
+        &e,
+        "todo",
+        json!({"action":"send","id":ID,"threadId":THREAD})
+    )
+    .is_err());
+    drop(e);
+    let e = open(dir.path())?;
+    assert_eq!(
+        request(&e, "todo_detail", json!({"id":ID}))?["prompt"],
+        PROMPT
+    );
+    request(&e, "todo", json!({"action":"delete","id":ID}))?;
+    assert!(request(&e, "todo_detail", json!({"id":ID})).is_err());
+    assert!(e
+        .lock()
+        .store
+        .setting(&format!("codex-prompt/{ID}"))?
+        .is_null());
+    Ok(())
+}
+
+#[test]
+fn reserves_before_io_then_links_exact_session_atomically() -> Result<()> {
+    // Re-enter the engine from each fake external operation. No board mutex
+    // may be held and a parallel scan cannot allocate a competing task.
+    static OWNER: OnceLock<Weak<Engine>> = OnceLock::new();
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    OWNER.set(Arc::downgrade(&e)).unwrap();
+    save(&e, ID)?;
+    let queued = send(
+        &e,
+        &Handoff {
+            create: |p, cwd, title| {
+                let e = OWNER.get().unwrap().upgrade().unwrap();
+                let b = e.state.try_lock().unwrap();
+                merge(&b, 0, Some(0), "Activity unavailable")?;
+                assert!(b.store.tasks()?.is_empty());
+                drop(b);
+                assert!(save(&e, ID).is_err());
+                assert!(send(&e, &FAKE).is_err());
+                assert!(request(&e, "todo", json!({"action":"delete","id":ID})).is_err());
+                assert!(request(&e, "instances", json!([]))
+                    .unwrap_err()
+                    .to_string()
+                    .starts_with("Conflict:"));
+                (FAKE.create)(p, cwd, title)
+            },
+            queue: |p, cwd, thread, id, prompt| {
+                let e = OWNER.get().unwrap().upgrade().unwrap();
+                let b = e.state.try_lock().unwrap();
+                let d = Draft::find(&b, ID)?;
+                assert_eq!(d.thread_id.as_deref(), Some(THREAD));
+                assert!(d.status == Status::Sending);
+                merge(&b, 0, Some(1), "Codex running")?;
+                assert!(b.store.tasks()?.is_empty());
+                (FAKE.queue)(p, cwd, thread, id, prompt)
+            },
+            ..FAKE
+        },
+    )?;
+    assert_eq!(queued["drafts"][0]["status"], "queued");
+    assert!(send(&e, &FAKE).is_err());
+    let b = e.lock();
+    merge(&b, 0, Some(0), "Activity unavailable")?;
+    merge(&b, 1, Some(1), "Codex running")?;
+    assert_eq!(b.drafts()?.len(), 1);
+    let other = b.find("other-20000000-0000-4000-8000-000000000002")?;
+    assert_ne!(other["id"], ID);
+    assert!(other["note"].is_null());
+    b.store.db.execute_batch("CREATE TRIGGER fail_write BEFORE INSERT ON tasks BEGIN SELECT RAISE(FAIL,'test write failure'); END;")?;
+    assert!(merge(&b, 0, Some(1), "Codex running").is_err());
+    assert_eq!(Draft::find(&b, ID)?.prompt(&b)?, PROMPT);
+    b.store.db.execute_batch("DROP TRIGGER fail_write;")?;
+    merge(&b, 0, None, "Waiting for input")?;
+    merge(&b, 0, Some(1), "Last turn completed")?;
+    assert!(b.drafts()?.is_empty());
+    assert_eq!(b.store.tasks()?.len(), 2);
+    drop(b);
+    drop(e);
+    let e = open(dir.path())?;
+    assert!(save(&e, ID).is_err());
+    let b = e.lock();
+    let chat = b.find(ID)?;
+    assert_eq!(chat["threadId"], THREAD);
+    assert_eq!(chat["customTitle"], "Review request");
+    assert_eq!(chat["note"], "Local note");
+    assert!(!chat.to_string().contains("café"));
+    assert!(b.store.setting(&format!("codex-prompt/{ID}"))?.is_null());
+    Ok(())
+}
+
+#[test]
+fn lost_ack_or_wake_failure_never_resubmits() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    save(&e, ID)?;
+    assert!(wake(&e).is_err());
+    let rejected = send(
+        &e,
+        &Handoff {
+            prepare: |_, _, _| anyhow::bail!("Unavailable"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(rejected["drafts"][0]["status"], "draft");
+    assert_eq!(rejected["drafts"][0]["error"], "Unavailable");
+    let uncertain = send(
+        &e,
+        &Handoff {
+            queue: |_, _, _, _, _| anyhow::bail!("Lost acknowledgement"),
+            wake: |_, _| panic!("not acknowledged"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(uncertain["drafts"][0]["status"], "uncertain");
+    drop(e);
+    let e = open(dir.path())?;
+    assert!(send(&e, &FAKE).is_err());
+    assert!(save(&e, ID).is_err());
+    assert_eq!(wake(&e)?["drafts"][0]["status"], "uncertain");
+    request(&e, "todo", json!({"action":"delete","id":ID}))?;
+    save(&e, ID)?;
+    let queued = send(
+        &e,
+        &Handoff {
+            wake: |_, _| anyhow::bail!("Could not wake"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(queued["drafts"][0]["status"], "queued");
+    assert_eq!(queued["drafts"][0]["error"], "Could not wake");
+    assert!(wake(&e)?["drafts"][0]["error"].is_null());
+    assert!(send(&e, &FAKE).is_err());
+    merge(&e.lock(), 0, Some(1), "Activity unavailable")?;
+    assert_eq!(e.lock().find(ID)?["threadId"], THREAD);
+    Ok(())
+}
+
+#[test]
+fn recover_both_sides_of_queue_reservation_and_check_destination() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let another = Uuid::new_v4().to_string();
+    save(&e, ID)?;
+    save(&e, &another)?;
+    {
+        let b = e.lock();
+        for mut d in b.drafts()? {
+            d.status = Status::Sending;
+            if d.id == ID {
+                d.thread_id = Some(THREAD.into());
+                d.started_at = Some(10_000);
+            }
+            d.persist(&b)?;
+        }
+        let drafts = b.drafts()?;
+        assert_eq!(drafts::scan_since(&drafts, &b.profiles[0], 10_010), 10_000);
+        assert_eq!(drafts::scan_since(&drafts, &b.profiles[1], 10_010), 10_010);
+        assert_eq!(
+            drafts::scan_since(&drafts, &b.profiles[0], 200_000),
+            200_000
+        );
+    }
+    drop(e);
+    let e = open(dir.path())?;
+    {
+        let b = e.lock();
+        assert!(Draft::find(&b, &another)?.status == Status::Draft);
+        assert!(Draft::find(&b, ID)?.status == Status::Uncertain);
+    }
+    assert!(send(&e, &FAKE).is_err());
+    e.lock().profiles[0]["home"] = json!("/demo/changed");
+    assert!(wake(&e).is_err());
+    assert!(e
+        .todo(
+            TodoChange::Send {
+                id: another.clone()
+            },
+            &FAKE
+        )
+        .is_err());
+    assert!(e.lock().snapshot()?["drafts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .all(|d| d["openUrl"].is_null()));
+    e.lock().profiles[0]["home"] = json!("/demo/a");
+    e.lock().profiles[0]["enabled"] = json!(false);
+    assert!(wake(&e).is_err());
+    e.lock().profiles[0]["enabled"] = json!(true);
+    wake(&e)?;
+    merge(&e.lock(), 0, Some(1), "Last turn completed")?;
+    assert_eq!(e.lock().find(ID)?["note"], "Local note");
+    Ok(())
+}
