@@ -9,6 +9,9 @@ import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
 import './todo-dialog.css';
 
+// Project values are absolute paths.
+const browseFolder = 'browse-folder';
+
 interface Props {
   board: Pick<BoardSnapshot, 'drafts' | 'instances' | 'tasks'>;
   notify: (message: string) => void;
@@ -17,7 +20,10 @@ interface Props {
   cwd?: string | null;
 }
 
-type Fields = Pick<Todo, 'id' | 'title' | 'instanceId' | 'cwd' | 'note'> & {
+type Fields = Pick<
+  Todo,
+  'id' | 'title' | 'instanceId' | 'cwd' | 'note' | 'browsed'
+> & {
   prompt: string;
 };
 
@@ -131,7 +137,7 @@ export function useTodos({
     }
   }
 
-  function edit({ id, title, cwd, instanceId, note, status }: Todo) {
+  function edit({ id, title, cwd, instanceId, note, status, browsed }: Todo) {
     return run(async () => {
       const { prompt } = await request<{ prompt: string }>(
         '/api/todo/detail',
@@ -139,7 +145,7 @@ export function useTodos({
       );
       setPage({
         kind: status === 'draft' ? 'edit' : 'view',
-        fields: { id, title, cwd, instanceId, note, prompt },
+        fields: { id, title, cwd, instanceId, note, prompt, browsed },
       });
     });
   }
@@ -196,7 +202,12 @@ export function useTodos({
         {...dialog}
         className="todo-dialog"
         aria-labelledby="todo-heading"
-        onChangeCapture={() => {
+        onChangeCapture={({ target }) => {
+          if (
+            target instanceof HTMLSelectElement &&
+            target.value === browseFolder
+          )
+            return;
           dirty.current = true;
         }}
       >
@@ -246,6 +257,19 @@ export function useTodos({
             supported={supported}
             back={close}
             discard={confirmDiscard ? back : undefined}
+            browse={(fields, choose) =>
+              run(async () => {
+                const path = await request<string | null>(
+                  '/api/browse-folder?instanceId=' +
+                    encodeURIComponent(fields.instanceId),
+                  post({ id: fields.id }),
+                );
+                if (path) {
+                  dirty.current = true;
+                  choose(path);
+                }
+              })
+            }
             save={(fields) =>
               run(async () => {
                 applyBoard(
@@ -269,6 +293,7 @@ function TodoEditor({
   instances,
   busy,
   supported,
+  browse,
   save,
   back,
   discard,
@@ -277,6 +302,7 @@ function TodoEditor({
   instances: Instance[];
   busy: boolean;
   supported: boolean;
+  browse: (fields: Fields, choose: (path: string) => void) => Promise<void>;
   save: (fields: Fields) => Promise<void>;
   back: () => void;
   discard?: () => void;
@@ -307,7 +333,11 @@ function TodoEditor({
     );
     return () => controller.abort();
   }, [id, refresh, view]);
-  const project = projects?.find((p) => p.path === fields.cwd);
+  const canBrowse = !!id && !instance?.distro;
+  const selectedProject = projects?.find((p) => p.path === fields.cwd);
+  const custom =
+    fields.browsed && !selectedProject && !instance?.distro ? fields.cwd : '';
+  const path = selectedProject?.path || custom;
   const names = new Set<string>();
   const duplicates = new Set<string>();
   for (const p of projects ?? []) {
@@ -315,7 +345,7 @@ function TodoEditor({
     names.add(p.name);
   }
   const valid =
-    !!project && fields.cwd.length <= 4096 && !!id && fields.prompt.trim();
+    !!path && fields.cwd.length <= 4096 && !!id && fields.prompt.trim();
   return (
     <form
       onSubmit={(event) => {
@@ -356,6 +386,7 @@ function TodoEditor({
                       ...fields,
                       instanceId: event.target.value,
                       cwd: '',
+                      browsed: undefined,
                     })
                   }
                 >
@@ -389,17 +420,29 @@ function TodoEditor({
                 <select
                   id="todo-project"
                   aria-label="Project"
-                  value={project?.path ?? ''}
-                  disabled={!projects?.length}
-                  onChange={(event) =>
-                    setFields({ ...fields, cwd: event.target.value })
-                  }
+                  value={path}
+                  disabled={!canBrowse && !projects?.length}
+                  onChange={(event) => {
+                    const cwd = event.target.value;
+                    if (cwd === browseFolder) {
+                      void browse(fields, (folder) =>
+                        setFields({ ...fields, cwd: folder, browsed: true }),
+                      );
+                      return;
+                    }
+                    setFields({ ...fields, cwd, browsed: undefined });
+                  }}
                 >
                   <option value="" disabled>
                     {id && !projects && !failure
                       ? 'Loading…'
                       : 'Choose a project'}
                   </option>
+                  {custom && (
+                    <option value={custom}>
+                      {custom.split(/[\\/]/).pop() || custom}
+                    </option>
+                  )}
                   {projects?.map((p) => (
                     <option
                       key={p.path}
@@ -410,19 +453,24 @@ function TodoEditor({
                       {duplicates.has(p.name) ? ' · ' + p.path : ''}
                     </option>
                   ))}
+                  {canBrowse && (
+                    <option className="todo-browse" value={browseFolder}>
+                      Browse folder…
+                    </option>
+                  )}
                 </select>
               </div>
             </div>
             <div className="todo-path">
               <span>
-                {failure ||
-                  (projects?.length === 0
-                    ? 'No projects found. Open one in Codex first.'
-                    : project?.path ||
-                      (fields.cwd && projects
-                        ? 'Choose an available folder. Previous folder was ' +
-                          fields.cwd
-                        : ''))}
+                {path ||
+                  failure ||
+                  (fields.cwd && projects
+                    ? 'Choose an available folder. Previous folder was ' +
+                      fields.cwd
+                    : projects?.length === 0
+                      ? 'No saved projects found.'
+                      : '')}
               </span>
             </div>
             {reason && <p className="form-hint">{reason}</p>}

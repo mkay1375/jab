@@ -119,6 +119,7 @@ it('requires a current project from the selected instance and preserves edits af
   expect([...select('Project').options].map((option) => option.value)).toEqual([
     '',
     '/workspace/other',
+    'browse-folder',
   ]);
   expect(button('Save changes')!.disabled).toBe(true);
   await choose('Project', '/workspace/other');
@@ -274,4 +275,28 @@ it('keeps the preview separate from the optional title', async () => {
     title: '',
     prompt,
   });
+});
+
+it('keeps a clean draft unchanged when browsing is canceled', async () => {
+  vi.stubGlobal('fetch', async (url: string) => {
+    if (url === '/api/todo/detail') return Response.json({ prompt });
+    if (url.startsWith('/api/browse-folder')) return Response.json(null);
+    return Response.json([
+      { path: todo.cwd, name: 'Demo', environmentId: 'local' },
+    ]);
+  });
+  await render();
+  await click('Edit Todo');
+  await choose('Project', 'browse-folder');
+  expect(select('Project').value).toBe(todo.cwd);
+  await click('Cancel');
+  expect(button('New Todo')).toBeDefined();
+});
+
+it('does not offer the local folder picker for WSL', async () => {
+  vi.stubGlobal('fetch', async () => Response.json([]));
+  await render(todo, [{ ...main, distro: 'demo' }]);
+  await click('New Todo');
+  expect(select('Project').disabled).toBe(true);
+  expect(select('Project').options).toHaveLength(1);
 });

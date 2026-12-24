@@ -12,7 +12,8 @@ const CWD: &str = if cfg!(windows) {
 };
 
 const FAKE: Handoff = Handoff {
-    prepare: |_, p, cwd| {
+    prepare: |_, p, cwd, browsed| {
+        assert!(!browsed);
         assert_eq!(p["id"], "demo");
         assert_eq!(cwd, CWD);
         Ok(())
@@ -235,7 +236,7 @@ fn lost_ack_or_wake_failure_never_resubmits() -> Result<()> {
     let rejected = send(
         &e,
         &Handoff {
-            prepare: |_, _, _| anyhow::bail!("Unavailable"),
+            prepare: |_, _, _, _| anyhow::bail!("Unavailable"),
             ..FAKE
         },
     )?;
@@ -397,7 +398,7 @@ fn failed_final_writes_release_the_reservation_without_a_restart() -> Result<()>
     assert!(send(
         &e,
         &Handoff {
-            prepare: |_, _, _| anyhow::bail!("Missing profile"),
+            prepare: |_, _, _, _| anyhow::bail!("Missing profile"),
             ..FAKE
         }
     )
@@ -673,5 +674,34 @@ fn untitled_drafts_use_a_bounded_preview_until_codex_names_the_thread() -> Resul
     merge(&b, 0, Some(1), "Codex running")?;
     unnamed()?;
     assert_eq!(b.find(ID)?["title"], "Native name");
+    Ok(())
+}
+
+#[test]
+fn picked_folder_is_scoped_to_one_draft_and_destination() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let cwd = dir.path().to_str().unwrap();
+    let save_picked = |id: &str, instance: &str, path: &str| {
+        request(
+            &e,
+            "todo",
+            json!({"action":"save","id":id,"instanceId":instance,"cwd":path,"browsed":true,
+        "title":"Review request","prompt":PROMPT}),
+        )
+    };
+    assert!(save_picked(ID, "demo", cwd).is_err());
+    let p = e.lock().profiles[0].clone();
+    e.lock().picked_folder = Some(drafts::PickedFolder::new(ID, &p, cwd));
+    assert!(save_picked(THREAD, "demo", cwd).is_err());
+    assert!(save_picked(ID, "other", cwd).is_err());
+    assert!(save_picked(ID, "demo", dir.path().parent().unwrap().to_str().unwrap()).is_err());
+    save_picked(ID, "demo", cwd)?;
+    assert!(e.lock().picked_folder.is_none());
+    save_picked(ID, "demo", cwd)?;
+    assert!(Draft::find(&e.lock(), ID)?.browsed);
+    assert!(save_picked(ID, "other", cwd).is_err());
+    save(&e, ID)?;
+    assert!(!Draft::find(&e.lock(), ID)?.browsed);
     Ok(())
 }

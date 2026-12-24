@@ -151,6 +151,7 @@ export interface Todo {
   preview?: string | null;
   savedAt?: number | null;
   environmentId?: string;
+  browsed?: boolean;
   id: string;
   title: string;
   cwd: string;

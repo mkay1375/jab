@@ -70,8 +70,11 @@ fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Resu
     Ok(())
 }
 
-fn check_project(profile: &Value, cwd: &str) -> Result<()> {
+fn check_project(profile: &Value, cwd: &str, browsed: bool) -> Result<()> {
     directory(cwd).context("Check the selected project folder.")?;
+    if browsed {
+        return Ok(());
+    }
     ensure!(
         projects(profile)
             .context("Cannot load this instance's Codex projects.")?
@@ -145,9 +148,9 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
     Ok(())
 }
 
-fn check_setup(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
+fn check_setup(profiles: &[Value], profile: &Value, cwd: &str, browsed: bool) -> Result<()> {
     check_profile(profiles, profile)?;
-    check_project(profile, cwd)?;
+    check_project(profile, cwd, browsed)?;
     // A cached project may be available even when the configured read
     // socket is down. Check this dependency before creating a persistent chat.
     if profile["socket"].is_string() {
@@ -157,8 +160,8 @@ fn check_setup(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
 }
 
 #[cfg(target_os = "macos")]
-pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str) -> Result<()> {
-    check_setup(profiles, profile, cwd)?;
+pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str, browsed: bool) -> Result<()> {
+    check_setup(profiles, profile, cwd, browsed)?;
     verified_target(profile)?;
     Ok(())
 }
@@ -213,6 +216,12 @@ fn verified_installation(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn verified_cli() -> Result<PathBuf> {
+    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    Ok(cli)
+}
+
+#[cfg(target_os = "macos")]
 fn verified_target(profile: &Value) -> Result<i32> {
     let (app, _) = verified_installation(&desktop::bundle()?)?;
     let pid = desktop::ensure_running(profile, Some(&app))?;
@@ -232,7 +241,7 @@ pub type Created = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
 
 #[cfg(target_os = "macos")]
 pub fn create(profile: &Value, cwd: &str, title: &str, created: Created) -> Result<String> {
-    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    let cli = verified_cli()?;
     Helper::new(profile, cwd, &cli)?.create(cwd, title, created)
 }
 
@@ -247,7 +256,7 @@ pub fn queue(
     prompt: &str,
     reserve: Reserve,
 ) -> Result<()> {
-    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    let cli = verified_cli()?;
     Helper::new(profile, cwd, &cli)?.queue(thread, message_id, prompt, reserve)
 }
 

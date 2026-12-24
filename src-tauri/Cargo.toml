@@ -9,8 +9,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 unicode-segmentation = "1"
 dirs = "7"
+rfd = { version = "0.18", default-features = false, features = ["gtk3"] }
 tokio = { version = "1", features = ["rt", "net", "time", "sync", "io-util"] }
-toml = { version = "1", default-features = false, features = ["parse", "serde", "std"] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
