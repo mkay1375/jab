@@ -539,6 +539,7 @@ it('lifts only the moved card into a collapsed count and tolerates a queued scro
   expect(clone).toHaveBeenCalledTimes(1);
   const [flight] = f.playbacks;
   expect(flight.element.classList.contains('card-motion-ghost')).toBe(true);
+  expect(flight.element.dataset.highlightKey).toBeUndefined();
   expect(flight.frames.at(-1)).toMatchObject({
     transform: 'translate(500px,103px) scale(0.1)',
     opacity: 0,

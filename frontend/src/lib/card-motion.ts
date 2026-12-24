@@ -156,6 +156,8 @@ export function createCardMotion(
   ) {
     const ghost = before.element.cloneNode(true) as HTMLElement;
     stripIdentity(ghost);
+    delete ghost.dataset.highlightKey;
+    delete ghost.dataset.dragTask;
     ghost.classList.add('card-motion-ghost');
     ghost.classList.remove(
       'task-highlight-complete',

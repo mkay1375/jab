@@ -639,9 +639,14 @@ export function BoardApp() {
         const key = projectKey(entry.task);
         if (projects.isCollapsed('open', key)) projects.toggle('open', key);
         requestAnimationFrame(() => {
-          const card = boardRoot.current?.querySelector<HTMLElement>(
-            '[data-drag-task="' + CSS.escape(entryKey(entry)) + '"]',
+          const cards = boardRoot.current?.querySelectorAll<HTMLElement>(
+            '#lane-open [data-drag-task]',
           );
+          const card =
+            cards &&
+            Array.from(cards).find(
+              (node) => node.dataset.dragTask === entryKey(entry),
+            );
           card?.classList.add('todo-arrival');
           card?.scrollIntoView?.({
             block: 'nearest',
