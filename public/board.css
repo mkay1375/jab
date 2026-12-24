@@ -28,7 +28,7 @@ select option{background:var(--surface);color:var(--ink)}
 @supports (appearance:base-select) and selector(select::picker(select)){
   select,select::picker(select){appearance:base-select}
   select{align-items:center;gap:8px}
-  select::picker-icon{content:"";width:12px;height:8px;flex-shrink:0;margin-inline-start:auto;background:currentColor;mask:url("/select-chevron.svg") center/contain no-repeat;color:var(--muted)}
+  select::picker-icon{content:"";width:12px;height:8px;flex-shrink:0;padding:0;margin:0;margin-inline-start:auto;background:currentColor;mask:url("/select-chevron.svg") center/contain no-repeat;color:var(--muted)}
   select:open::picker-icon{transform:rotate(180deg);color:var(--accent)}
   select:open{border-color:var(--accent)}
   select::picker(select){
