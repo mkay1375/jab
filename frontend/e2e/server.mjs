@@ -264,6 +264,8 @@ export async function startFixtureServer(port = 4199) {
         return json(briefingRequest(board, reports, url.pathname, data));
       }
       if (url.pathname === '/api/board') return json(board);
+      if (url.pathname === '/api/browse-folder')
+        return json('/workspace/design lab');
       if (url.pathname === '/api/projects')
         return json([
           {
@@ -322,6 +324,7 @@ export async function startFixtureServer(port = 4199) {
               note,
               instanceId,
               cwd,
+              browsed: data.browsed,
               status: 'draft',
             };
             if (draft) Object.assign(draft, fields);

@@ -111,13 +111,28 @@
   overflow: hidden;
 }
 @supports (appearance: base-select) and selector(select::picker(select)) {
+  .todo-destination .todo-browse {
+    margin-top: 4px;
+    border-top: 1px solid var(--line);
+    border-radius: 0 0 5px 5px;
+    color: var(--accent);
+    font-weight: 600;
+  }
   .todo-destination .form-field select {
     display: flex;
   }
 }
 .todo-path {
+  gap: 6px;
   margin: -13px 0 12px;
   justify-content: space-between;
+}
+.todo-path > span {
+  flex: 1;
+  min-width: 0;
+}
+.todo-path button {
+  flex-shrink: 0;
 }
 .todo-dialog .form-hint {
   color: var(--amber);
