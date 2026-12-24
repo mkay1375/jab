@@ -20,6 +20,8 @@ pub(crate) enum TodoChange {
         #[serde(default)]
         title: String,
         instance_id: String,
+        #[serde(default)]
+        model: String,
         cwd: String,
         #[serde(default)]
         browsed: bool,
@@ -58,7 +60,7 @@ pub(super) struct Handoff {
     prepare: fn(&[Value], &Value, &str, bool) -> Result<()>,
     require_empty: fn(&Value, &str, &str) -> Result<()>,
     prepare_wake: fn(&[Value], &Value) -> Result<()>,
-    create: fn(&Value, &str, &str, handoff::Created) -> Result<String>,
+    create: fn(&Value, &str, &str, &str, handoff::Created) -> Result<String>,
     queue: fn(&Value, &str, &str, &str, &str, handoff::Reserve) -> Result<()>,
     wake: fn(&Value, &str) -> Result<()>,
     open: fn(&Value, &str) -> Result<()>,
@@ -86,6 +88,7 @@ impl Engine {
                 id,
                 title,
                 instance_id,
+                model,
                 cwd,
                 browsed,
                 prompt,
@@ -102,6 +105,10 @@ impl Engine {
                         && b.store.row(&id)?.is_none()
                         && previous.as_ref().is_none_or(|d| d.status == Status::Draft),
                     "Conflict: this Todo can no longer be edited."
+                );
+                ensure!(
+                    model.is_empty() || crate::briefing::valid_model(&model),
+                    "Invalid model ID."
                 );
                 let title = title.trim();
                 ensure!(valid(title, 240), "Enter a title up to 240 characters.");
@@ -143,6 +150,7 @@ impl Engine {
                     saved_at: Some(now()),
                     preview: title.is_empty().then(|| drafts::preview(&prompt)),
                     instance_id,
+                    model,
                     project: picked.project,
                     cwd,
                     note: note.trim().into(),
@@ -263,6 +271,7 @@ impl Engine {
                         &p,
                         &d.cwd,
                         &d.title,
+                        &d.model,
                         Arc::new(move |thread| engine.record_thread(&key, attempt, thread)),
                     )?
                 };

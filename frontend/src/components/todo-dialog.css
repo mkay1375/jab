@@ -34,7 +34,7 @@
   grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
   gap: 12px;
 }
-.todo-destination select {
+.todo-dialog select {
   white-space: nowrap;
   text-overflow: ellipsis;
   overflow: hidden;
@@ -47,7 +47,7 @@
     color: var(--accent);
     font-weight: 600;
   }
-  .todo-destination .form-field select {
+  .todo-dialog .form-field select {
     display: flex;
   }
 }

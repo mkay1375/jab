@@ -17,6 +17,7 @@ mod period;
 mod report;
 #[cfg(test)]
 mod tests;
+pub(crate) use codex::valid_model;
 pub use history::{history, regroup, GroupEdit};
 pub use models::{models, ModelRequest};
 pub use period::Generation;

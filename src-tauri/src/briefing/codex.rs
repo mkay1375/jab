@@ -52,7 +52,7 @@ pub(super) struct Answer {
     pub model: Option<String>,
 }
 
-pub(super) fn valid_model(slug: &str) -> bool {
+pub(crate) fn valid_model(slug: &str) -> bool {
     slug.len() <= 120
         && slug
             .as_bytes()

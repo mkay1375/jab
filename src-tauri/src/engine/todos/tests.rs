@@ -27,10 +27,11 @@ const FAKE: Handoff = Handoff {
         assert_eq!(p["id"], "demo");
         Ok(())
     },
-    create: |p, cwd, title, created| {
+    create: |p, cwd, title, model, created| {
         assert_eq!(p["id"], "demo");
         assert_eq!(cwd, CWD);
         assert_eq!(title, "Review request");
+        assert!(model.is_empty());
         created(THREAD)?;
         Ok(THREAD.into())
     },
@@ -93,7 +94,7 @@ fn wake(e: &Arc<Engine>) -> Result<Value> {
     e.todo(
         TodoChange::Wake { id: ID.into() },
         &Handoff {
-            create: |_, _, _, _| panic!("must not create another thread"),
+            create: |_, _, _, _, _| panic!("must not create another thread"),
             queue: |_, _, _, _, _, _| panic!("must not resubmit"),
             ..FAKE
         },
@@ -157,7 +158,7 @@ fn reserves_before_io_then_links_exact_session_atomically() -> Result<()> {
     let queued = send(
         &e,
         &Handoff {
-            create: |p, cwd, title, created| {
+            create: |p, cwd, title, model, created| {
                 let e = OWNER.get().unwrap().upgrade().unwrap();
                 let b = e.state.try_lock().unwrap();
                 merge(&b, 0, Some(0), "Activity unavailable")?;
@@ -170,7 +171,7 @@ fn reserves_before_io_then_links_exact_session_atomically() -> Result<()> {
                     .unwrap_err()
                     .to_string()
                     .starts_with("Conflict:"));
-                (FAKE.create)(p, cwd, title, created)
+                (FAKE.create)(p, cwd, title, model, created)
             },
             queue: |p, cwd, thread, id, prompt, reserve| {
                 let e = OWNER.get().unwrap().upgrade().unwrap();
@@ -350,7 +351,7 @@ fn naming_failure_keeps_the_chat_and_only_queues_once_after_restart() -> Result<
     let saved = send(
         &e,
         &Handoff {
-            create: |_, _, _, created| {
+            create: |_, _, _, _, created| {
                 created(THREAD)?;
                 anyhow::bail!("Could not name this chat")
             },
@@ -376,7 +377,7 @@ fn naming_failure_keeps_the_chat_and_only_queues_once_after_restart() -> Result<
     let sent = queue(
         &e,
         &Handoff {
-            create: |_, _, _, _| panic!("must reuse the same thread"),
+            create: |_, _, _, _, _| panic!("must reuse the same thread"),
             ..FAKE
         },
     )?;
@@ -574,7 +575,7 @@ fn fresh_reservation_rejects_an_existing_session_owner() -> Result<()> {
     send(
         &e,
         &Handoff {
-            create: |_, _, _, created| {
+            create: |_, _, _, _, created| {
                 created(THREAD)?;
                 anyhow::bail!("Naming failed")
             },
@@ -673,7 +674,7 @@ fn untitled_drafts_use_a_bounded_preview_until_codex_names_the_thread() -> Resul
     send(
         &e,
         &Handoff {
-            create: |_, _, title, created| {
+            create: |_, _, title, _, created| {
                 assert_eq!(title, "");
                 created(THREAD)?;
                 Ok(THREAD.into())
@@ -724,5 +725,32 @@ fn picked_folder_is_scoped_to_one_draft_and_destination() -> Result<()> {
     assert!(save_picked(ID, "other", cwd).is_err());
     save(&e, ID)?;
     assert!(!Draft::find(&e.lock(), ID)?.browsed);
+    Ok(())
+}
+
+#[test]
+fn saved_model_is_validated_and_used_after_reopening() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let mut fields = json!({"action":"save","id":ID,"instanceId":"demo","cwd":CWD,
+        "prompt":PROMPT,"model":"--invalid"});
+    assert!(request(&e, "todo", fields.clone()).is_err());
+    fields["model"] = json!("demo-large");
+    let snap = request(&e, "todo", fields)?;
+    assert_eq!(snap["drafts"][0]["model"], "demo-large");
+    drop(e);
+    let e = open(dir.path())?;
+    send(
+        &e,
+        &Handoff {
+            create: |_, _, _, model, created| {
+                assert_eq!(model, "demo-large");
+                created(THREAD)?;
+                Ok(THREAD.into())
+            },
+            ..FAKE
+        },
+    )?;
+    assert!(Draft::find(&e.lock(), ID)?.status == Status::Queued);
     Ok(())
 }

@@ -240,9 +240,15 @@ fn thread_id(id: &str) -> Result<&str> {
 pub type Created = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
 
 #[cfg(target_os = "macos")]
-pub fn create(profile: &Value, cwd: &str, title: &str, created: Created) -> Result<String> {
+pub fn create(
+    profile: &Value,
+    cwd: &str,
+    title: &str,
+    model: &str,
+    created: Created,
+) -> Result<String> {
     let cli = verified_cli()?;
-    Helper::new(profile, cwd, &cli)?.create(cwd, title, created)
+    Helper::new(profile, cwd, &cli)?.create(cwd, title, model, created)
 }
 
 pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;
@@ -311,8 +317,11 @@ impl Helper {
         })
     }
 
-    fn create(self, cwd: &str, title: &str, created: Created) -> Result<String> {
-        let start = json!({"cwd": cwd, "ephemeral":false});
+    fn create(self, cwd: &str, title: &str, model: &str, created: Created) -> Result<String> {
+        let mut start = json!({"cwd": cwd, "ephemeral":false});
+        if !model.is_empty() {
+            start["model"] = json!(model);
+        }
         let title = title.to_owned();
         self.run(move |client| {
             let response = client.call("thread/start", &start)?;
