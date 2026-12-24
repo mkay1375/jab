@@ -378,7 +378,8 @@ it('does no snapshot cloning, geometry reads, or style reads during repeated scr
     .forEach((controller) =>
       (controller as ReturnType<typeof createTaskTextMotion>).update(),
     );
-  expect(clone).toHaveBeenCalledTimes(300);
+  // Only title and note snapshots, no full card copies.
+  expect(clone).toHaveBeenCalledTimes(200);
   clone.mockClear();
   geometry.mockClear();
   style.mockClear();
@@ -515,4 +516,52 @@ it('does not clone or read computed styles for reduced-motion, hidden, collapsed
   card.querySelector('h3')!.textContent = 'Updated title';
   motion.update();
   expect(playbacks).toHaveLength(2);
+});
+
+it('lifts only the moved card into a collapsed count and tolerates a queued scroll', () => {
+  const f = boardFixture();
+  const clone = vi.spyOn(f.card, 'cloneNode');
+  const lane = f.second.closest('.lane')!;
+  lane.classList.add('column-collapsed');
+  const count = document.createElement('span');
+  count.className = 'lane-count';
+  lane.prepend(count);
+  const target = { left: 500, top: 100, width: 30, height: 20 };
+  vi.spyOn(count, 'getBoundingClientRect').mockImplementation(
+    () => ({ ...target }) as DOMRect,
+  );
+  f.motion.update('all', 'open');
+  f.motion.update('all', 'open');
+  expect(clone).not.toHaveBeenCalled();
+  f.second.hidden = true;
+  f.second.append(f.card);
+  f.motion.update('all', 'later');
+  expect(clone).toHaveBeenCalledTimes(1);
+  const [flight] = f.playbacks;
+  expect(flight.element.classList.contains('card-motion-ghost')).toBe(true);
+  expect(flight.element.dataset.highlightKey).toBeUndefined();
+  expect(flight.frames.at(-1)).toMatchObject({
+    transform: 'translate(500px,103px) scale(0.1)',
+    opacity: 0,
+  });
+  document.dispatchEvent(new Event('scroll'));
+  expect(flight.element.isConnected).toBe(true);
+  flight.animation.onfinish?.();
+  expect(flight.element.isConnected).toBe(false);
+  expect(f.playbacks.at(-1)?.element).toBe(count);
+});
+
+it('does not fly a card when its own column folds', () => {
+  const f = boardFixture();
+  f.motion.update('all', 'open');
+  const lane = f.first.closest('.lane')!;
+  lane.classList.add('column-collapsed');
+  const count = document.createElement('span');
+  count.className = 'lane-count';
+  lane.prepend(count);
+  vi.spyOn(count, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(100, 50, 24, 20),
+  );
+  f.motion.update('all', 'other-update');
+  expect(f.playbacks).toHaveLength(0);
 });

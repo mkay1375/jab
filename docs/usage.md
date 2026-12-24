@@ -152,6 +152,10 @@ Cards moving between expanded columns lift slightly, follow a shallow arc, and l
 
 Click a column header to collapse it into a narrow vertical rail. Its name, task count, and attention count stay visible while the other columns share the freed width. Click the rail to reopen it. **Focus Open** collapses the other columns; **Expand all** restores them. Column layout is saved in the local board database. The latest saved change wins. On the first visit after upgrading, the app seeds the shared layout from its existing preference; otherwise On Hold and Resolved start collapsed. On smaller screens, scroll the columns horizontally.
 
+When a visible card moves into a collapsed column, it shrinks toward the task count and the column stays closed. Turn on Reduce Motion in your system settings to skip the animation.
+
+![A task moving from Open toward the collapsed Resolved column](images/collapsed-card-flight.png)
+
 Each lane groups chats by project and sorts projects alphabetically. The project name appears once and opens the main Git checkout, even for chats in linked worktrees. The selected project's folder line also shows only that main folder; each chat's Terminal action still opens its own working folder.
 
 Attached chats appear in a **Child threads** count badge on the parent card and list row. Open the badge to see child activity and open a child in Codex. A blue dot means a child is running. An amber dot takes priority when a child needs attention. Search includes child titles. Only the parent counts toward lane totals.

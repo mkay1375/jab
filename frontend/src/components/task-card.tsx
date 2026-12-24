@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from '@tanstack/react-query';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Sparkles } from 'lucide-react';
 import {
@@ -9,7 +10,14 @@ import {
 import { getColumns } from '../lib/columns.ts';
 import './task-column.css';
 import { CardTags, TagPicker } from './task-tags.tsx';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  memo,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { taskClickActions } from '../../../public/card-click.js';
 import { useTaskTextMotion } from '../lib/card-motion.ts';
 import { projectLabel } from '../../../public/board-model.js';
@@ -143,7 +151,36 @@ function OriginIcon({ disabled }: { disabled: boolean }) {
   );
 }
 
-export function TaskCard({
+// A snapshot also includes unrelated tasks, sync timestamps and layout settings.
+// Compare the data consumed by this row. Clocks and tag controls subscribe separately.
+function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
+  const id = a.entry.task.id;
+  const left = a.actions;
+  const right = b.actions;
+  return (
+    a.cardClick === b.cardClick &&
+    a.highlight === b.highlight &&
+    a.onOpenDetails === b.onOpenDetails &&
+    a.onEditingChange === b.onEditingChange &&
+    a.board.instances === b.board.instances &&
+    a.board.columns === b.board.columns &&
+    a.board.autoResolve === b.board.autoResolve &&
+    left.pending.get(id) === right.pending.get(id) &&
+    left.moveErrors.get(id) === right.moveErrors.get(id) &&
+    left.autoPending.has(id) === right.autoPending.has(id) &&
+    left.cancelPending.has(id) === right.cancelPending.has(id) &&
+    left.terminalPending.has(id) === right.terminalPending.has(id) &&
+    left.notify === right.notify &&
+    left.moveTask === right.moveTask &&
+    left.editTask === right.editTask &&
+    left.openTerminal === right.openTerminal &&
+    left.setAutoResolve === right.setAutoResolve &&
+    left.cancelAutoResolve === right.cancelAutoResolve &&
+    replaceEqualDeep(a.entry, b.entry) === a.entry
+  );
+}
+
+export const TaskCard = memo(function TaskCard({
   entry,
   board,
   cardClick,
@@ -427,9 +464,9 @@ export function TaskCard({
       </>
     </li>
   );
-}
+}, sameSurface);
 
-export function TaskListEntry({
+export const TaskListEntry = memo(function TaskListEntry({
   entry,
   board,
   cardClick,
@@ -575,4 +612,4 @@ export function TaskListEntry({
       </>
     </div>
   );
-}
+}, sameSurface);

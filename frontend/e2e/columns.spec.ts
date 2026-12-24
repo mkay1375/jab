@@ -207,3 +207,54 @@ test('expanded columns fit project cards after text reflows', async ({
   });
   expect(Math.abs(trailingSpace)).toBeLessThan(1);
 });
+
+test('flies a resolved card to the folded rail and respects reduced motion', async ({
+  page,
+}) => {
+  const lane = page.locator('#lane-resolved');
+  const toggle = lane.locator('.column-toggle');
+  await page.evaluate(() => {
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (frames, options) {
+      const animation = animate.call(this, frames, options);
+      if (
+        this.classList.contains('card-motion-ghost') ||
+        animation.id === 'board-layout'
+      ) {
+        animation.pause();
+        animation.currentTime = 80;
+      }
+      return animation;
+    };
+  });
+  await toggle.click();
+  const layout = await lane.evaluate((el) =>
+    el.getAnimations().map((a) => a.id),
+  );
+  expect(layout).toContain('board-layout');
+  await toggle.evaluate((el) => (el as HTMLElement).click());
+  await page.evaluate(() =>
+    document
+      .getAnimations()
+      .filter((a) => a.id === 'board-layout')
+      .forEach((a) => a.finish()),
+  );
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await page
+    .locator('#lane-open [aria-label^="Mark as resolved: Review"]')
+    .click();
+  const ghost = page.locator('.card-motion-ghost');
+  await expect(ghost).toBeVisible();
+  expect(
+    await ghost.evaluate((el) => el.getBoundingClientRect().left),
+  ).toBeGreaterThan(
+    await page
+      .locator('#lane-open')
+      .evaluate((el) => el.getBoundingClientRect().left),
+  );
+  await expect(ghost).toHaveCount(0);
+  await expect(lane.locator('.lane-count')).toHaveText('2');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await toggle.click();
+  expect(await lane.evaluate((el) => el.getAnimations().length)).toBe(0);
+});
