@@ -74,6 +74,22 @@ fn db(profile: &Value, prefix: &str) -> Result<Option<Connection>> {
     Ok(Some(conn))
 }
 
+pub fn project_roots(profile: &Value) -> Result<Vec<(String, Option<String>)>> {
+    let Some(state) = db(profile, "state_")? else {
+        return Ok(vec![]);
+    };
+    // Older Codex versions only saved projects in global state.
+    if !state.table_exists(None, "project_roots")? || !state.table_exists(None, "projects")? {
+        return Ok(vec![]);
+    }
+    let mut query = state.prepare(
+        "SELECT r.path, p.name FROM project_roots r JOIN projects p ON p.id = r.project_id
+         WHERE typeof(r.path) = 'text' ORDER BY p.id, r.path",
+    )?;
+    let rows = query.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
 pub fn project_activity(profile: &Value) -> Result<Vec<(String, i64)>> {
     let Some(state) = db(profile, "state_")? else {
         return Ok(vec![]);

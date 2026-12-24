@@ -347,3 +347,41 @@ test('a custom Todo model survives a missing instance catalog', async ({
   await lane.getByRole('button', { name: /Edit Todo/ }).click();
   await expect(custom).toHaveValue('demo/model-1');
 });
+
+test('Search and New Todo show the same current projects for an instance', async ({
+  page,
+}) => {
+  const names = ['Atlas'];
+  await page.route('**/api/projects?*', async (route) => {
+    const id = new URL(route.request().url()).searchParams.get('instanceId');
+    await route.fulfill({
+      json: (id === 'work' ? names : ['Personal']).map((name) => ({
+        name,
+        path: '/workspace/' + name.toLowerCase(),
+        environmentId: id,
+      })),
+    });
+  });
+  const lane = await openTodos(page);
+  const search = page.locator('#project-results small');
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.locator('#project-instance').selectOption('work');
+  await expect(search).toHaveText(['/workspace/atlas']);
+  await page.keyboard.press('Escape');
+  names.push('Beacon', 'Atlas', 'Cedar');
+  await lane.getByRole('button', { name: 'New Todo' }).click();
+  await page
+    .locator('.todo-dialog')
+    .getByRole('combobox', { name: 'Codex instance' })
+    .selectOption('work');
+  const projects = page.locator('#todo-project option[value^="/"]');
+  await expect(projects).toHaveText(['Atlas', 'Beacon', 'Cedar']);
+  const paths = await projects.evaluateAll((options) =>
+    options.map((option) => option.getAttribute('value')!),
+  );
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Discard changes' }).click();
+  await page.keyboard.press('ControlOrMeta+k');
+  await page.locator('#project-instance').selectOption('work');
+  await expect(search).toHaveText(paths);
+});
