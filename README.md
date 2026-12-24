@@ -6,17 +6,17 @@ A native macOS, Windows and Linux board for Codex chats and GitHub pull requests
 
 ## Features
 
-- **[Todos](docs/usage.md#todos)** — Save prompts locally. On macOS, start a Todo in a selected Codex Desktop instance and continue in the same chat.
-- **[Read-only MCP](docs/mcp.md)** — Let Codex search selected projects, inspect tasks and optionally read notes, conversation history and saved briefings.
-- **[Daily briefing](docs/usage.md#daily-briefing)** — Catch up since your last briefing or choose dates. Codex groups related projects, summarizes changes and highlights decisions that need your input.
 - 📋 **Task tracking** — Group chats by project and move tasks between Open, On Hold and Resolved. [See lane controls](docs/images/card-drag-light.png).
-- 🖥️ **Multiple Codex instances** — Follow work across profiles including individually selected WSL distributions.
+- 📝 **[Todos](docs/usage.md#todos)** — Save prompts locally. On macOS, start a Todo in a selected Codex Desktop instance and continue in the same chat.
 - ⚡ **Live updates** — See running tasks, completed turns, failures and requests for input. Opt in to private desktop alerts when tasks stop running.
-- 🔗 **GitHub PRs** — Match pull requests automatically, review [suggested links](docs/images/pr-suggestions-dark.jpg) or link a PR manually.
-- ✅ **Auto-resolution** — Resolve short completed tasks and closed or merged PRs after a configurable countdown. Cancel a countdown to keep the task open. Use the clock icon to override the board default for one task, then **Use Settings** in task details to restore it.
 - 🔎 **Search and filters** — Narrow results by project, profile, date or attention. Switch between Board and List views.
 - 💬 **Chat details** — Read transcripts, rename tasks and [add searchable notes](docs/images/compact-notes-editor-dark.jpg) without changing the underlying conversation.
+- 🔗 **GitHub PRs** — Match pull requests automatically, review [suggested links](docs/images/pr-suggestions-dark.jpg) or link a PR manually.
+- ✅ **Auto-resolution** — Resolve short completed tasks and closed or merged PRs after a configurable countdown. Cancel a countdown to keep the task open. Use the clock icon to override the board default for one task, then **Use Settings** in task details to restore it.
+- 📰 **[Daily briefing](docs/usage.md#daily-briefing)** — Catch up since your last briefing or choose dates. Codex groups related projects, summarizes changes and highlights decisions that need your input.
+- 🖥️ **Multiple Codex instances** — Follow work across profiles including individually selected WSL distributions.
 - 💻 **Terminal access** — Open Terminal in a task’s working directory, including its worktree.
+- 🔌 **[Read-only MCP](docs/mcp.md)** — Let Codex search selected projects, inspect tasks and optionally read notes, conversation history and saved briefings.
 - 🏠 **Local storage** — Keep settings, notes and task state in a private SQLite database on your computer.
 
 ## Getting started
