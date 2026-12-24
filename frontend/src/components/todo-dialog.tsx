@@ -1,5 +1,4 @@
 import { invoke } from '@tauri-apps/api/core';
-import { ListTodo, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { post, request } from '../lib/api.ts';
 import { desktop } from '../lib/desktop.ts';
@@ -12,8 +11,7 @@ import './todo-dialog.css';
 
 interface Props {
   board: Pick<BoardSnapshot, 'drafts' | 'instances' | 'tasks'>;
-  open: boolean;
-  onClose: () => void;
+  notify: (message: string) => void;
   applyBoard: (board: BoardSnapshot) => void;
   instanceId?: string;
   cwd?: string | null;
@@ -40,7 +38,7 @@ function newId() {
   ).join('');
 }
 
-function destination(instance: Instance, instances: Instance[]) {
+export function destination(instance: Instance, instances: Instance[]) {
   const name = instanceLabel(instance);
   if (
     !instances.some(
@@ -51,7 +49,10 @@ function destination(instance: Instance, instances: Instance[]) {
   return name + ' · ' + (instance.profile || instance.home || instance.id);
 }
 
-function unavailable(instance: Instance | undefined, supported: boolean) {
+export function unavailable(
+  instance: Instance | undefined,
+  supported: boolean,
+) {
   if (!instance?.enabled) return 'Choose an enabled Codex instance.';
   if (instance.distro) return 'Starting Todos from WSL is unavailable.';
   if (!supported) return 'Starting Todos requires Codex Desktop on macOS.';
@@ -60,10 +61,9 @@ function unavailable(instance: Instance | undefined, supported: boolean) {
   return '';
 }
 
-export function TodoDialog({
+export function useTodos({
   board,
-  open,
-  onClose,
+  notify,
   applyBoard,
   instanceId,
   cwd,
@@ -76,7 +76,7 @@ export function TodoDialog({
   const pending = useRef(false);
   const dirty = useRef(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const drafts = board.drafts ?? [];
+
   const selected = board.instances.find(
     (i) => i.enabled && i.id === instanceId,
   );
@@ -92,14 +92,11 @@ export function TodoDialog({
       setConfirmDiscard((value) => !value);
       return;
     }
-    if (page) return back();
-    setStarted(undefined);
-    setError('');
-    onClose();
+    back();
   };
-  const dialog = useNativeDialog(open, close, !busy);
+  const dialog = useNativeDialog(!!page, close, !busy);
   useEffect(() => {
-    if (!open || !desktop) return;
+    if (!desktop) return;
     let active = true;
     void invoke<{ os: string; desktop: boolean }>('capabilities').then(
       (caps) => {
@@ -112,7 +109,7 @@ export function TodoDialog({
     return () => {
       active = false;
     };
-  }, [open]);
+  }, []);
 
   async function run(work: () => Promise<void>) {
     if (pending.current) return;
@@ -124,9 +121,10 @@ export function TodoDialog({
       await work();
     } catch (reason) {
       setStarted(undefined);
-      setError(
-        reason instanceof Error ? reason.message : 'Could not update Todos.',
-      );
+      const message =
+        reason instanceof Error ? reason.message : 'Could not update Todos.';
+      if (page) setError(message);
+      else notify(message);
     } finally {
       pending.current = false;
       setBusy(false);
@@ -145,9 +143,12 @@ export function TodoDialog({
       });
     });
   }
-  function change(action: 'delete' | 'send' | 'queue' | 'wake', todo: Todo) {
+  function change(
+    action: 'delete' | 'send' | 'queue' | 'wake' | 'open',
+    todo: Todo,
+  ) {
     return run(async () => {
-      if (action !== 'delete') setStarted(todo.id);
+      if (action !== 'delete' && action !== 'open') setStarted(todo.id);
       const updated = await request<BoardSnapshot>(
         '/api/todo',
         post({ action, id: todo.id }),
@@ -181,261 +182,86 @@ export function TodoDialog({
         view: 'View Todo',
         delete: 'Delete Todo?',
       }[page.kind]
-    : 'Todos';
-  const launch = started && board.tasks.find((t) => t.id === started);
-  return (
-    <dialog
-      {...dialog}
-      className="todo-dialog"
-      aria-labelledby="todo-heading"
-      onChangeCapture={() => {
-        dirty.current = true;
-      }}
-    >
-      <header className="dialog-head">
-        <h2 id="todo-heading">{title}</h2>
-        {!page && (
-          <Button variant="primary" disabled={busy} onClick={create}>
-            <Icon name="plus" />
-            New Todo
-          </Button>
-        )}
-        <Button
-          variant="icon"
-          aria-label={page ? 'Back to Todos' : 'Close Todos'}
-          onClick={close}
-          disabled={busy}
-        >
-          <Icon name="close" />
-        </Button>
-      </header>
-      {error && (
-        <p role="alert" className="todo-error">
-          {error}
-        </p>
-      )}
-      {page?.kind === 'delete' ? (
-        <>
-          <div className="dialog-body">
-            Delete “{page.todo.title}” from JAB?
-            {page.todo.status === 'created' &&
-              ' The empty chat will stay in Codex.'}
-            {['queued', 'uncertain', 'review'].includes(page.todo.status) &&
-              ' This won’t cancel queued or running work in Codex.'}
-          </div>
-          <footer className="dialog-footer">
-            <Button disabled={busy} onClick={back}>
-              Cancel
-            </Button>
-            <Button
-              className="warning"
-              disabled={busy}
-              onClick={() => void change('delete', page.todo)}
-            >
-              Delete Todo
-            </Button>
-          </footer>
-        </>
-      ) : page ? (
-        <TodoEditor
-          page={page}
-          instances={board.instances}
-          busy={busy}
-          supported={supported}
-          back={close}
-          discard={confirmDiscard ? back : undefined}
-          save={(fields) =>
-            run(async () => {
-              applyBoard(
-                await request<BoardSnapshot>(
-                  '/api/todo',
-                  post({ action: 'save', ...fields }),
-                ),
-              );
-              back();
-            })
-          }
-        />
-      ) : (
-        <>
-          {launch && (
-            <p role="status" className="todo-success">
-              <Icon name="check" />“{launch.title}” is on the task board.
-            </p>
-          )}
-          {drafts.length ? (
-            <ul className="todo-list">
-              {drafts.map((todo) => (
-                <TodoRow
-                  key={todo.id}
-                  todo={
-                    busy && started === todo.id
-                      ? { ...todo, status: 'sending' }
-                      : todo
-                  }
-                  instances={board.instances}
-                  supported={supported}
-                  busy={busy}
-                  onEdit={() => void edit(todo)}
-                  onDelete={() => {
-                    setError('');
-                    setPage({ kind: 'delete', todo });
-                  }}
-                  onOpen={() =>
-                    void run(async () => {
-                      applyBoard(
-                        await request<BoardSnapshot>(
-                          '/api/todo',
-                          post({ action: 'open', id: todo.id }),
-                        ),
-                      );
-                    })
-                  }
-                  onStart={() =>
-                    void change(
-                      todo.status === 'draft'
-                        ? 'send'
-                        : todo.status === 'created'
-                          ? 'queue'
-                          : 'wake',
-                      todo,
-                    )
-                  }
-                />
-              ))}
-            </ul>
-          ) : (
-            <div className="todo-empty">
-              <ListTodo size={30} aria-hidden="true" />
-              <h3>No saved Todos</h3>
-              <p>
-                Save a prompt here, then start it in Codex when you’re ready.
-              </p>
-            </div>
-          )}
-        </>
-      )}
-    </dialog>
-  );
-}
-
-function TodoRow({
-  todo,
-  instances,
-  supported,
-  busy,
-  onEdit,
-  onDelete,
-  onOpen,
-  onStart,
-}: {
-  todo: Todo;
-  instances: Instance[];
-  supported: boolean;
-  busy: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-  onOpen: () => void;
-  onStart: () => void;
-}) {
-  const instance = instances.find((row) => row.id === todo.instanceId);
-  const reason = unavailable(instance, supported);
-  const draft = todo.status === 'draft';
-  const created = todo.status === 'created';
-  const sending = todo.status === 'sending';
-  const inspect = draft ? 'Edit Todo' : 'View Todo';
-  return (
-    <li aria-label={todo.title}>
-      <div className="todo-row">
-        <div className="todo-summary">
-          <h3 dir="auto">{todo.title}</h3>
-          <p>
-            {instance ? destination(instance, instances) : 'Removed instance'} ·{' '}
-            {todo.cwd}
-          </p>
-        </div>
-        <div className="todo-actions">
+    : '';
+  return {
+    busy,
+    started,
+    supported,
+    create,
+    edit,
+    remove: (todo: Todo) => setPage({ kind: 'delete', todo }),
+    change,
+    modal: (
+      <dialog
+        {...dialog}
+        className="todo-dialog"
+        aria-labelledby="todo-heading"
+        onChangeCapture={() => {
+          dirty.current = true;
+        }}
+      >
+        <header className="dialog-head">
+          <h2 id="todo-heading">{title}</h2>
           <Button
             variant="icon"
+            aria-label="Close"
+            onClick={close}
             disabled={busy}
-            title={inspect}
-            aria-label={inspect}
-            onClick={onEdit}
           >
-            <Icon name={draft ? 'rename' : 'note'} />
+            <Icon name="close" />
           </Button>
-          <Button
-            variant="icon"
-            disabled={busy || sending}
-            title="Delete Todo"
-            aria-label="Delete Todo"
-            onClick={onDelete}
-          >
-            <Trash2 className="icon" aria-hidden="true" />
-          </Button>
-          {todo.openUrl && !draft && !reason && (
-            <Button
-              disabled={busy}
-              onClick={onOpen}
-              aria-label="Open in Codex"
-              title="Open in Codex"
-            >
-              <span className="todo-open-label">Open in Codex</span>
-              <Icon name="open" />
-            </Button>
-          )}
-          {todo.status !== 'review' && (
-            <Button
-              className="todo-start"
-              disabled={
-                busy ||
-                sending ||
-                !!reason ||
-                (!draft && !created && !todo.openUrl)
-              }
-              onClick={onStart}
-            >
-              <Icon
-                name={draft || created ? 'chatgpt' : 'refresh'}
-                className={sending ? 'spin' : ''}
-              />
-              {draft
-                ? 'Start in Codex'
-                : created
-                  ? 'Queue prompt'
-                  : sending
-                    ? 'Starting…'
-                    : 'Retry wake'}
-            </Button>
-          )}
-        </div>
-      </div>
-      {created && (
-        <p role="status">
-          Codex created the chat. Queue the prompt to start it in that same
-          chat.
-        </p>
-      )}
-      {todo.status === 'queued' && (
-        <p role="status">
-          Queued. The chat will appear on the board when Codex starts.
-        </p>
-      )}
-      {todo.status === 'review' && (
-        <p role="status">
-          This chat has activity, but delivery wasn’t confirmed. Check it in
-          Codex before deleting your saved prompt and note.
-        </p>
-      )}
-      {todo.status === 'uncertain' && (
-        <p role="status">
-          Check the chat in Codex. Retry wake won’t resend the prompt.
-        </p>
-      )}
-      {todo.error && <p role="alert">{todo.error}</p>}
-      {reason && <p>{reason}</p>}
-    </li>
-  );
+        </header>
+        {error && (
+          <p role="alert" className="todo-error">
+            {error}
+          </p>
+        )}
+        {page?.kind === 'delete' ? (
+          <>
+            <div className="dialog-body">
+              Delete “{page.todo.title || page.todo.preview}” from JAB?
+              {page.todo.status === 'created' &&
+                ' The empty chat will stay in Codex.'}
+              {['queued', 'uncertain', 'review'].includes(page.todo.status) &&
+                ' This won’t cancel queued or running work in Codex.'}
+            </div>
+            <footer className="dialog-footer">
+              <Button disabled={busy} onClick={back}>
+                Cancel
+              </Button>
+              <Button
+                className="warning"
+                disabled={busy}
+                onClick={() => void change('delete', page.todo)}
+              >
+                Delete Todo
+              </Button>
+            </footer>
+          </>
+        ) : page ? (
+          <TodoEditor
+            page={page}
+            instances={board.instances}
+            busy={busy}
+            supported={supported}
+            back={close}
+            discard={confirmDiscard ? back : undefined}
+            save={(fields) =>
+              run(async () => {
+                applyBoard(
+                  await request<BoardSnapshot>(
+                    '/api/todo',
+                    post({ action: 'save', ...fields }),
+                  ),
+                );
+                back();
+              })
+            }
+          />
+        ) : null}
+      </dialog>
+    ),
+  };
 }
 
 function TodoEditor({
@@ -489,11 +315,7 @@ function TodoEditor({
     names.add(p.name);
   }
   const valid =
-    !!project &&
-    fields.cwd.length <= 4096 &&
-    !!id &&
-    fields.title.trim() &&
-    fields.prompt.trim();
+    !!project && fields.cwd.length <= 4096 && !!id && fields.prompt.trim();
   return (
     <form
       onSubmit={(event) => {
@@ -503,7 +325,7 @@ function TodoEditor({
     >
       <fieldset disabled={busy || !!discard} className="dialog-body">
         <label className="form-field">
-          Title
+          Title <span className="optional-title">(optional)</span>
           <input
             autoFocus
             readOnly={view}
@@ -513,7 +335,7 @@ function TodoEditor({
               setFields({ ...fields, title: event.target.value })
             }
             dir="auto"
-            placeholder="What needs doing?"
+            placeholder="Leave blank to show a prompt preview"
           />
         </label>
         {view ? (
@@ -549,9 +371,23 @@ function TodoEditor({
                     ))}
                 </select>
               </label>
-              <label className="form-field">
-                Project
+              <div className="form-field">
+                <div className="todo-project-label">
+                  <label htmlFor="todo-project">Project</label>
+                  {id && (
+                    <Button
+                      variant="icon"
+                      title="Refresh projects"
+                      aria-label="Refresh projects"
+                      disabled={!projects && !failure}
+                      onClick={() => setRefresh((v) => v + 1)}
+                    >
+                      <Icon name="refresh" />
+                    </Button>
+                  )}
+                </div>
                 <select
+                  id="todo-project"
                   aria-label="Project"
                   value={project?.path ?? ''}
                   disabled={!projects?.length}
@@ -575,7 +411,7 @@ function TodoEditor({
                     </option>
                   ))}
                 </select>
-              </label>
+              </div>
             </div>
             <div className="todo-path">
               <span>
@@ -588,17 +424,6 @@ function TodoEditor({
                           fields.cwd
                         : ''))}
               </span>
-              {id && (
-                <Button
-                  variant="icon"
-                  title="Refresh projects"
-                  aria-label="Refresh projects"
-                  disabled={!projects && !failure}
-                  onClick={() => setRefresh((v) => v + 1)}
-                >
-                  <Icon name="refresh" />
-                </Button>
-              )}
             </div>
             {reason && <p className="form-hint">{reason}</p>}
           </>
@@ -618,7 +443,7 @@ function TodoEditor({
           />
         </label>
         <label className="form-field">
-          Private note
+          Note
           <textarea
             readOnly={view}
             rows={2}
