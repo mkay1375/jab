@@ -196,7 +196,8 @@ it('mounts the shell before data and waits for the server layout before seeding'
   await render();
   expect(el('#task-total').textContent).toMatch(/^2 tasks/);
   expect(fetch).not.toHaveBeenCalled();
-  expect(container.querySelector('#lane-todo')).toBeNull();
+  expect(el('#board').firstElementChild).toBe(el('#lane-todo'));
+  expect(container.querySelector('#rail [aria-label="Todos"]')).toBeNull();
   expect(el('#lane-later').classList.contains('column-collapsed')).toBe(true);
   await act(() => el('#mobile-menu').click());
   expect(
@@ -576,4 +577,27 @@ it('filters both views by chat origin and clears the filter when generated chats
   await render();
   expect(el('.origin-option')).toBeNull();
   expect(el('.list-entry').textContent).toBe('Review navigation');
+});
+
+it('finds an untitled draft through its repository folder and preview', async () => {
+  const board = snapshot();
+  const task = board.tasks[0];
+  task.repository = 'sample/project';
+  task.projectFolder = '/workspace/project';
+  board.drafts = [
+    {
+      id: 'draft',
+      title: '',
+      preview: 'Search keyboard shortcuts…',
+      note: '',
+      cwd: task.projectFolder,
+      instanceId: task.instanceId,
+      status: 'draft',
+    },
+  ];
+  data.board = board;
+  await render();
+  await act(() => el('[data-project="sample/project"]').click());
+  expect(el('#todo-count').textContent).toBe('1');
+  expect(el('#lane-todo').textContent).toContain('Search keyboard shortcuts…');
 });

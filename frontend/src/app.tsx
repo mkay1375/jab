@@ -1,4 +1,4 @@
-import { LayoutGrid, ListTodo, Sunrise } from 'lucide-react';
+import { LayoutGrid, Sunrise } from 'lucide-react';
 import { BriefingView } from './components/briefing.tsx';
 import { ManageButton, TagManager } from './components/tag-manager.tsx';
 import { ColumnMarker } from './components/task-column.tsx';
@@ -52,7 +52,8 @@ import type {
 import { Icon } from './components/icon.tsx';
 import { Button } from './components/ui/button.tsx';
 import { SettingsDialog } from './components/settings-dialog.tsx';
-import { TodoDialog } from './components/todo-dialog.tsx';
+import { TodoLane } from './components/todo-lane.tsx';
+import { filterTodos } from './lib/todo-view.ts';
 import { ProjectFinder } from './components/project-finder.tsx';
 import {
   StatusFilter,
@@ -341,7 +342,6 @@ export function BoardApp() {
     navigation.close();
     setBriefing(show);
   }
-  const [todosOpen, setTodosOpen] = useState(false);
   const [finderOpen, setFinderOpen] = useState(false);
   const [historyBusy, setHistoryBusy] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -596,6 +596,33 @@ export function BoardApp() {
         ),
     );
     priorSnapshot.current = board;
+    const started = previous?.drafts?.find(
+      (draft) =>
+        !board.drafts?.some((row) => row.id === draft.id) &&
+        board.tasks.some(
+          (task) =>
+            task.id === draft.id && task.instanceId === draft.instanceId,
+        ),
+    );
+    if (started && !dragging && !briefing && view === 'board') {
+      const entry = visible.find((item) => item.task.id === started.id);
+      if (entry?.lane === 'open') {
+        notify('Todo moved to Open.');
+        if (columns.collapsed.has('open')) columns.toggle('open');
+        const key = projectKey(entry.task);
+        if (projects.isCollapsed('open', key)) projects.toggle('open', key);
+        requestAnimationFrame(() => {
+          const card = boardRoot.current?.querySelector<HTMLElement>(
+            '[data-drag-task="' + CSS.escape(entryKey(entry)) + '"]',
+          );
+          card?.classList.add('todo-arrival');
+          card?.scrollIntoView?.({
+            block: 'nearest',
+            inline: navigation.mobile ? 'center' : 'nearest',
+          });
+        });
+      }
+    }
     if (resolved.length === 1)
       notify(
         resolved[0].codexGenerated
@@ -820,7 +847,13 @@ export function BoardApp() {
       );
     });
   }
-  const focusOpen = boardLanes.every(
+  const showTodos =
+    !shown.filters.attention &&
+    shown.filters.statuses === null &&
+    !shown.filters.tagIds?.length &&
+    !shown.filters.origin;
+  const layoutLanes = showTodos ? ['todo', ...boardLanes] : boardLanes;
+  const focusOpen = layoutLanes.every(
     (lane) => columns.collapsed.has(lane) === (lane !== 'open'),
   );
   const projectCount = new Set(visible.map((entry) => projectKey(entry.task)))
@@ -906,23 +939,6 @@ export function BoardApp() {
             >
               <Icon name="board" />
               Task board
-            </button>
-            <button
-              type="button"
-              className="nav-item"
-              aria-label="Todos"
-              aria-haspopup="dialog"
-              title="Todos"
-              disabled={!board}
-              onClick={() => {
-                drag.cancel();
-                navigation.close();
-                setTodosOpen(true);
-              }}
-            >
-              <ListTodo aria-hidden="true" className="icon" />
-              Todos
-              <span className="count">{board?.drafts?.length ?? 0}</span>
             </button>
             <button
               type="button"
@@ -1203,7 +1219,13 @@ export function BoardApp() {
                       id="search"
                       type="search"
                       aria-label="Search tasks"
-                      placeholder="Search tasks…"
+                      placeholder={
+                        navigation.mobile
+                          ? 'Search…'
+                          : shown.view === 'board' && showTodos
+                            ? 'Search tasks and Todos…'
+                            : 'Search tasks…'
+                      }
                       value={search}
                       onChange={(event) =>
                         changeFilters(() => setSearch(event.target.value))
@@ -1321,7 +1343,7 @@ export function BoardApp() {
                             aria-pressed={focusOpen}
                             onClick={() => {
                               drag.cancel();
-                              columns.focusOpen(boardLanes);
+                              columns.focusOpen(['todo', ...boardLanes]);
                               document
                                 .getElementById('lane-open')
                                 ?.scrollIntoView?.({
@@ -1396,6 +1418,7 @@ export function BoardApp() {
                           }}
                         >
                           <option value="">Choose a column…</option>
+                          {showTodos && <option value="todo">Todo</option>}
                           {definitions.map((c) => (
                             <option key={c.id} value={c.id}>
                               {c.name}
@@ -1462,6 +1485,22 @@ export function BoardApp() {
                 ref={boardRoot}
                 hidden={shown.view !== 'board' || noStatusMatches}
               >
+                {showTodos && shown.board && (
+                  <TodoLane
+                    board={shownBoard}
+                    rows={filterTodos(shownBoard, shown.filters, entries)}
+                    columns={columns}
+                    projects={projects}
+                    applyBoard={applyBoard}
+                    notify={notify}
+                    instanceId={instance || target?.instanceId}
+                    cwd={
+                      !instance || instance === target?.instanceId
+                        ? folder
+                        : undefined
+                    }
+                  />
+                )}
                 {boardLanes.map((lane, index) => {
                   const laneEntries = visible.filter(
                     (entry) => entry.lane === lane,
@@ -1481,7 +1520,7 @@ export function BoardApp() {
                         'lane' +
                         (shown.mobileLane === lane ? ' mobile-active' : '') +
                         (collapsed ? ' column-collapsed' : '') +
-                        (index === 0 ? ' first-visible' : '') +
+                        (!showTodos && index === 0 ? ' first-visible' : '') +
                         (index === boardLanes.length - 1 ? ' last-visible' : '')
                       }
                       id={'lane-' + lane}
@@ -1679,18 +1718,6 @@ export function BoardApp() {
         onPreferencesChange={preferences.onSaved}
         notify={notify}
       />
-      {board && (
-        <TodoDialog
-          board={board}
-          open={todosOpen}
-          onClose={() => setTodosOpen(false)}
-          applyBoard={applyBoard}
-          instanceId={instance || target?.instanceId}
-          cwd={
-            !instance || instance === target?.instanceId ? folder : undefined
-          }
-        />
-      )}
       <ProjectFinder
         instances={board?.instances || []}
         open={finderOpen}
