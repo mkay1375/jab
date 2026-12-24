@@ -1,6 +1,6 @@
 # Set up JAB
 
-Choose x64 or ARM64 for your processor. Download the matching package from [GitHub Releases](https://github.com/mkay1375/jab/releases/latest). Windows and Linux packages are unsigned. Quit JAB before upgrading and leave the local data directory in place.
+Choose x64 or ARM64 for your processor. Download the matching package from [GitHub Releases](https://github.com/mkay1375/jab/releases/latest). Windows and Linux packages are unsigned. Quit JAB before a manual upgrade and leave the local data directory in place.
 
 - On Windows 11 install WebView2 and run the matching per-user setup executable. Keep the included WSL helper next to the app.
 - On Ubuntu 22.04 or newer install the DEB with apt or make the AppImage executable and launch it with FUSE 2 installed. Use the RPM on a compatible Fedora system. Linux requires GTK 3 and WebKitGTK 4.1.
@@ -18,7 +18,19 @@ These community builds use ad hoc signatures without Apple Developer ID signing 
 
 If chats are missing, open Codex once and refresh JAB. Check profile paths in **Board settings** if you moved a profile.
 
-On macOS and Windows, closing the window leaves sync running when the tray is available. On Linux or without a tray, closing quits JAB. Use the menu bar icon to show the board or quit it. Use **Open at Login** in the menu bar to start automatically. To opt in to alerts, turn on **Desktop notifications** in **Board settings → General** and save. Notifications omit conversation titles, paths and messages. If they are blocked, check System Settings → Notifications. The update menu stays disabled in unconfigured builds.
+On macOS and Windows, closing the window leaves sync running when the tray is available. On Linux or without a tray, closing quits JAB. Use the menu bar icon to show the board or quit it. Use **Open at Login** in the menu bar to start automatically. To opt in to alerts, turn on **Desktop notifications** in **Board settings → General** and save. Notifications omit conversation titles, paths and messages. If they are blocked, check System Settings → Notifications.
+
+## Updating JAB
+
+If your menu says **Updates Disabled**, install the first update-enabled stable macOS DMG manually. Keep your board data in place. On builds without a configured updater, **Check for Updates…** opens [GitHub Releases](https://github.com/mkay1375/jab/releases/latest) for manual downloads.
+
+On update-enabled Macs, open the JAB menu bar icon to manage stable releases for your processor.
+
+- **Check for Updates…** checks now and asks before installing.
+- **Automatically Check for Updates** is on by default. JAB checks 30 seconds after launch and every 24 hours while running. Turn it off to disable both automatic options.
+- **Automatically Download and Install** is off by default. Enable it to let JAB install verified updates in the background without asking first.
+
+JAB verifies the Tauri signature and version before installation. Choose **Restart JAB** to finish or **Later** to use the update the next time you open JAB. Apple's Gatekeeper checks still apply.
 
 ## Board data
 

@@ -103,14 +103,31 @@ The `comparison` dispatch builds Linux and Windows only. For macOS size comparis
 
 The release-jab skill dispatches `gh workflow run desktop.yml --ref main -f mode=release -f expected_sha="$SHA"` with the reviewed main commit. It immediately builds and installs a separate ad hoc Apple Silicon package from that commit after local inspection and a synthetic smoke test. Once the installed app launches and passes verification, Codex sends an interactive notification and continues watching the same GitHub run without waiting for a reply. It verifies the published tag and assets before reporting success. Local installation can precede a CI failure. Keep the backup until publication succeeds. The local DMG can differ byte-for-byte from CI and is never uploaded.
 
-After all checks and all packaging jobs pass, the publish job checks the supplied SHA, verifies each target manifest and stages ten installers plus SHA256SUMS. Only this job has contents write access. It creates a lightweight tag at the run commit, generates release notes, checks the draft assets against GitHub SHA-256 digests and publishes. Release candidates are prereleases. Review upgrade instructions in docs/setup.md before dispatch. The workflow never changes the update feed.
+### Stable community updates on macOS
+
+GitHub Releases hosts the [stable feed](https://github.com/mkay1375/jab/releases/latest/download/latest.json). Tauri signing authenticates each update archive and its version. The app still uses ad hoc macOS signing. No paid Apple Developer account is required. Review [upgrade instructions](setup.md#updating-jab) before dispatch.
+
+Before the first updater-enabled release, configure the [Tauri updater](https://v2.tauri.app/plugin/updater/) once.
+
+1. Protect the GitHub environment `desktop-release` with required reviewers and restrict deployments to protected `main`. Review workflow and dependency changes before approving a run.
+2. On a trusted offline machine with the locked CLI installed, run `npx --no-install tauri signer generate -w /secure/path/jab.key` outside the repository's tracked files. Choose a strong password. Back up the key and password securely. Losing the private key prevents updates to existing installations. Replacing the pair without a migration would require a manual reinstall.
+3. Set the **repository variable** `JAB_UPDATER_KEY` to the single base64 line from `jab.key.pub`. Store the contents of `jab.key` and the password as **environment secrets** `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` in `desktop-release`. Never commit either secret or pass them to community package builds.
+4. For a local stable install, set `JAB_UPDATER_KEY` from the same repository variable and `JAB_UPDATER_URL=https://github.com/mkay1375/jab/releases/latest/download/latest.json` when running the package script. Without those values, the menu opens GitHub Releases for manual upgrades.
+
+To test publication locally, install Minisign, run `npm ci`, then run `python3 -B scripts/test_publish_release.py` with Python 3.11 or newer.
+
+In stable `release` runs, both macOS jobs embed the public key and GitHub URL and archive the inspected app. After checks and packaging pass, approve the protected `sign-updates` job for the reviewed SHA. It signs each archive with `tauri signer sign --app-version`. The publish job checks the supplied SHA and target manifests, verifies the signatures and signed versions, and generates `latest.json` with separate `darwin-aarch64` and `darwin-x86_64` download URLs. It stages 16 assets covering ten installers, two architecture-specific `.app.tar.gz` archives, their two `.sig` files, `latest.json` and `SHA256SUMS`. Release candidates skip updater signing and publish only the ten installers and checksums as a prerelease, leaving the stable feed unchanged.
+
+Only the publish job has contents write access. It creates a lightweight tag at the run commit, generates release notes, checks draft assets against GitHub SHA-256 digests and publishes. Verify the stable feed returns the released version and points to both archives under that tag.
 
 Rerun failed jobs on the original run only when retrying the same commit and version. The job can fill missing assets in its own matching draft. A different tag commit, unexpected asset, changed digest or published release stops publication. Investigate collisions before retrying. Never move a tag or overwrite published files.
 
-Build jobs for community packages run without signing secrets. For official releases, an administrator must configure a protected GitHub environment named `desktop-release` with required reviewers and deployments limited to protected main. Restrict workflow changes and verify dependency changes before approval. Follow the [Tauri macOS signing guide](https://v2.tauri.app/distribute/sign/macos/) and [updater guide](https://v2.tauri.app/plugin/updater/).
+### Optional Apple signing and notarization
+
+The separate `signed` mode uses the protected environment above and requires [Apple Developer ID signing](https://v2.tauri.app/distribute/sign/macos/).
 
 1. Store the base64-encoded Developer ID Application certificate and private key export (.p12) in `APPLE_CERTIFICATE`. Use separate environment secrets `APPLE_CERTIFICATE_PASSWORD`, `APPLE_SIGNING_IDENTITY`, `APPLE_TEAM_ID`, `APPLE_ID` and `APPLE_PASSWORD` (Apple app-specific password).
-2. Provision a separate password-protected Tauri updater key pair offline using the Tauri signer. Back it up outside the repository. Store the private key contents and password in the environment secrets `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Supply the public key contents in the environment variable `JAB_UPDATER_KEY` and an HTTPS update endpoint in `JAB_UPDATER_URL`. Builds without this configuration disable updates.
+2. Configure the Tauri signing credentials above and set `JAB_UPDATER_URL` in the environment to a separate HTTPS endpoint for notarized builds. Keep this channel separate from the ad hoc community feed.
 3. After versioning and reviewing main, manually dispatch Desktop with mode signed. Both community targets must pass before the environment approval. Each protected job signs, notarizes and checks the app, requests a notarization ticket for the DMG and staples it. Download the signed DMG, .app.tar.gz, .sig and byte report for each target. Signed runs leave publication and the update endpoint to the operator.
 4. Before separate publication, verify both downloads with Gatekeeper on clean Macs. Test a staging feed with disposable keys, an increased version and the matching target entries `darwin-aarch64` and `darwin-x86_64`. Pair an archive with a signature from a different build and verify rejection and unchanged installed version after relaunch. Test the correct pair next. Keep architecture-specific URLs separate even if archive names match. Never distribute signing secrets with the app.
 

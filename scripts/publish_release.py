@@ -1,4 +1,5 @@
-"""Publish only the community installers verified by this Desktop run."""
+"""Publish the community packages verified by this Desktop run."""
+import base64
 import hashlib
 import json
 import os
@@ -28,6 +29,41 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def stage_updates(folder, output, version):
+    key = os.environ["JAB_UPDATER_KEY"]
+    repository = os.environ["GITHUB_REPOSITORY"]
+    platforms = {}
+    hashes = {}
+    with tempfile.TemporaryDirectory() as work:
+        pub = Path(work) / "key.pub"
+        pub.write_bytes(base64.b64decode(key, validate=True))
+        sig = Path(work) / "archive.minisig"
+        for cpu in ("aarch64", "x86_64"):
+            name = f"JAB_{version}_{cpu}.app.tar.gz"
+            if (folder / f"{name}.pub").read_text() != key:
+                raise ValueError(f"Updater key changed after packaging {name}")
+            for asset in (name, f"{name}.sig"):
+                shutil.copyfile(folder / asset, output / asset)
+                hashes[asset] = digest(output / asset)
+
+            # Tauri wraps both the minisign key and detached signature in base64.
+            signature = (output / f"{name}.sig").read_text().strip()
+            sig.write_bytes(base64.b64decode(signature, validate=True))
+            comment = subprocess.check_output([
+                "minisign", "-V", "-Q", "-p", pub, "-x", sig, "-m", output / name,
+            ], text=True).strip()
+            if not comment.endswith(f"\tfile:{name}\tversion:{version}"):
+                raise ValueError(f"Incorrect signed filename or version for {name}")
+            platforms[f"darwin-{cpu}"] = {
+                "url": f"https://github.com/{repository}/releases/download/v{version}/{name}",
+                "signature": signature,
+            }
+    feed = output / "latest.json"
+    feed.write_text(json.dumps({"version": version, "platforms": platforms}, indent=2) + "\n")
+    hashes[feed.name] = digest(feed)
+    return hashes
+
+
 def stage(root, output, version):
     hashes = {}
     for target, expected in installers(version):
@@ -47,6 +83,8 @@ def stage(root, output, version):
             hashes[public] = checksum
         if expected:
             raise ValueError(f"Missing installers: {sorted(expected)}")
+    if "-" not in version:
+        hashes.update(stage_updates(root / "updates", output, version))
     sums = output / "SHA256SUMS"
     sums.write_text("".join(f"{hashes[name]}  {name}\n" for name in sorted(hashes)))
     hashes[sums.name] = digest(sums)

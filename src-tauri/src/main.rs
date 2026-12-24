@@ -12,6 +12,7 @@ mod notifications;
 mod platform;
 mod storage;
 mod tags;
+mod updates;
 mod wsl;
 
 use anyhow::{ensure, Context, Result};
@@ -25,7 +26,6 @@ use tauri::{
     AppHandle, Emitter, Manager,
 };
 use tauri_plugin_autostart::ManagerExt;
-use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Serialize)]
 struct Failure {
@@ -209,24 +209,6 @@ fn board_dir(app: Option<&AppHandle>) -> Result<PathBuf> {
     );
     Ok(dir)
 }
-const KEY: Option<&str> = option_env!("JAB_UPDATER_KEY");
-const FEED: Option<&str> = option_env!("JAB_UPDATER_URL");
-async fn update(app: AppHandle) -> Result<()> {
-    let url = url::Url::parse(FEED.context("Updates are disabled.")?)?;
-    ensure!(url.scheme() == "https", "Updates require HTTPS.");
-    let updater = app
-        .updater_builder()
-        .endpoints(vec![url])?
-        .pubkey(KEY.context("Missing public key")?)
-        .build()?;
-    if let Some(update) = updater.check().await? {
-        update.download_and_install(|_, _| {}, || {}).await?;
-        alert("Update installed. Quit and reopen to finish.");
-    } else {
-        alert("JAB is up to date.")
-    }
-    Ok(())
-}
 fn setup(app: &mut tauri::App) -> Result<()> {
     let dir = board_dir(Some(app.handle()))?;
     let b = Board::new(storage::Store::open(&dir, None)?)?;
@@ -280,21 +262,10 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
         app.autolaunch().is_enabled().unwrap_or(false),
         None::<&str>,
     )?;
-    let configured =
-        KEY.is_some_and(|s| !s.is_empty()) && FEED.is_some_and(|s| s.starts_with("https://"));
-    let updates = MenuItem::with_id(
-        app,
-        "update",
-        if configured {
-            "Check and Install Signed Update"
-        } else {
-            "Updates Disabled"
-        },
-        configured,
-        None::<&str>,
-    )?;
+    let menu = Menu::with_items(app, &[&open, &login])?;
+    let updates = updates::Controls::append(app, &menu)?;
     let quit = MenuItem::with_id(app, "quit", "Quit JAB", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&open, &login, &updates, &quit])?;
+    menu.append(&quit)?;
     #[cfg(target_os = "macos")]
     let tray = TrayIconBuilder::new().icon_templated(TRAY_TEMPLATE);
     #[cfg(not(target_os = "macos"))]
@@ -314,13 +285,11 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
                             manager.disable()?
                         }
                     }
-                    "update" if configured => {
-                        let app = app.clone();
-                        tauri::async_runtime::spawn(async move {
-                            if let Err(e) = update(app).await {
-                                alert(&e.to_string())
-                            }
-                        });
+                    "update" => updates::manual(app.clone()),
+                    "check-automatically" | "install-automatically" => {
+                        if let Some(controls) = &updates {
+                            controls.save(app)?;
+                        }
                     }
                     _ => {}
                 }
@@ -331,6 +300,7 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
             }
         })
         .build(app)?;
+    updates::schedule(app.handle());
     Ok(())
 }
 fn main() {
