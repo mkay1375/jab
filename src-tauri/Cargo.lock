@@ -1898,6 +1898,7 @@ dependencies = [
  "tokio",
  "toml",
  "tungstenite",
+ "unicode-segmentation",
  "url",
  "uuid",
  "wait-timeout",

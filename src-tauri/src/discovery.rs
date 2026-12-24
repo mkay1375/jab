@@ -506,7 +506,9 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         let parent = field("attached_thread_parent_id");
         let empty_child =
             parent.is_some() && activity.count == Some(0) && activity.status.is_empty();
-        let title = field("name").filter(|n| !n.trim().is_empty()).or_else(|| {
+        let name = field("name").filter(|n| !n.trim().is_empty());
+        let unnamed = name.is_none();
+        let title = name.or_else(|| {
             if empty_child {
                 Some("Untitled thread".into())
             } else {
@@ -517,7 +519,7 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         });
         let title = title.as_deref().unwrap_or_default().trim();
         let mut task = json!({"threadId":id,"instanceId":instance,"attachedParentId":parent.map(|p|format!("{instance}-{p}")),
- "title":if title.is_empty(){"Untitled Codex chat".to_owned()}else{title.chars().take(240).collect::<String>()},"titlePending":title.is_empty(),
+ "unnamedThread":unnamed,"title":if title.is_empty(){"Untitled Codex chat".to_owned()}else{title.chars().take(240).collect::<String>()},"titlePending":title.is_empty(),
  "project":project,"projectFolder":cwd,"mainProjectFolder":main,
  "repo":github::remote_repo(&json!(field("git_origin_url")),&origin),"branch":field("git_branch"),
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
