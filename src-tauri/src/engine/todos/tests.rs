@@ -599,6 +599,27 @@ fn fresh_reservation_rejects_an_existing_session_owner() -> Result<()> {
 }
 
 #[test]
+fn loading_history_before_or_after_promotion_keeps_the_linked_task_open() -> Result<()> {
+    for load_first in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let e = open(dir.path())?;
+        save(&e, ID)?;
+        send(&e, &FAKE)?;
+        let mut b = e.lock();
+        let earlier = b.since() - 86400;
+        if load_first {
+            b.load_more_history()?;
+        }
+        b.merge(&b.profiles[0],vec![json!({"threadId":THREAD,"title":"Previous chat","updatedAt":earlier,"userMessageCount":1})],&HashMap::new())?;
+        if !load_first {
+            b.load_more_history()?;
+        }
+        assert_eq!(b.task_column(&b.find(ID)?), "open");
+    }
+    Ok(())
+}
+
+#[test]
 fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let e = open(dir.path())?;

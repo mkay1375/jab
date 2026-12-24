@@ -176,9 +176,7 @@ impl Board {
         let since = Self::day_start(today - Days::new(days)) / 1000;
         let tx = self.store.db.unchecked_transaction()?;
         for mut task in self.visible_since(since)? {
-            if task["updatedAt"]
-                .as_f64()
-                .is_some_and(|at| at < previous as f64)
+            if crate::storage::visible_at(&task).is_some_and(|at| at < previous as f64)
                 && self.task_column(&task) == "open"
             {
                 // Initial placement of cached history isn't a completion today.
@@ -546,7 +544,7 @@ impl Board {
             }
             if old.is_null()
                 && self.days > 0
-                && t["updatedAt"].as_f64().is_some_and(|at| at < today as f64)
+                && crate::storage::visible_at(&t).is_some_and(|at| at < today as f64)
             {
                 crate::columns::place(&mut t, "resolved");
             }

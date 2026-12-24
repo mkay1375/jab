@@ -126,12 +126,16 @@ fn checkpoint(task: &Value, lane: &str, notes: bool) -> Value {
     ));
     // A rename, note edit or PR refresh is not a new request from the
     // same waiting turn. A new turn or a change of request status is.
-    let request = fingerprint((
-        &task["codexStatus"],
-        &task["turn"]["id"],
-        &task["turn"]["startedAt"],
-        &task["userMessageCount"],
-    ));
+    let request = if !text(&task["turn"]["id"]).is_empty() {
+        fingerprint((&task["codexStatus"], &task["turn"]["id"]))
+    } else {
+        fingerprint((
+            &task["codexStatus"],
+            &task["turn"]["id"],
+            &task["turn"]["startedAt"],
+            &task["userMessageCount"],
+        ))
+    };
     json!({"signature":signature,"request":request,"lane":lane,"codexStatus":task["codexStatus"],"pullState":task["pullState"]})
 }
 
@@ -223,7 +227,19 @@ fn period_item(
     let reopened = recent_events.iter().any(|e| e["event"] == "reopened");
     let activity_only = resolved && at.is_none();
     let newly_resolved = previous.is_object() && previous["lane"] != "resolved";
-    if activity_only && !reopened && !newly_resolved {
+    // Loading history places older chats in Resolved without a resolution event.
+    // Preserve dated chat activity without inferring a completed outcome.
+    let dated_activity = changed
+        && [
+            millis(&task["createdAt"]),
+            millis(&task["updatedAt"]),
+            task["turn"]["startedAt"].as_i64(),
+            task["turn"]["completedAt"].as_i64(),
+        ]
+        .into_iter()
+        .flatten()
+        .any(|at| range.contains(&at));
+    if activity_only && !reopened && !newly_resolved && !dated_activity {
         return None;
     }
     let status = if activity_only {
@@ -336,7 +352,8 @@ impl Board {
                 // Match Store::recent and the sidebar. An unloaded repository
                 // must not change the folder key of a visible chat.
                 repository_name(&task).filter(|_| {
-                    task["later"] == true || task["updatedAt"].as_f64().unwrap_or_default() >= since
+                    task["later"] == true
+                        || crate::storage::visible_at(&task).unwrap_or_default() >= since
                 }),
                 task["projectFolder"].as_str().filter(|s| !s.is_empty()),
             ) {
@@ -894,6 +911,7 @@ mod tests {
             "turn":{"id":"a"},"codexStatus":"Waiting for approval"});
         b.store.put(&task)?;
         let first = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        task["userMessageCount"] = json!(2);
         task["customTitle"] = json!("Renamed");
         task["note"] = json!("Updated");
         task["pullState"] = json!("open");
@@ -925,6 +943,42 @@ mod tests {
             .briefing(&settings, "", &live(), &second["states"])?
             .finish();
         assert_eq!(third["tasks"][0]["requestNew"], true);
+        Ok(())
+    }
+
+    #[test]
+    fn loaded_history_retains_dated_activity_without_completion() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        let yesterday = Board::day_start(Local::now().date_naive() - Days::new(1));
+        let mut task = json!({"id":"cached","instanceId":"work","updatedAt":yesterday/1000});
+        place(&mut task, "resolved");
+        b.store.put(&task)?;
+        let window = Window {
+            from: yesterday,
+            to: yesterday + 60000,
+            historical: true,
+            compare: false,
+            earlier: false,
+        };
+        let data = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        assert_eq!(data["tasks"][0]["state"], "Activity recorded");
+        assert_eq!(data["tasks"][0]["done"], false);
+        Ok(())
+    }
+
+    #[test]
+    fn recently_linked_todo_provides_a_visible_repository_alias() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        b.store.put(&json!({"id":"linked","instanceId":"work","projectFolder":"/workspace/demo","updatedAt":1,"todoLinkedAt":now()/1000,"repo":{"owner":"demo","name":"project"}}))?;
+        b.store.put(&json!({"id":"new","instanceId":"work","projectFolder":"/workspace/demo","updatedAt":now()/1000}))?;
+        let data = b
+            .briefing(&settings, "demo/project", &live(), &Value::Null)?
+            .finish();
+        assert!(data["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["id"] == "new"));
         Ok(())
     }
 
