@@ -598,6 +598,7 @@ export function BoardApp() {
     priorSnapshot.current = board;
     const started = previous?.drafts?.find(
       (draft) =>
+        draft.status !== 'review' &&
         !board.drafts?.some((row) => row.id === draft.id) &&
         board.tasks.some(
           (task) =>
@@ -1485,10 +1486,10 @@ export function BoardApp() {
                 ref={boardRoot}
                 hidden={shown.view !== 'board' || noStatusMatches}
               >
-                {showTodos && shown.board && (
+                {showTodos && board && (
                   <TodoLane
-                    board={shownBoard}
-                    rows={filterTodos(shownBoard, shown.filters, entries)}
+                    board={board}
+                    rows={filterTodos(board, shown.filters, liveEntries)}
                     columns={columns}
                     projects={projects}
                     applyBoard={applyBoard}

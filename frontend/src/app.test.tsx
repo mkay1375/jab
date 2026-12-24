@@ -601,3 +601,43 @@ it('finds an untitled draft through its repository folder and preview', async ()
   expect(el('#todo-count').textContent).toBe('1');
   expect(el('#lane-todo').textContent).toContain('Search keyboard shortcuts…');
 });
+
+it('keeps Todo destinations live while an inline task editor is open', async () => {
+  const draft = {
+    id: 'draft',
+    title: 'Review',
+    note: '',
+    cwd: '/workspace/old',
+    instanceId: 'demo',
+    status: 'draft' as const,
+  };
+  data.board = { ...snapshot(), drafts: [draft] };
+  await render();
+  await act(() => el('[data-task-id="first"] .edit').click());
+  data.board = { ...data.board, drafts: [{ ...draft, cwd: '/workspace/new' }] };
+  await render();
+  expect(el('#lane-todo .card-open').title).toContain('/workspace/new');
+  expect(el('[data-task-id="first"] .cancel')).toBeTruthy();
+});
+
+it('does not announce a promotion when a review copy is removed', async () => {
+  data.board = {
+    ...snapshot(),
+    drafts: [
+      {
+        id: 'first',
+        title: 'Review',
+        note: '',
+        cwd: '/workspace/demo-project',
+        instanceId: 'demo',
+        status: 'review',
+      },
+    ],
+  };
+  await render();
+  expect(el('#todo-count').textContent).toBe('1');
+  data.board = { ...data.board, drafts: [] };
+  await render();
+  expect(el('#todo-count').textContent).toBe('0');
+  expect(container.textContent).not.toContain('Todo moved to Open.');
+});
