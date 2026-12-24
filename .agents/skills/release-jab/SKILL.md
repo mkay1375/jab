@@ -22,6 +22,9 @@ For community releases only, an inactive `sign` job is optional. If GitHub
 marks it cancelled, verify the release workflow excludes signing in this mode
 and record the job ID and evidence that it had no runner and no steps. This
 never excuses a cancelled run, a required job or an active signing job.
+Stable community releases require a successful protected `sign-updates` job.
+Report pending environment approval with the run link and continue watching.
+Release candidates skip updater signing.
 
 For a critical defect in the candidate (startup failure, security risk or
 potential data loss), stop installation, cancel any active release run promptly,
@@ -63,6 +66,11 @@ exact candidate after fixes. Never replace published assets.
   and Linux builds. Keep that channel clearly labeled when continuing it.
   For official signed releases follow the protected signing, notarization,
   Gatekeeper and staging-feed checks. Never silently downgrade signing.
+- For stable community builds, read the public key with
+  `gh variable get JAB_UPDATER_KEY -R mkay1375/jab --json value --jq .value`.
+  Stop before dispatch if missing or empty. Check that the protected environment
+  has the two signing secret names from docs/release.md. Never retrieve private
+  key material or generate replacement keys during a release.
 - Run the applicable repository checks including npm ci, npm run build,
   npm run format:check, npm test, npm run test:e2e and the native checks in
   docs/release.md. Use isolated synthetic fixtures. Review the full release diff,
@@ -96,8 +104,12 @@ exact candidate after fixes. Never replace published assets.
 2. Immediately start the local Apple Silicon build in a clean checkout of SHA.
    Do not wait for a runner, CI artifacts or publication. Use Node 24, stable
    Rust, `npm ci`, `rustup target add aarch64-apple-darwin` and
-   `scripts/package-desktop.sh aarch64-apple-darwin release`. Require the
-   mounted DMG inspection and strict bundle signature checks to pass. Record
+   `scripts/package-desktop.sh aarch64-apple-darwin release`. For stable builds,
+   supply the retrieved public key as `JAB_UPDATER_KEY` and set
+   `JAB_UPDATER_URL=https://github.com/mkay1375/jab/releases/latest/download/latest.json`
+   in the package command's environment. Leave both unset for prereleases.
+   Require the mounted DMG inspection and strict bundle signature checks
+   to pass. Record
    the sole DMG in `src-tauri/target/aarch64-apple-darwin/release/bundle/dmg`
    and its `shasum -a 256`. Keep local bytes separate from GitHub assets.
 3. Check run status for known failures before replacement. Follow **Upgrade
@@ -125,9 +137,13 @@ exact candidate after fixes. Never replace published assets.
    link with publication unverified.
 6. Before reporting success, verify the expected tag resolves to the reviewed
    SHA and `gh release view TAG --json isDraft,url,assets` shows a published
-   release with exactly eleven assets covering all ten expected installers
-   and SHA256SUMS. Report any discrepancy as blocked. Include the verified release URL in the final
-   report and leave the updater feed unchanged.
+   release with all ten expected installers and SHA256SUMS. Expect exactly
+   11 assets for a prerelease. Stable releases require 16 assets including
+   `JAB_<version>_aarch64.app.tar.gz`, `JAB_<version>_x86_64.app.tar.gz`,
+   both corresponding `.sig` files and `latest.json`. Verify the stable feed
+   returns this version and both platform URLs under the expected tag.
+   Report any discrepancy as blocked. Include the verified release URL in
+   the final report.
 
 ## Protected signed releases only
 
