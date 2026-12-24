@@ -426,7 +426,8 @@ export function BoardApp() {
         tags: taskTags,
         columns: taskColumns,
       }) as TaskEntry[],
-    [tasks, taskTags, taskColumns],
+    // Desktop revisions can advance while task array references stay stable.
+    [tasks, taskTags, taskColumns, shownBoard.revision],
   );
   const day = useDay();
   const result = useMemo(
