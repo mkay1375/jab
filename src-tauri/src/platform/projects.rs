@@ -30,11 +30,13 @@ pub fn projects(p: &Value) -> Result<Value> {
     } else {
         Ok(vec![])
     };
+    let local = crate::discovery::project_roots(p);
     let saved = saved_projects(dir);
     let activity = crate::discovery::project_activity(p);
     let result = catalog(
         p,
         remote.as_deref().unwrap_or_default(),
+        local.as_deref().unwrap_or_default(),
         saved.as_ref().unwrap_or(&Value::Null),
         activity.as_deref().unwrap_or_default(),
     );
@@ -42,6 +44,7 @@ pub fn projects(p: &Value) -> Result<Value> {
     if result.is_empty() {
         remote?;
         saved?;
+        local?;
     }
     Ok(Value::Array(result))
 }
@@ -49,6 +52,7 @@ pub fn projects(p: &Value) -> Result<Value> {
 pub(super) fn catalog(
     p: &Value,
     remote: &[Value],
+    local: &[(String, Option<String>)],
     saved: &Value,
     activity: &[(String, i64)],
 ) -> Vec<Value> {
@@ -69,6 +73,9 @@ pub(super) fn catalog(
                 add(path, entry["name"].as_str());
             }
         }
+    }
+    for (path, name) in local {
+        add(path, name.as_deref());
     }
     // project-order can omit older projects.
     if let Some(projects) = saved["local-projects"].as_object() {

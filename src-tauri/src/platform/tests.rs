@@ -177,7 +177,13 @@ fn live_projects_do_not_hide_saved_or_legacy_roots() {
         },
         "electron-saved-workspace-roots":[shared,dir.path().join("legacy"),"relative"]
     });
-    let rows = projects::catalog(&json!({"id":"personal"}), &remote, &saved, &[]);
+    let rows = projects::catalog(
+        &json!({"id":"personal"}),
+        &remote,
+        &[(shared.to_string_lossy().into_owned(), Some("Local".into()))],
+        &saved,
+        &[],
+    );
     let names: Vec<_> = rows
         .iter()
         .map(|row| row["name"].as_str().unwrap())
@@ -230,4 +236,47 @@ fn only_existing_saved_folders_receive_history_activity() {
     assert_eq!(rows.as_array().unwrap().len(), 1);
     assert_eq!(rows[0]["name"], "shared");
     assert_eq!(rows[0]["lastUsed"], 9);
+}
+
+#[test]
+fn state_projects_include_all_existing_roots_without_a_socket_or_thread_history() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path();
+    let profile = json!({"id":"personal","home":home,"enabled":true});
+    for name in ["first", "second", "legacy"] {
+        fs::create_dir(home.join(name)).unwrap();
+    }
+    let db = rusqlite::Connection::open(home.join("state_5.sqlite")).unwrap();
+    db.execute_batch(
+        "CREATE TABLE projects(id TEXT, name TEXT);
+        CREATE TABLE project_roots(project_id TEXT, path TEXT);
+        INSERT INTO projects VALUES ('a', 'Current');",
+    )
+    .unwrap();
+    for name in ["first", "second", "deleted"] {
+        db.execute(
+            "INSERT INTO project_roots VALUES ('a', ?)",
+            [home.join(name).to_str().unwrap()],
+        )
+        .unwrap();
+    }
+    fs::write(
+        home.join(".codex-global-state.json"),
+        json!({
+            "local-projects":{"a":{"name":"Old","rootPaths":[home.join("first")]}},
+            "electron-saved-workspace-roots":[home.join("legacy")]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let rows = projects(&profile).unwrap();
+    let names: Vec<_> = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["Current", "legacy", "Current"]);
+    fs::write(home.join(".codex-global-state.json"), "{").unwrap();
+    assert_eq!(projects(&profile).unwrap().as_array().unwrap().len(), 2);
 }

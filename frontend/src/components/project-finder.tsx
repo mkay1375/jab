@@ -6,6 +6,8 @@ import { instanceLabel as label, readProjects } from '../lib/projects.ts';
 import { useNativeDialog } from '../lib/native-dialog.ts';
 import type { Instance } from '../lib/types.ts';
 
+const loadingProjects = 'Loading projects…';
+
 interface SavedProject {
   lastUsed: number;
   name: string;
@@ -38,9 +40,7 @@ export function ProjectFinder({
 }: ProjectFinderProps) {
   const dialog = useNativeDialog(open, onClose);
   const input = useRef<HTMLInputElement>(null);
-  const cache = useRef(
-    new Map<string, { projects: SavedProject[]; time: number }>(),
-  );
+  const cache = useRef(new Map<string, SavedProject[]>());
   const sequence = useRef(0);
   const current = useRef({ instances, open });
   current.current = { instances, open };
@@ -64,7 +64,7 @@ export function ProjectFinder({
       ),
   );
   const active = found.length ? Math.min(selected, found.length - 1) : 0;
-  async function load(force = false) {
+  async function load() {
     const run = ++sequence.current;
     controllers.current.forEach((controller) => controller.abort());
     controllers.current = [];
@@ -74,40 +74,32 @@ export function ProjectFinder({
     setScope((previous) =>
       choices.some((instance) => instance.id === previous) ? previous : '',
     );
-    setProjects(
-      choices
-        .flatMap((instance) => cache.current.get(instance.id)?.projects || [])
-        .sort(compareProjects),
-    );
+    setProjects([]);
     setSelected(0);
     setStatus(
       choices.length
-        ? 'Loading projects…'
+        ? loadingProjects
         : 'Enable a Codex instance in Board settings to find its projects.',
     );
     const settled = await Promise.allSettled(
       choices.map(async (instance) => {
-        let entry = cache.current.get(instance.id);
-        if (force || !entry || Date.now() - entry.time > 60000) {
-          const controller = new AbortController();
-          controllers.current.push(controller);
-          const catalog = await readProjects(instance.id, controller.signal);
-          const values = catalog.map((project) => ({
-            name: project.name,
-            lastUsed: project.lastUsed ?? 0,
-            path: project.path,
-            projectOpenUrl:
-              project.projectOpenUrl ||
-              JSON.stringify([instance.id, project.path]),
-            terminal: !project.projectOpenUrl,
-            instanceId: instance.id,
-            instanceName: label(instance),
-          }));
-          entry = { projects: values, time: Date.now() };
-          if (run === sequence.current && current.current.open)
-            cache.current.set(instance.id, entry);
-        }
-        return entry.projects;
+        const controller = new AbortController();
+        controllers.current.push(controller);
+        const catalog = await readProjects(instance.id, controller.signal);
+        const values = catalog.map((project) => ({
+          name: project.name,
+          lastUsed: project.lastUsed ?? 0,
+          path: project.path,
+          projectOpenUrl:
+            project.projectOpenUrl ||
+            JSON.stringify([instance.id, project.path]),
+          terminal: !project.projectOpenUrl,
+          instanceId: instance.id,
+          instanceName: label(instance),
+        }));
+        if (run === sequence.current && current.current.open)
+          cache.current.set(instance.id, values);
+        return values;
       }),
     );
     if (run !== sequence.current || !current.current.open) return;
@@ -116,7 +108,7 @@ export function ProjectFinder({
         .flatMap((result, index) =>
           result.status === 'fulfilled'
             ? result.value
-            : cache.current.get(choices[index].id)?.projects || [],
+            : cache.current.get(choices[index].id) || [],
         )
         .sort(compareProjects),
     );
@@ -273,7 +265,7 @@ export function ProjectFinder({
               </option>
             ))}
           </select>
-          <Button id="refresh-projects" onClick={() => void load(true)}>
+          <Button id="refresh-projects" onClick={() => void load()}>
             Refresh
           </Button>
         </div>
@@ -315,7 +307,7 @@ export function ProjectFinder({
             <Icon name="open" />
           </a>
         ))}
-        {!found.length && (
+        {!found.length && status !== loadingProjects && (
           <p className="project-finder-empty">
             {projects.length
               ? 'No matching projects. Try another name, folder, or instance.'

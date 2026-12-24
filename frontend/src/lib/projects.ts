@@ -31,6 +31,8 @@ export async function readProjects(instanceId: string, signal: AbortSignal) {
     })
     .sort(
       (a, b) =>
-        (b.lastUsed ?? 0) - (a.lastUsed ?? 0) || a.name.localeCompare(b.name),
+        (b.lastUsed ?? 0) - (a.lastUsed ?? 0) ||
+        a.name.localeCompare(b.name) ||
+        a.path.localeCompare(b.path),
     );
 }
