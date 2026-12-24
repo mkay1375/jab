@@ -63,6 +63,7 @@ import {
 import { TaskCard, TaskListEntry } from './components/task-card.tsx';
 import { TaskDetail } from './components/task-detail.tsx';
 import {
+  ServerNowContext,
   CodexLink,
   ProjectLinks,
   instanceName,
@@ -309,7 +310,7 @@ export function BoardApp() {
   }, []);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   const actions = useTaskActions({ board, applyBoard, load, notify });
-  const columns = useColumnLayout(board?.columnLayout, notify);
+  const columns = useColumnLayout(board?.columnLayout, notify, boardRoot);
   const projects = useProjectCollapse();
   const statusFilter = useStatusFilterState();
   const tags = useTagControls(board, applyBoard);
@@ -417,9 +418,15 @@ export function BoardApp() {
   const controls = useColumns(shownBoard, applyBoard, notify, () =>
     setView('board'),
   );
+  const { tasks, tags: taskTags, columns: taskColumns } = shownBoard;
   const entries = useMemo(
-    () => boardEntries(shown.board || {}) as TaskEntry[],
-    [shown.board],
+    () =>
+      boardEntries({
+        tasks,
+        tags: taskTags,
+        columns: taskColumns,
+      }) as TaskEntry[],
+    [tasks, taskTags, taskColumns],
   );
   const day = useDay();
   const result = useMemo(
@@ -528,12 +535,12 @@ export function BoardApp() {
       tags.clearTags();
       searchInput.current?.focus();
     });
-  function openManager() {
+  const openManager = useCallback(() => {
     drag.cancel();
     navigation.close();
     if (display.current) display.current.open = false;
     setManagerOpen(true);
-  }
+  }, [drag.cancel, navigation.close]);
   function viewTag(id: string) {
     setBriefing(false);
     setSelectedTask(null);
@@ -554,11 +561,14 @@ export function BoardApp() {
         ?.focus({ preventScroll: true });
     });
   }
-  const openDetails = (entry: TaskEntry) => {
-    if (editingKeys.current.size) return;
-    drag.cancel();
-    setSelectedTask(entryKey(entry));
-  };
+  const openDetails = useCallback(
+    (entry: TaskEntry) => {
+      if (editingKeys.current.size) return;
+      drag.cancel();
+      setSelectedTask(entryKey(entry));
+    },
+    [drag.cancel],
+  );
   const selectedEntry = selectedTask
     ? liveEntries.find((entry) => entryKey(entry) === selectedTask) || null
     : null;
@@ -875,10 +885,12 @@ export function BoardApp() {
   const issues = Object.values(board?.sources || {})
     .filter(Boolean)
     .join(' ');
+  const tagContext = useMemo(
+    () => ({ ...tags, openManager, tagEntries: result.tagEntries }),
+    [tags, openManager, result.tagEntries],
+  );
   const contentView = (
-    <TagContext.Provider
-      value={{ ...tags, openManager, tagEntries: result.tagEntries }}
-    >
+    <TagContext.Provider value={tagContext}>
       <p id="card-drag-help" className="sr-only">
         Use the grip in the task header to drag a card to another lane. With the
         keyboard, press Enter or Space to pick up, use arrow keys to choose a
@@ -1764,7 +1776,9 @@ export function BoardApp() {
       value={(task) => controls.open({ kind: 'add', task })}
     >
       <ColumnDialog controls={controls} visible={visible} />
-      {contentView}
+      <ServerNowContext.Provider value={shownBoard.serverNow}>
+        {contentView}
+      </ServerNowContext.Provider>
     </AddColumnContext.Provider>
   );
 }

@@ -65,7 +65,6 @@ interface Position {
   lane: string;
   parent: HTMLElement | null;
   index: number;
-  copy: HTMLElement;
 }
 type Positions = Map<string, Position>;
 const reducedQuery = '(prefers-reduced-motion: reduce)';
@@ -94,7 +93,6 @@ function capture(root: HTMLElement, reduced: boolean): Positions {
       lane: element.closest('.lane')?.id || '',
       parent: element.parentElement,
       index: index++,
-      copy: element.cloneNode(true) as HTMLElement,
     };
     positions.set(key, position);
   }
@@ -111,7 +109,9 @@ export function createCardMotion(
   let previous: Positions = new Map();
   let previousContext: string | undefined;
   let previousLayout: string | undefined;
+  let landing: { element: HTMLElement; rect: DOMRect } | undefined;
   function clear() {
+    landing = undefined;
     for (const cleanup of [...active]) cleanup();
   }
   function play(
@@ -120,6 +120,7 @@ export function createCardMotion(
     duration: number,
     ghost?: HTMLElement,
     onFinish?: () => void,
+    easing = 'cubic-bezier(.22,1,.36,1)',
   ) {
     if (typeof element.animate !== 'function') {
       ghost?.remove();
@@ -129,7 +130,7 @@ export function createCardMotion(
     try {
       animation = element.animate(frames, {
         duration,
-        easing: 'cubic-bezier(.22,1,.36,1)',
+        easing,
       });
     } catch {
       ghost?.remove();
@@ -148,6 +149,79 @@ export function createCardMotion(
       cleanup();
       onFinish?.();
     };
+  }
+  function lift(
+    before: Position,
+    beforeRect: ReturnType<typeof scrollAdjustedRect>,
+  ) {
+    const ghost = before.element.cloneNode(true) as HTMLElement;
+    stripIdentity(ghost);
+    ghost.classList.add('card-motion-ghost');
+    ghost.classList.remove(
+      'task-highlight-complete',
+      'task-highlight-attention',
+    );
+    Object.assign(ghost.style, {
+      left: `${beforeRect.left}px`,
+      top: `${beforeRect.top}px`,
+      width: `${before.rect.width}px`,
+      height: `${before.rect.height}px`,
+    });
+    document.body.append(ghost);
+    return ghost;
+  }
+  function flyToCollapsed(next: Positions) {
+    // A folded column retains its cards in a hidden body. Only animate an
+    // actual lane change, never a filter, deletion or a fold by itself.
+    for (const lane of root.querySelectorAll<HTMLElement>(
+      '.lane.column-collapsed',
+    )) {
+      const count = lane.querySelector<HTMLElement>('.lane-count');
+      if (!count) continue;
+      const target = count.getBoundingClientRect();
+      if (!target.width || !target.height) continue;
+      for (const card of lane.querySelectorAll<HTMLElement>('.task-card')) {
+        const key = card.dataset.highlightKey;
+        const before = key && previous.get(key);
+        if (!before || next.has(key) || before.lane === lane.id) continue;
+        const from = scrollAdjustedRect(before);
+        const scale = Math.min(
+          target.width / from.width,
+          target.height / from.height,
+        );
+        const dx =
+          target.left + (target.width - from.width * scale) / 2 - from.left;
+        const dy =
+          target.top + (target.height - from.height * scale) / 2 - from.top;
+        landing = { element: count, rect: target };
+        const ghost = lift(before, from);
+        play(
+          ghost,
+          [
+            { transform: 'none', opacity: 1 },
+            {
+              transform: `translate(${dx * 0.18}px,${dy * 0.18 - 16}px) scale(.92)`,
+              opacity: 1,
+              offset: 0.26,
+            },
+            { opacity: 1, offset: 0.75 },
+            {
+              transform: `translate(${dx}px,${dy}px) scale(${scale})`,
+              opacity: 0,
+            },
+          ],
+          480,
+          ghost,
+          () =>
+            play(
+              count,
+              [{ transform: 'scale(1.3)' }, { transform: 'none' }],
+              220,
+            ),
+          'cubic-bezier(.33,0,.25,1)',
+        );
+      }
+    }
   }
   function update(contextKey: string, layoutKey: string) {
     if (root.classList.contains('card-dragging')) return;
@@ -170,6 +244,7 @@ export function createCardMotion(
       clear();
     else if (previous.size && previousLayout !== layoutKey && changed) {
       clear();
+      flyToCollapsed(next);
       for (const position of elements) {
         const element = position.element;
         const before = previous.get(element.dataset.highlightKey || '');
@@ -199,20 +274,7 @@ export function createCardMotion(
           );
           continue;
         }
-        const ghost = before.copy;
-        stripIdentity(ghost);
-        ghost.classList.add('card-motion-ghost');
-        ghost.classList.remove(
-          'task-highlight-complete',
-          'task-highlight-attention',
-        );
-        Object.assign(ghost.style, {
-          left: `${beforeRect.left}px`,
-          top: `${beforeRect.top}px`,
-          width: `${before.rect.width}px`,
-          height: `${before.rect.height}px`,
-        });
-        document.body.append(ghost);
+        const ghost = lift(before, beforeRect);
         const tilt = Math.sign(-dx || -dy) * -1.3;
         play(element, [{ opacity: 0 }, { opacity: 0 }], 480);
         play(
@@ -260,9 +322,25 @@ export function createCardMotion(
   const visibility = () => {
     if (document.hidden) reset();
   };
+  function onScroll() {
+    // Removing the last card can clamp the page scroll before the next paint.
+    // Keep the flight if its measured destination is still in the same place.
+    if (!active.size) return;
+    if (landing) {
+      const now = landing.element.getBoundingClientRect();
+      if (now.top === landing.rect.top && now.left === landing.rect.left)
+        return;
+    }
+    clear();
+  }
+  function refreshPositions() {
+    if (!root.classList.contains('card-dragging'))
+      previous = capture(root, reducedMotion.matches);
+  }
+  root.addEventListener('board-layout-end', refreshPositions);
   document.addEventListener('board-card-drag-start', clear);
   viewport.addEventListener('resize', reset);
-  document.addEventListener('scroll', clear, true);
+  document.addEventListener('scroll', onScroll, true);
   document.addEventListener('visibilitychange', visibility);
   reducedMotion.addEventListener('change', reset);
   return {
@@ -273,7 +351,8 @@ export function createCardMotion(
       clear();
       document.removeEventListener('board-card-drag-start', clear);
       viewport.removeEventListener('resize', reset);
-      document.removeEventListener('scroll', clear, true);
+      document.removeEventListener('scroll', onScroll, true);
+      root.removeEventListener('board-layout-end', refreshPositions);
       document.removeEventListener('visibilitychange', visibility);
       reducedMotion.removeEventListener('change', reset);
       previous.clear();

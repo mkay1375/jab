@@ -1,5 +1,8 @@
+import { measureLayout } from './layout-motion.ts';
 import { preferenceStorage } from '../../../public/preferences.js';
 import {
+  useLayoutEffect,
+  type RefObject,
   useCallback,
   useEffect,
   useRef,
@@ -152,6 +155,7 @@ export function createColumnLayoutController({
 export function useColumnLayout(
   value: ColumnLayout | null | undefined,
   notify: Notify,
+  root: RefObject<HTMLElement | null>,
 ) {
   const notifyRef = useRef(notify);
   notifyRef.current = notify;
@@ -171,12 +175,36 @@ export function useColumnLayout(
     controller.getSnapshot,
   );
   useEffect(() => controller.receive(value), [controller, value]);
+  const pending = useRef<(() => void) | undefined>(undefined);
+  function prepare() {
+    const board = root.current;
+    if (board && !board.hidden)
+      pending.current = measureLayout(
+        board.querySelectorAll<HTMLElement>(':scope > .lane'),
+      );
+  }
+  useLayoutEffect(() => {
+    pending.current?.();
+    pending.current = undefined;
+  }, [state]);
   return {
     ...state,
-    toggle: controller.toggle,
-    focusOpen: controller.focusOpen,
-    expandAll: controller.expandAll,
-    toggleWidth: controller.toggleWidth,
+    toggle(lane: string) {
+      prepare();
+      controller.toggle(lane);
+    },
+    focusOpen(lanes: string[]) {
+      prepare();
+      controller.focusOpen(lanes);
+    },
+    expandAll() {
+      prepare();
+      controller.expandAll();
+    },
+    toggleWidth() {
+      prepare();
+      controller.toggleWidth();
+    },
     whenSaved: controller.whenSaved,
   };
 }

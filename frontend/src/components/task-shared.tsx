@@ -1,5 +1,7 @@
 import {
   Fragment,
+  createContext,
+  useContext,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -266,14 +268,16 @@ export function useClock(active: boolean, interval = 1000) {
   }, [active, interval]);
   return now;
 }
+export const ServerNowContext = createContext<number | undefined>(undefined);
 export function useServerNow(
   board: BoardSnapshot,
   active: boolean,
   interval = 1000,
 ) {
+  const serverNow = useContext(ServerNowContext) ?? board.serverNow;
   const offset = useMemo(
-    () => (Number.isFinite(board.serverNow) ? board.serverNow - Date.now() : 0),
-    [board.serverNow],
+    () => (Number.isFinite(serverNow) ? serverNow - Date.now() : 0),
+    [serverNow],
   );
   return useClock(active, interval) + offset;
 }
