@@ -596,11 +596,27 @@ export function BoardApp() {
         ),
     );
     priorSnapshot.current = board;
+    if (resolved.length === 1)
+      notify(
+        resolved[0].codexGenerated
+          ? 'Automated chat moved to Resolved.'
+          : 'Quick task automatically moved to Resolved.',
+        () => void actions.moveTask(resolved[0], 'open'),
+      );
+    else if (resolved.length > 1)
+      notify(`${resolved.length} tasks automatically moved to Resolved.`);
+  }, [board, notify, actions.moveTask]);
+  const priorRenderedBoard = useRef<BoardSnapshot | undefined>(undefined);
+  useEffect(() => {
+    const rendered = shown.board;
+    if (!rendered) return;
+    const previous = priorRenderedBoard.current;
+    priorRenderedBoard.current = rendered;
     const started = previous?.drafts?.find(
       (draft) =>
         draft.status !== 'review' &&
-        !board.drafts?.some((row) => row.id === draft.id) &&
-        board.tasks.some(
+        !rendered.drafts?.some((row) => row.id === draft.id) &&
+        rendered.tasks.some(
           (task) =>
             task.id === draft.id && task.instanceId === draft.instanceId,
         ),
@@ -624,16 +640,7 @@ export function BoardApp() {
         });
       }
     }
-    if (resolved.length === 1)
-      notify(
-        resolved[0].codexGenerated
-          ? 'Automated chat moved to Resolved.'
-          : 'Quick task automatically moved to Resolved.',
-        () => void actions.moveTask(resolved[0], 'open'),
-      );
-    else if (resolved.length > 1)
-      notify(`${resolved.length} tasks automatically moved to Resolved.`);
-  }, [board, notify, actions.moveTask]);
+  }, [shown.board]);
   const shortcuts = useRef({
     dragging,
     finderOpen,
@@ -1486,7 +1493,7 @@ export function BoardApp() {
                 ref={boardRoot}
                 hidden={shown.view !== 'board' || noStatusMatches}
               >
-                {showTodos && board && (
+                {showTodos && !briefing && shown.view === 'board' && board && (
                   <TodoLane
                     board={board}
                     rows={filterTodos(board, shown.filters, liveEntries)}

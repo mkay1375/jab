@@ -641,3 +641,36 @@ it('does not announce a promotion when a review copy is removed', async () => {
   expect(el('#todo-count').textContent).toBe('0');
   expect(container.textContent).not.toContain('Todo moved to Open.');
 });
+
+it('unmounts the Todo editor when switching to List', async () => {
+  data.board = snapshot();
+  await render();
+  expect(el('.todo-dialog')).toBeTruthy();
+  await act(() => el('#list-view-button').click());
+  expect(el('.todo-dialog')).toBeNull();
+});
+
+it('announces a linked Todo once its task can render after editing', async () => {
+  const board = snapshot();
+  data.board = {
+    ...board,
+    tasks: [board.tasks[0]],
+    drafts: [
+      {
+        id: 'second',
+        title: 'Review',
+        note: '',
+        cwd: '/workspace/other-project',
+        instanceId: 'demo',
+        status: 'queued',
+      },
+    ],
+  };
+  await render();
+  await act(() => el('[data-task-id="first"] .edit').click());
+  data.board = board;
+  await render();
+  expect(el('#toast-text').textContent).not.toContain('Todo moved to Open.');
+  await act(() => el('[data-task-id="first"] .cancel').click());
+  expect(el('#toast-text').textContent).toContain('Todo moved to Open.');
+});
