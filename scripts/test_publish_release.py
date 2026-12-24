@@ -1,4 +1,7 @@
+import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -14,9 +17,12 @@ class CommunityRelease(unittest.TestCase):
         self.root = Path(directory.name)
         self.out = self.root / "output"
         self.out.mkdir()
-        for target, names in release.installers("1.2.3"):
+        self.make_installers("1.2.3")
+
+    def make_installers(self, version):
+        for target, names in release.installers(version):
             folder = self.root / f"unsigned-{target}"
-            folder.mkdir()
+            folder.mkdir(exist_ok=True)
             lines = []
             for name in names:
                 file = folder / name.replace("_x86_64.dmg", "_x64.dmg")
@@ -24,10 +30,46 @@ class CommunityRelease(unittest.TestCase):
                 lines.append(f"{release.digest(file)}  ./{file.name}\n")
             (folder / "SHA256SUMS").write_text("".join(lines))
 
-    def test_assets(self):
+    @unittest.skipUnless(shutil.which("minisign"), "requires minisign")
+    @patch.dict(os.environ, GITHUB_REPOSITORY="example/jab")
+    def test_stable_updates(self):
+        signer = ["node_modules/.bin/tauri", "signer"]
+        key = self.root / "key"
+        subprocess.run(signer + ["generate", "--ci", "-p", "test", "-w", key],
+                       check=True, stdout=subprocess.DEVNULL)
+        public = (self.root / "key.pub").read_text().strip()
+        os.environ["JAB_UPDATER_KEY"] = public
+        folder = self.root / "updates"
+        folder.mkdir()
+        for cpu in ("aarch64", "x86_64"):
+            archive = folder / f"JAB_1.2.3_{cpu}.app.tar.gz"
+            archive.write_text(cpu)
+            (folder / f"{archive.name}.pub").write_text(public)
+            subprocess.run(signer + ["sign", "--app-version", "1.2.3", archive],
+                           env=dict(os.environ, TAURI_SIGNING_PRIVATE_KEY=key.read_text(),
+                                    TAURI_SIGNING_PRIVATE_KEY_PASSWORD="test"),
+                           check=True, stdout=subprocess.DEVNULL)
         hashes = release.stage(self.root, self.out, "1.2.3")
+        self.assertEqual(len(hashes), 16)
+        feed = json.loads((self.out / "latest.json").read_text())
+        self.assertEqual(feed["version"], "1.2.3")
+        for cpu in ("aarch64", "x86_64"):
+            name = f"JAB_1.2.3_{cpu}.app.tar.gz"
+            entry = feed["platforms"][f"darwin-{cpu}"]
+            self.assertEqual(entry["signature"], (folder / f"{name}.sig").read_text().strip())
+            self.assertEqual(entry["url"], f"https://github.com/example/jab/releases/download/v1.2.3/{name}")
+        archive.write_text("corrupted")
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.stage(self.root, self.out, "1.2.3")
+        (folder / f"{archive.name}.pub").write_text("wrong")
+        with self.assertRaises(ValueError):
+            release.stage(self.root, self.out, "1.2.3")
+
+    def test_candidate_has_no_feed(self):
+        self.make_installers("1.2.3-rc.1")
+        hashes = release.stage(self.root, self.out, "1.2.3-rc.1")
         self.assertEqual(len(hashes), 11)
-        self.assertIn("JAB_1.2.3_x86_64.dmg", hashes)
+        self.assertIn("JAB_1.2.3-rc.1_x86_64.dmg", hashes)
         self.assertEqual(len((self.out / "SHA256SUMS").read_text().splitlines()), 10)
 
     def test_wrong_version(self):

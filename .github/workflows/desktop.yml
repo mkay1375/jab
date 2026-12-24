@@ -46,6 +46,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run format:check
+      - run: sudo apt-get update && sudo apt-get install -y minisign
       - run: python3 -B scripts/test_publish_release.py
       - run: node --test test/*.test.mjs
       - run: npm run test:frontend
@@ -124,6 +125,8 @@ jobs:
 
   package:
     needs: check
+    outputs:
+      updates: ${{ steps.bundle.outputs.updates }}
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
       (inputs.mode == 'release' || inputs.mode == 'signed')
@@ -155,7 +158,31 @@ jobs:
           cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
           npm run test:desktop -- -- --test-threads=1
       - name: Build and inspect
-        run: scripts/package-desktop.sh ${{ matrix.target }} release
+        id: bundle
+        env:
+          TARGET: ${{ matrix.target }}
+          PUBLIC_KEY: ${{ vars.JAB_UPDATER_KEY }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [[ "${{ inputs.mode }}" == release && "$version" != *-* ]]; then
+            : "${PUBLIC_KEY:?Set the JAB_UPDATER_KEY repository variable}"
+            export JAB_UPDATER_KEY="$PUBLIC_KEY"
+            export JAB_UPDATER_URL="https://github.com/$GITHUB_REPOSITORY/releases/latest/download/latest.json"
+            echo "updates=true" >> "$GITHUB_OUTPUT"
+          fi
+          scripts/package-desktop.sh "$TARGET" release
+          if [[ -n "${JAB_UPDATER_KEY:-}" ]]; then
+            mkdir -p updates
+            archive="updates/JAB_${version}_${TARGET%%-*}.app.tar.gz"
+            COPYFILE_DISABLE=1 tar -czf "$archive" -C "src-tauri/target/$TARGET/release/bundle/macos" JAB.app
+            printf '%s' "$JAB_UPDATER_KEY" > "$archive.pub"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.bundle.outputs.updates == 'true'
+        with:
+          name: update-${{ matrix.target }}
+          path: updates/
+          if-no-files-found: error
       - name: Smoke test the native package
         run: scripts/smoke-desktop.sh "src-tauri/target/${{ matrix.target }}/release/bundle/macos/JAB.app"
       - run: cd "src-tauri/target/${{ matrix.target }}/release/bundle/dmg" && shasum -a 256 ./*.dmg > SHA256SUMS
@@ -312,9 +339,52 @@ jobs:
             src-tauri/target/${{ matrix.target }}/release/bundle/dmg/*.dmg
             src-tauri/target/${{ matrix.target }}/release/bundle/macos/*.app.tar.gz*
 
-  publish:
+  sign-updates:
     needs: [check, package, wsl-helper, windows, linux]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release'
+    if: needs.package.outputs.updates == 'true' && github.ref == 'refs/heads/main' && inputs.mode == 'release'
+    runs-on: ubuntu-latest
+    environment: desktop-release
+    steps:
+      - name: Confirm reviewed commit
+        env:
+          EXPECTED_SHA: ${{ inputs.expected_sha }}
+        run: test -z "$EXPECTED_SHA" || test "$EXPECTED_SHA" = "$GITHUB_SHA"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: update-*
+          merge-multiple: true
+          path: updates
+      - name: Sign versioned macOS updates
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          : "${TAURI_SIGNING_PRIVATE_KEY:?}" "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:?}"
+          version=$(node -p "require('./package.json').version")
+          for cpu in aarch64 x86_64; do
+            node_modules/.bin/tauri signer sign --app-version "$version" "updates/JAB_${version}_${cpu}.app.tar.gz"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-updates
+          path: updates/
+          if-no-files-found: error
+
+  publish:
+    needs: [check, package, wsl-helper, windows, linux, sign-updates]
+    if: >-
+      !cancelled() && needs.check.result == 'success' && needs.wsl-helper.result == 'success' &&
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'release' &&
+      needs.package.result == 'success' && needs.windows.result == 'success' && needs.linux.result == 'success' &&
+      (needs.sign-updates.result == 'success' ||
+       (needs.sign-updates.result == 'skipped' && needs.package.outputs.updates != 'true'))
     runs-on: ubuntu-latest
     concurrency: desktop-community-publication
     permissions:
@@ -331,7 +401,15 @@ jobs:
         with:
           pattern: unsigned-*
           path: ${{ runner.temp }}/packages
+      - uses: actions/download-artifact@v4
+        if: needs.sign-updates.result == 'success'
+        with:
+          name: signed-updates
+          path: ${{ runner.temp }}/packages/updates
+      - if: needs.sign-updates.result == 'success'
+        run: sudo apt-get update && sudo apt-get install -y minisign
       - name: Verify installers and publish community release
         env:
+          JAB_UPDATER_KEY: ${{ vars.JAB_UPDATER_KEY }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/publish_release.py "$RUNNER_TEMP/packages"
