@@ -216,6 +216,12 @@ fn verified_installation(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
 }
 
 #[cfg(target_os = "macos")]
+pub(crate) fn verified_cli() -> Result<PathBuf> {
+    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    Ok(cli)
+}
+
+#[cfg(target_os = "macos")]
 fn verified_target(profile: &Value) -> Result<i32> {
     let (app, _) = verified_installation(&desktop::bundle()?)?;
     let pid = desktop::ensure_running(profile, Some(&app))?;
@@ -235,7 +241,7 @@ pub type Created = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
 
 #[cfg(target_os = "macos")]
 pub fn create(profile: &Value, cwd: &str, title: &str, created: Created) -> Result<String> {
-    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    let cli = verified_cli()?;
     Helper::new(profile, cwd, &cli)?.create(cwd, title, created)
 }
 
@@ -250,7 +256,7 @@ pub fn queue(
     prompt: &str,
     reserve: Reserve,
 ) -> Result<()> {
-    let (_, cli) = verified_installation(&desktop::bundle()?)?;
+    let cli = verified_cli()?;
     Helper::new(profile, cwd, &cli)?.queue(thread, message_id, prompt, reserve)
 }
 

@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::{
     fs,
     io::{Read, Seek, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
     time::Duration,
 };
@@ -106,21 +106,57 @@ fn npm_command(dirs: &[std::path::PathBuf]) -> Option<Command> {
     Some(command)
 }
 
-pub(super) fn run(home: &str, cfg: &Settings, stage: Stage, snapshot: &Value) -> Result<Answer> {
+#[derive(Debug)]
+struct LaunchError;
+
+impl std::fmt::Display for LaunchError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Could not start the Codex CLI.")
+    }
+}
+
+fn standalone_command() -> Option<Command> {
     let command = platform::executable("codex").map(Command::new);
     #[cfg(windows)]
     let command = command.or_else(|| {
         npm_command(&std::env::split_paths(&std::env::var_os("PATH")?).collect::<Vec<_>>())
     });
-    let command = command.context("Install the Codex CLI to generate briefings.")?;
-    execute(
-        command,
-        Path::new(home),
-        cfg,
-        stage,
-        snapshot,
-        Duration::from_secs(180),
-    )
+    command
+}
+
+// Desktop's cached models can require a newer CLI than the standalone install.
+// Only a failed spawn is safe to retry. Once launched, a job may incur usage.
+fn run_with_fallback(
+    bundled: Option<PathBuf>,
+    standalone: impl FnOnce() -> Option<Command>,
+    run: impl Fn(Command) -> Result<Answer>,
+) -> Result<Answer> {
+    if let Some(cli) = bundled {
+        match run(Command::new(cli)) {
+            Err(err) if err.is::<LaunchError>() => {
+                return run(standalone().ok_or(err)?);
+            }
+            result => return result,
+        }
+    }
+    run(standalone().context("Install the Codex CLI to generate briefings.")?)
+}
+
+pub(super) fn run(home: &str, cfg: &Settings, stage: Stage, snapshot: &Value) -> Result<Answer> {
+    #[cfg(target_os = "macos")]
+    let bundled = platform::handoff::verified_cli().ok();
+    #[cfg(not(target_os = "macos"))]
+    let bundled = None;
+    run_with_fallback(bundled, standalone_command, |command| {
+        execute(
+            command,
+            Path::new(home),
+            cfg,
+            stage,
+            snapshot,
+            Duration::from_secs(180),
+        )
+    })
 }
 
 fn execute(
@@ -164,6 +200,8 @@ fn execute(
             "--sandbox",
             "read-only",
             "-c",
+            "approval_policy=\"never\"",
+            "-c",
             "web_search=\"disabled\"",
             "-c",
             "project_doc_max_bytes=0",
@@ -202,7 +240,7 @@ fn execute(
         .stdout(Stdio::null())
         .stderr(stderr.try_clone()?)
         .spawn()
-        .context("Could not start the Codex CLI.")?;
+        .context(LaunchError)?;
     let status = match child.wait_timeout(timeout) {
         Ok(Some(status)) => status,
         other => {
@@ -224,6 +262,38 @@ fn execute(
     })
 }
 
+#[test]
+fn prefers_verified_desktop_cli_and_keeps_standalone_fallback() {
+    let bundled = || Some(PathBuf::from("desktop"));
+    let standalone = || Some(Command::new("standalone"));
+    let success = |cmd: Command| {
+        Ok(Answer {
+            body: Value::Null,
+            model: Some(cmd.get_program().to_string_lossy().into_owned()),
+        })
+    };
+    let answer = run_with_fallback(bundled(), standalone, success).unwrap();
+    assert_eq!(answer.model.as_deref(), Some("desktop"));
+    let answer = run_with_fallback(None, standalone, success).unwrap();
+    assert_eq!(answer.model.as_deref(), Some("standalone"));
+    let answer = run_with_fallback(bundled(), standalone, |cmd| {
+        if cmd.get_program() == "desktop" {
+            return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+                .context(LaunchError);
+        }
+        success(cmd)
+    })
+    .unwrap();
+    assert_eq!(answer.model.as_deref(), Some("standalone"));
+    let err = run_with_fallback(
+        bundled(),
+        || panic!("duplicate submission"),
+        |_| bail!("job failed"),
+    )
+    .unwrap_err();
+    assert_eq!(err.to_string(), "job failed");
+}
+
 #[cfg(all(test, unix))]
 #[test]
 fn cli_uses_selected_home_private_input_and_bounded_lifetime() -> Result<()> {
@@ -243,6 +313,7 @@ set -eu
 [ "$CODEX_HOME/codex" = "$0" ]
 case "$*" in *fixture-message*) exit 7;; esac
 case "$*" in *--ephemeral*--ignore-user-config*--sandbox\ read-only*) ;; *) exit 8;; esac
+case "$*" in *'approval_policy="never"'*) ;; *) exit 10;; esac
 case "$*" in *'--model test-model -c model_reasoning_effort="high"'*) ;; *) exit 9;; esac
 printf '%s\n' 'OpenAI Codex v1.2.3' '--------' 'workdir: /tmp' 'model: test-model' '--------' 'user' 'model: untrusted' >&2
 grep -q fixture-message
