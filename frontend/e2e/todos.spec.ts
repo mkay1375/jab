@@ -23,6 +23,17 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   page,
   request,
 }) => {
+  await page.route('**/api/briefing/models', async (route) => {
+    const { instanceId } = route.request().postDataJSON();
+    const response = await route.fetch();
+    const { models } = await response.json();
+    const slug = instanceId === 'work' ? 'demo-large' : 'demo-small';
+    await route.fulfill({
+      json: {
+        models: models.filter((model: { slug: string }) => model.slug === slug),
+      },
+    });
+  });
   await page.emulateMedia({ colorScheme: 'light' });
   const lane = await openTodos(page);
   const dialog = page.locator('.todo-dialog');
@@ -39,6 +50,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
     .selectOption('work');
   await expect(model).toHaveValue('');
   await model.selectOption('demo-large');
+  await expect(model.locator('option[value="demo-small"]')).toHaveCount(0);
   const project = dialog.getByRole('combobox', {
     name: 'Project',
     exact: true,
