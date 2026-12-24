@@ -106,6 +106,14 @@ echo "$$" >> "$CODEX_HOME/finished"
                 "input":[{"type":"text","text":PROMPT}]
             })
         );
+        fs::remove_file(home.join("messages"))?;
+        let mut untitled = Helper::new(&p, cwd, &bin)?;
+        untitled.command.env(
+            "START",
+            json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":alias}}}).to_string(),
+        );
+        assert_eq!(untitled.create(cwd, "", Arc::new(|_| Ok(())))?, THREAD);
+        assert!(!fs::read_to_string(home.join("messages"))?.contains("thread/name/set"));
     }
     assert_eq!(wake_link(THREAD)?, format!("codex://threads/wake/{THREAD}"));
     assert!(wake_link(&format!("{THREAD}?hostId=wrong")).is_err());

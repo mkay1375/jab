@@ -248,3 +248,18 @@ it('uses the rendered custom column name and order for keyboard drops', () => {
     'custom-review',
   );
 });
+
+it('never accepts a task drop on the draft column', async () => {
+  const f = fixture();
+  const todo = document.createElement('section');
+  todo.id = 'lane-todo';
+  todo.className = 'lane';
+  f.root.prepend(todo);
+  f.pointer('pointerdown');
+  await vi.advanceTimersByTimeAsync(180);
+  f.hit(todo);
+  f.pointer('pointermove');
+  f.pointer('pointerup');
+  expect(f.move).not.toHaveBeenCalled();
+  expect(f.card.parentElement).toBe(f.list);
+});

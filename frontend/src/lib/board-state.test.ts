@@ -126,18 +126,18 @@ describe('shared column layout', () => {
     await controller.whenSaved();
     expect(controller.getSnapshot().collapsed.size).toBe(0);
   });
-  it('filters hidden Todo and invalid stored lanes and remains usable without storage', () => {
+  it('restores Todo, filters invalid stored lanes and remains usable without storage', () => {
     const controller = createColumnLayoutController({
-      storage: () => storage('["todo","later"]'),
+      storage: () => storage('["todo","invalid","later"]'),
     });
-    expect([...controller.getSnapshot().collapsed]).toEqual(['later']);
+    expect([...controller.getSnapshot().collapsed]).toEqual(['todo', 'later']);
     controller.focusOpen();
     expect([...controller.getSnapshot().collapsed]).toEqual([
       'later',
       'resolved',
     ]);
     controller.toggle('todo');
-    expect(controller.getSnapshot().collapsed.has('todo')).toBe(false);
+    expect(controller.getSnapshot().collapsed.has('todo')).toBe(true);
     const unavailable = createColumnLayoutController({
       storage: () => {
         throw new Error('Disabled');

@@ -2,7 +2,7 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Instance, Todo } from '../lib/types.ts';
-import { TodoDialog } from './todo-dialog.tsx';
+import { TodoLane } from './todo-lane.tsx';
 
 const platform = vi.hoisted(() => ({ desktop: false, os: 'macos' }));
 vi.mock('../lib/desktop.ts', () => platform);
@@ -39,10 +39,12 @@ function render(row: Todo = todo, instances: Instance[] = [main, other]) {
   };
   return act(async () =>
     root.render(
-      <TodoDialog
+      <TodoLane
         board={board}
-        open
-        onClose={() => {}}
+        rows={board.drafts}
+        columns={{ collapsed: new Set(), toggle: vi.fn() }}
+        projects={{ isCollapsed: () => false, toggle: vi.fn() }}
+        notify={vi.fn()}
         applyBoard={applyBoard}
         instanceId={row.instanceId}
         cwd={row.cwd}
@@ -51,8 +53,14 @@ function render(row: Todo = todo, instances: Instance[] = [main, other]) {
   );
 }
 const button = (label: string) =>
-  [...container.querySelectorAll('button')].find(
-    (el) => (el.getAttribute('aria-label') || el.textContent) === label,
+  [
+    ...container.querySelectorAll<HTMLButtonElement>(
+      container.querySelector('dialog[open]') ? 'dialog button' : 'button',
+    ),
+  ].find(
+    (el) =>
+      (el.getAttribute('aria-label') || el.textContent) === label ||
+      el.title === label,
   );
 const click = (name: string) => act(async () => button(name)!.click());
 const select = (name: string) =>
@@ -72,6 +80,12 @@ beforeEach(() => {
     configurable: true,
     value: function () {
       this.open = true;
+    },
+  });
+  Object.defineProperty(HTMLDialogElement.prototype, 'close', {
+    configurable: true,
+    value: function () {
+      this.open = false;
     },
   });
   container = document.createElement('div');
@@ -127,7 +141,7 @@ it('requires a current project from the selected instance and preserves edits af
   await click('Cancel');
   await click('Keep editing');
   expect(container.querySelector('textarea')!.value).toBe(prompt);
-  await click('Back to Todos');
+  await click('Close');
   await click('Discard changes');
   expect(button('Edit Todo')).toBeDefined();
   expect(applyBoard).not.toHaveBeenCalled();
@@ -241,6 +255,26 @@ it('keeps the saved copy reviewable after activity without a receipt', async () 
   expect(button('Queue prompt')).toBeUndefined();
   expect(button('Retry wake')).toBeUndefined();
   expect(container.textContent).toContain('delivery wasn’t confirmed');
+});
+
+it('keeps the preview separate from the optional title', async () => {
+  const fetch = vi.fn(async (url: string, _init: RequestInit) => {
+    if (url === '/api/todo/detail') return Response.json({ prompt });
+    if (url === '/api/todo') return Response.json({ drafts: [] });
+    return Response.json([
+      { path: todo.cwd, name: 'Demo', environmentId: 'local' },
+    ]);
+  });
+  vi.stubGlobal('fetch', fetch);
+  await render({ ...todo, title: '', preview: prompt });
+  expect(container.querySelector('.task-title-open')?.textContent).toBe(prompt);
+  await click(prompt);
+  expect(container.querySelector('input')?.value).toBe('');
+  await click('Save changes');
+  expect(JSON.parse(String(fetch.mock.calls.at(-1)![1].body))).toMatchObject({
+    title: '',
+    prompt,
+  });
 });
 
 it('keeps a clean draft unchanged when browsing is canceled', async () => {

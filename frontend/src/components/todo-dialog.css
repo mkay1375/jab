@@ -9,92 +9,21 @@
 .todo-dialog h2 {
   margin-right: auto;
 }
-.todo-dialog h3 {
-  font-size: 15px;
-  line-height: 1.4;
-  font-weight: 600;
-}
-.todo-empty {
-  padding: 48px 24px;
-  text-align: center;
-}
-.todo-empty svg {
-  color: var(--accent);
-  margin-bottom: 12px;
-}
-.todo-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-}
-.todo-list li {
-  padding: 18px 24px;
-}
-.todo-list li + li {
-  border-top: 1px solid var(--line);
-}
-.todo-row,
-.todo-actions,
-.todo-success,
-.todo-path {
-  display: flex;
-  align-items: center;
-}
-.todo-row {
-  flex-wrap: wrap;
-  gap: 14px;
-}
-.todo-summary {
-  flex: 1 1 210px;
-}
-.todo-actions {
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-left: auto;
-}
-.todo-actions .btn {
-  min-height: 32px;
-  padding: 6px 9px;
-  font-size: 13px;
-}
-.todo-actions .icon {
-  width: 16px;
-  height: 16px;
-}
-.todo-actions .todo-start {
-  background: var(--tint);
-  border-color: transparent;
-  color: var(--accent);
-  font-weight: 600;
-}
-.todo-start:not(:disabled):hover {
-  background: var(--accent);
-  color: var(--accent-ink);
-}
-.todo-list p,
-.todo-empty p,
 .todo-path {
   font-size: 13px;
   line-height: 1.55;
   color: var(--muted);
-  margin-top: 5px;
+  margin: -13px 0 12px;
 }
 .todo-dialog [role='alert'] {
   color: var(--amber);
 }
-.todo-error,
-.todo-success {
+.todo-error {
   margin: 16px 24px 0;
   padding: 9px 12px;
   background: var(--amber-bg);
   border-radius: 7px;
 }
-.todo-success {
-  color: var(--green);
-  background: var(--green-bg);
-  gap: 8px;
-}
-
 .todo-dialog fieldset {
   margin: 0;
   min-width: 0;
@@ -122,18 +51,7 @@
     display: flex;
   }
 }
-.todo-path {
-  gap: 6px;
-  margin: -13px 0 12px;
-  justify-content: space-between;
-}
-.todo-path > span {
-  flex: 1;
-  min-width: 0;
-}
-.todo-path button {
-  flex-shrink: 0;
-}
+
 .todo-dialog .form-hint {
   color: var(--amber);
   margin: 0 0 12px;
@@ -151,14 +69,40 @@
   }
   .todo-dialog .dialog-head,
   .todo-dialog .dialog-body,
-  .todo-dialog .dialog-footer,
-  .todo-list li {
+  .todo-dialog .dialog-footer {
     padding: 16px;
   }
-  .todo-open-label {
-    display: none;
+}
+.todo-project-label {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.todo-project-label .icon-btn {
+  position: absolute;
+  right: 0;
+  width: 28px;
+  height: 28px;
+}
+.todo-project-label .icon-btn:hover {
+  color: var(--accent);
+  background: var(--tint);
+}
+.todo-project-label .icon {
+  width: 15px;
+  height: 15px;
+}
+.todo-path:has(> span:empty) {
+  display: none;
+}
+@media (max-width: 760px) {
+  .todo-project-label .icon-btn {
+    width: 34px;
+    height: 30px;
   }
-  .todo-actions {
-    margin: 0;
-  }
+}
+
+.optional-title {
+  color: var(--muted);
+  font-weight: 400;
 }

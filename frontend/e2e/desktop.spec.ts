@@ -104,8 +104,7 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
     page.getByRole('button', { name: /^(Add task|Outbox|Send to Codex)/ }),
   ).toHaveCount(0);
   await expect(page.getByText('Private draft')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Todos', exact: true }).click();
-  const todos = page.getByRole('dialog', { name: 'Todos' });
+  const todos = page.locator('#lane-todo');
   await expect(todos).toContainText('Update the shortcuts');
   await expect(todos).not.toContainText('Private draft');
   await expect(
@@ -114,7 +113,6 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
   await expect(
     todos.getByRole('button', { name: 'Start in Codex' }),
   ).toBeDisabled();
-  await todos.getByRole('button', { name: 'Close Todos' }).click();
   expect(
     calls.findIndex((c) => c.name === 'plugin:event|listen'),
   ).toBeGreaterThanOrEqual(0);

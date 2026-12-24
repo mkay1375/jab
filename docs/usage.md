@@ -16,10 +16,12 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 
 ## Todos
 
-1. Choose **Todos → New Todo**. Give the task a title, choose a Codex instance and project, and write the first prompt. For a local instance, choose **Browse folder…** at the bottom of the **Project** menu to pick a folder just for this Todo. This works even when there are no saved projects. This choice stays with the draft and does not add a project to Codex. Use **Private note** for a reminder you want to keep on the board.
-2. Choose **Save Todo**. You can edit or delete the draft in **Todos**. Saving sends nothing to Codex.
-3. On macOS, check the instance and folder, then choose **Start in Codex**. JAB sends the title and prompt to a new chat. Codex Desktop runs the task without an extra Enter press. The temporary command-line helpers exit before JAB asks Desktop to start.
-4. Once JAB sees the first message or turn, the Todo becomes a task with your title and note. Open the task in Codex to continue that conversation or respond to approval requests. JAB links by instance and chat ID, so identical prompts can start separate tasks.
+1. In Board view, select **+** in the **Todo** column. Choose a Codex instance and project, then enter your prompt. For a local instance, choose **Browse folder…** at the bottom of the **Project** menu to pick a folder just for this Todo, even without saved projects. This does not add a project to Codex. Add an optional title or **Note**.
+2. Select **Save Todo** to keep the draft locally. With no title, the card shows up to 60 characters of the prompt. Give sensitive prompts a title to keep that text off the board.
+3. On macOS, check the destination and select **Start in Codex**. The card stays in Todo while queued. Codex Desktop runs the prompt without an extra Enter press.
+4. Once JAB sees the first message or turn, the task appears in **Open** with its note. A title you entered takes precedence. Otherwise, the preview stays until Codex supplies a chat name. JAB links by instance and chat ID, so identical prompts can start separate tasks.
+
+Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** to keep only its count visible. Search, project and instance filters apply to drafts. Switch back to Board view and clear task status, attention, origin or tag filters if the column is hidden.
 
 ![Saving a Todo with an instance and project selected](images/todo-editor.png)
 
@@ -128,11 +130,11 @@ After a card changes status, JAB waits two seconds for further changes to that c
 
 Choose **Display → Add column** to name a column, pick its color and choose its position. To insert beside a specific column, click its six-dot handle and select **Add column to the right**. Use **Display → Go to column** to bring an offscreen column into view.
 
-Drag a column by the handle next to its name, even when collapsed. With the keyboard, focus the handle, press Space, use the left and right arrows, then press Space again. Escape cancels. All columns can move. Open, On Hold and Resolved keep their names and behavior.
+Drag a column by the handle next to its name, even when collapsed. With the keyboard, focus the handle, press Space, use the left and right arrows, then press Space again. Escape cancels. Todo stays first and only holds saved prompts. All task columns can move. Open, On Hold and Resolved keep their names and behavior.
 
 Drag a card by its own grip or click the grip to choose a destination. You can also change the column in List or task details. Custom columns keep tasks across days and pause auto-resolution. The column menu lets you move several tasks here, rename the column, change its color or delete it. Deletion moves all remaining tasks to the destination you choose, including tasks hidden by filters.
 
-JAB saves columns and task placement locally. Existing boards start with their current three columns and need no setup.
+JAB saves columns and task placement locally. Existing task layouts and saved Todos need no setup.
 
 [Column controls with synthetic tasks](images/custom-columns.png)
 

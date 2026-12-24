@@ -8,8 +8,10 @@ const instances = [
 
 async function openTodos(page: Page) {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Todos', exact: true }).click();
-  return page.getByRole('dialog');
+  const lane = page.locator('#lane-todo');
+  await expect(lane).toBeVisible();
+  await expect(page.locator('#rail [aria-label="Todos"]')).toHaveCount(0);
+  return lane;
 }
 
 test.beforeEach(async ({ request }) => {
@@ -22,12 +24,13 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   request,
 }) => {
   await page.emulateMedia({ colorScheme: 'light' });
-  const dialog = await openTodos(page);
+  const lane = await openTodos(page);
+  const dialog = page.locator('.todo-dialog');
   const prompt =
     'Fix the "Share" command.\nCheck it with a Unicode name → café.';
   const note = 'Show the result at the next review.';
   const cwd = '/workspace/sample-tools';
-  await dialog.getByRole('button', { name: 'New Todo' }).click();
+  await lane.getByRole('button', { name: 'New Todo' }).click();
   await dialog
     .getByRole('combobox', { name: 'Codex instance' })
     .selectOption('work');
@@ -39,7 +42,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await expect(project.locator('option').last()).toHaveText('Browse folder…');
   await dialog.getByLabel('Title').fill('Review the share command');
   await dialog.getByLabel('Prompt').fill(prompt);
-  await dialog.getByLabel('Private note').fill(note);
+  await dialog.getByRole('textbox', { name: 'Note', exact: true }).fill(note);
   await page.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
@@ -53,7 +56,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
     await page.keyboard.press('Escape');
   }
   await dialog.getByRole('button', { name: 'Save Todo' }).click();
-  await expect(dialog.getByText('Review the share command')).toBeVisible();
+  await expect(lane.getByText('Review the share command')).toBeVisible();
   const saved = await (await request.get(fixture + 'state')).json();
   expect(saved.board.drafts).toHaveLength(1);
   const [draft] = saved.board.drafts;
@@ -64,10 +67,11 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
     status: 'draft',
   });
   expect(draft).not.toHaveProperty('prompt');
+  expect(draft).not.toHaveProperty('preview');
   expect(saved.board.tasks).toHaveLength(5);
 
   await openTodos(page);
-  await dialog.getByRole('button', { name: /Edit Todo/ }).click();
+  await lane.getByRole('button', { name: /Edit Todo/ }).click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   await expect(
     dialog.getByRole('combobox', { name: 'Codex instance' }),
@@ -77,11 +81,11 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   ).toHaveValue(cwd);
   await dialog.getByLabel('Title').fill('Fix sharing');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
-  await expect(dialog.getByText('Fix sharing')).toBeVisible();
+  await expect(lane.getByText('Fix sharing')).toBeVisible();
   await request.post(fixture + 'delay', {
     data: { path: '/api/todo', ms: 250 },
   });
-  await dialog.getByRole('button', { name: /Start in Codex/ }).dblclick();
+  await lane.getByRole('button', { name: /Start in Codex/ }).dblclick();
   const card = page.locator(`[data-highlight-key="chat:${draft.id}"]`).first();
   await expect(card).toContainText('Fix sharing');
   await expect(card).toContainText(note);
@@ -123,20 +127,21 @@ test('an uncertain Todo can wake its linked thread without sending again', async
   await request.post(fixture + 'update', {
     data: { board: { drafts: [draft] }, todoPrompt: { id, prompt } },
   });
-  const dialog = await openTodos(page);
-  await expect(dialog).toContainText(draft.error);
+  const lane = await openTodos(page);
+  const dialog = page.locator('.todo-dialog');
+  await expect(lane).toContainText(draft.error);
   await expect(
-    dialog.getByRole('button', { name: /Start in Codex/ }),
+    lane.getByRole('button', { name: /Start in Codex/ }),
   ).toHaveCount(0);
-  await dialog.getByRole('button', { name: /Retry wake/ }).click();
+  await lane.getByRole('button', { name: /Retry wake/ }).click();
   await expect(page.locator('#task-total')).toHaveText(/^6 tasks/);
-  await expect(dialog).toContainText('delivery wasn’t confirmed');
-  await expect(dialog.getByRole('button', { name: /Retry wake/ })).toHaveCount(
-    0,
-  );
-  await dialog.getByRole('button', { name: /View Todo/ }).click();
+  await expect(lane).toContainText('delivery wasn’t confirmed');
+  await expect(lane.getByRole('button', { name: /Retry wake/ })).toHaveCount(0);
+  await lane.getByRole('button', { name: /View Todo/ }).click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
-  await expect(dialog.getByLabel('Private note')).toHaveValue(draft.note);
+  await expect(
+    dialog.getByRole('textbox', { name: 'Note', exact: true }),
+  ).toHaveValue(draft.note);
   const { calls, board } = await (await request.get(fixture + 'state')).json();
   expect(board.tasks.at(-1)).toMatchObject({ id, openUrl, note: '' });
   expect(board.drafts).toMatchObject([{ id, status: 'review' }]);
@@ -170,22 +175,24 @@ test('deleting a saved Todo requires confirmation and leaves pending work alone'
     data: { board: { drafts: [draft, pending] } },
   });
   await page.emulateMedia({ colorScheme: 'dark' });
-  const dialog = await openTodos(page);
-  await expect(dialog.getByText(/^Queued/)).toBeVisible();
+  const lane = await openTodos(page);
+  const dialog = page.locator('.todo-dialog');
+  await expect(lane).toContainText('Queued');
   if (process.env.JAB_CAPTURE_TODOS)
-    await dialog.screenshot({
+    await lane.screenshot({
       path: 'docs/images/todos-dark.png',
       animations: 'disabled',
     });
-  const remove = dialog
-    .getByRole('listitem', { name: draft.title })
+  const remove = lane
+    .locator('.draft-card')
+    .filter({ hasText: draft.title })
     .getByRole('button', { name: 'Delete Todo' });
   await remove.click();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await remove.click();
   await dialog.getByRole('button', { name: 'Delete Todo' }).click();
-  await expect(dialog.getByText(draft.title)).toHaveCount(0);
-  await expect(dialog.getByText(pending.title)).toBeVisible();
+  await expect(lane.getByText(draft.title)).toHaveCount(0);
+  await expect(lane.getByText(pending.title)).toBeVisible();
   const { calls, board } = await (await request.get(fixture + 'state')).json();
   expect(board.drafts).toEqual([pending]);
   expect(
@@ -195,13 +202,75 @@ test('deleting a saved Todo requires confirmation and leaves pending work alone'
   ]);
 });
 
+test('an untitled Todo previews the prompt until a chat name arrives', async ({
+  page,
+  request,
+}) => {
+  const lane = await openTodos(page);
+  const dialog = page.locator('.todo-dialog');
+  await lane.getByRole('button', { name: 'New Todo' }).click();
+  await dialog
+    .getByRole('combobox', { name: 'Project', exact: true })
+    .selectOption('/workspace/demo-project');
+  const save = dialog.getByRole('button', { name: 'Save Todo' });
+  await expect(save).toBeDisabled();
+  const start = 'Add keyboard shortcuts for navigating the search results and';
+  const prompt =
+    start.replace(' for ', '\n   for ') + ' opening the selected item.';
+  await dialog.getByLabel('Prompt').fill(prompt);
+  await save.click();
+  const preview = start + '…';
+  await expect(lane.getByText(preview, { exact: true })).toBeVisible();
+  await expect(lane).not.toContainText('opening the selected item');
+  const [draft] = (await (await request.get(fixture + 'state')).json()).board
+    .drafts;
+  expect(draft).toMatchObject({
+    title: '',
+    preview,
+    savedAt: expect.any(Number),
+  });
+  expect(draft).not.toHaveProperty('prompt');
+  await lane.getByText(preview, { exact: true }).click();
+  await expect(dialog.getByLabel('Title')).toHaveValue('');
+  await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await lane.getByRole('button', { name: /Start in Codex/ }).click();
+  const card = page.locator(
+    `#lane-open [data-highlight-key="chat:${draft.id}"]`,
+  );
+  await expect(card).toContainText(preview);
+  await request.post(fixture + 'update', {
+    data: { task: { id: draft.id, title: 'Search shortcuts' } },
+  });
+  await expect(card).toContainText('Search shortcuts');
+  await expect(card).not.toContainText(preview);
+});
+
+test('the Todo column remembers its collapsed state across reloads', async ({
+  page,
+}) => {
+  const lane = await openTodos(page);
+  const toggle = lane.locator('.column-toggle');
+  const saved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/column-layout') && r.request().method() === 'POST',
+  );
+  await toggle.click();
+  await saved;
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(lane.getByRole('button', { name: 'New Todo' })).toBeVisible();
+});
+
 test('Browse folder keeps a local folder with just the selected Todo', async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: 'dark' });
   await page.route('**/api/projects?*', (route) => route.fulfill({ json: [] }));
-  const dialog = await openTodos(page);
-  await dialog.getByRole('button', { name: 'New Todo' }).click();
+  const lane = await openTodos(page);
+  const dialog = page.locator('.todo-dialog');
+  await lane.getByRole('button', { name: 'New Todo' }).click();
   const browse = () => project.selectOption({ label: 'Browse folder…' });
   const project = dialog.getByRole('combobox', {
     name: 'Project',
@@ -230,11 +299,11 @@ test('Browse folder keeps a local folder with just the selected Todo', async ({
       animations: 'disabled',
     });
   await dialog.getByRole('button', { name: 'Save Todo' }).click();
-  await dialog.getByRole('button', { name: /Edit Todo/ }).click();
+  await lane.getByText('Review the navigation').click();
   await expect(project).toHaveValue(cwd);
   await expect(dialog.getByText(cwd)).toBeVisible();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
-  await dialog.getByRole('button', { name: 'New Todo' }).click();
+  await lane.getByRole('button', { name: 'New Todo' }).click();
   await expect(project).toHaveValue('');
   await expect(project.locator('option')).toHaveText([
     'Choose a project',

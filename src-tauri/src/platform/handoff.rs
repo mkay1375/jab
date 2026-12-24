@@ -326,7 +326,9 @@ impl Helper {
             // Save the identity while we still know it, even if naming or
             // shutdown later fails. Never proceed if the board couldn't save it.
             created(id)?;
-            client.call("thread/name/set", json!({"threadId": id, "name": title}))?;
+            if !title.trim().is_empty() {
+                client.call("thread/name/set", json!({"threadId": id, "name": title}))?;
+            }
             Ok(id.to_owned())
         })
     }

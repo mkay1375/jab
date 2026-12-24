@@ -196,7 +196,8 @@ it('mounts the shell before data and waits for the server layout before seeding'
   await render();
   expect(el('#task-total').textContent).toMatch(/^2 tasks/);
   expect(fetch).not.toHaveBeenCalled();
-  expect(container.querySelector('#lane-todo')).toBeNull();
+  expect(el('#board').firstElementChild).toBe(el('#lane-todo'));
+  expect(container.querySelector('#rail [aria-label="Todos"]')).toBeNull();
   expect(el('#lane-later').classList.contains('column-collapsed')).toBe(true);
   await act(() => el('#mobile-menu').click());
   expect(
@@ -576,4 +577,100 @@ it('filters both views by chat origin and clears the filter when generated chats
   await render();
   expect(el('.origin-option')).toBeNull();
   expect(el('.list-entry').textContent).toBe('Review navigation');
+});
+
+it('finds an untitled draft through its repository folder and preview', async () => {
+  const board = snapshot();
+  const task = board.tasks[0];
+  task.repository = 'sample/project';
+  task.projectFolder = '/workspace/project';
+  board.drafts = [
+    {
+      id: 'draft',
+      title: '',
+      preview: 'Search keyboard shortcuts…',
+      note: '',
+      cwd: task.projectFolder,
+      instanceId: task.instanceId,
+      status: 'draft',
+    },
+  ];
+  data.board = board;
+  await render();
+  await act(() => el('[data-project="sample/project"]').click());
+  expect(el('#todo-count').textContent).toBe('1');
+  expect(el('#lane-todo').textContent).toContain('Search keyboard shortcuts…');
+});
+
+it('keeps Todo destinations live while an inline task editor is open', async () => {
+  const draft = {
+    id: 'draft',
+    title: 'Review',
+    note: '',
+    cwd: '/workspace/old',
+    instanceId: 'demo',
+    status: 'draft' as const,
+  };
+  data.board = { ...snapshot(), drafts: [draft] };
+  await render();
+  await act(() => el('[data-task-id="first"] .edit').click());
+  data.board = { ...data.board, drafts: [{ ...draft, cwd: '/workspace/new' }] };
+  await render();
+  expect(el('#lane-todo .card-open').title).toContain('/workspace/new');
+  expect(el('[data-task-id="first"] .cancel')).toBeTruthy();
+});
+
+it('does not announce a promotion when a review copy is removed', async () => {
+  data.board = {
+    ...snapshot(),
+    drafts: [
+      {
+        id: 'first',
+        title: 'Review',
+        note: '',
+        cwd: '/workspace/demo-project',
+        instanceId: 'demo',
+        status: 'review',
+      },
+    ],
+  };
+  await render();
+  expect(el('#todo-count').textContent).toBe('1');
+  data.board = { ...data.board, drafts: [] };
+  await render();
+  expect(el('#todo-count').textContent).toBe('0');
+  expect(container.textContent).not.toContain('Todo moved to Open.');
+});
+
+it('unmounts the Todo editor when switching to List', async () => {
+  data.board = snapshot();
+  await render();
+  expect(el('.todo-dialog')).toBeTruthy();
+  await act(() => el('#list-view-button').click());
+  expect(el('.todo-dialog')).toBeNull();
+});
+
+it('announces a linked Todo once its task can render after editing', async () => {
+  const board = snapshot();
+  data.board = {
+    ...board,
+    tasks: [board.tasks[0]],
+    drafts: [
+      {
+        id: 'second',
+        title: 'Review',
+        note: '',
+        cwd: '/workspace/other-project',
+        instanceId: 'demo',
+        status: 'queued',
+      },
+    ],
+  };
+  await render();
+  await act(() => el('[data-task-id="first"] .edit').click());
+  data.board = board;
+  await render();
+  expect(el('#toast-text').textContent).not.toContain('Todo moved to Open.');
+  await act(() => el('[data-task-id="first"] .cancel').click());
+  expect(el('#toast-text').textContent).toContain('Todo moved to Open.');
 });

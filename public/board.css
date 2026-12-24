@@ -1029,3 +1029,9 @@ a.thread-row:hover,a.thread-row:focus-visible{background:var(--hover)}
 .origin-option .icon{width:15px;height:15px}
 .origin-option[aria-pressed=true]{background:var(--tint);color:var(--accent);font-weight:500}
 @media(pointer:coarse){.origin-icon{width:30px;height:30px}.origin-option{min-height:42px}}
+
+.todo-arrival{scroll-margin-bottom:78px}
+@media(prefers-reduced-motion:no-preference){
+ .todo-arrival{animation:todo-arrive 2.8s ease-out}
+ @keyframes todo-arrive{0%,45%{border-color:var(--accent);background:var(--tint)}}
+}

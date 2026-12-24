@@ -17,6 +17,7 @@ use uuid::Uuid;
 pub(crate) enum TodoChange {
     Save {
         id: String,
+        #[serde(default)]
         title: String,
         instance_id: String,
         cwd: String,
@@ -103,10 +104,7 @@ impl Engine {
                     "Conflict: this Todo can no longer be edited."
                 );
                 let title = title.trim();
-                ensure!(
-                    !title.is_empty() && valid(title, 240),
-                    "Enter a title up to 240 characters."
-                );
+                ensure!(valid(title, 240), "Enter a title up to 240 characters.");
                 ensure!(
                     !prompt.trim().is_empty() && valid(&prompt, 32000),
                     "Enter a prompt up to 32000 characters."
@@ -142,6 +140,8 @@ impl Engine {
                     browsed,
                     id,
                     title: title.into(),
+                    saved_at: Some(now()),
+                    preview: title.is_empty().then(|| drafts::preview(&prompt)),
                     instance_id,
                     project: picked.project,
                     cwd,

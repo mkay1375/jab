@@ -628,6 +628,56 @@ fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Resu
 }
 
 #[test]
+fn untitled_drafts_use_a_bounded_preview_until_codex_names_the_thread() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let preview = format!("{}👩‍💻", "a".repeat(59));
+    assert_eq!(drafts::preview(&preview), preview);
+    assert_eq!(
+        drafts::preview(&format!("{preview}more")),
+        format!("{preview}…")
+    );
+    let snap = request(
+        &e,
+        "todo",
+        json!({"action":"save","id":ID,"instanceId":"demo","cwd":CWD,
+      "title":"  ","note":"Local note","prompt":PROMPT}),
+    )?;
+    let draft = &snap["drafts"][0];
+    assert_eq!(draft["title"], "");
+    assert!(draft["savedAt"].is_i64());
+    assert_eq!(draft["preview"], "Review 'café' with quotes: \"سلام\"");
+    drop(e);
+    let e = open(dir.path())?;
+    send(
+        &e,
+        &Handoff {
+            create: |_, _, title, created| {
+                assert_eq!(title, "");
+                created(THREAD)?;
+                Ok(THREAD.into())
+            },
+            ..FAKE
+        },
+    )?;
+    let b = e.lock();
+    let unnamed = || {
+        b.merge(&b.profiles[0],vec![json!({"threadId":THREAD,"title":PROMPT,
+        "unnamedThread":true,"updatedAt":now()/1000,"userMessageCount":1,"codexStatus":"Codex running"})],&HashMap::new())
+    };
+    unnamed()?;
+    unnamed()?;
+    let task = b.find(ID)?;
+    assert_eq!(task["title"], draft["preview"]);
+    assert!(task["customTitle"].is_null());
+    assert_eq!(task["note"], "Local note");
+    merge(&b, 0, Some(1), "Codex running")?;
+    unnamed()?;
+    assert_eq!(b.find(ID)?["title"], "Native name");
+    Ok(())
+}
+
+#[test]
 fn picked_folder_is_scoped_to_one_draft_and_destination() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let e = open(dir.path())?;

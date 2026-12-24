@@ -18,6 +18,10 @@ pub(crate) enum Status {
 pub(crate) struct Draft {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub saved_at: Option<i64>,
+    #[serde(default)]
+    pub preview: Option<String>,
     pub instance_id: String,
     pub cwd: String,
     pub note: String,
@@ -93,6 +97,16 @@ fn key(id: &str) -> String {
 
 fn prompt_key(id: &str) -> String {
     format!("codex-prompt/{id}")
+}
+
+// Compute only at save time. Snapshots never need the prompt record.
+pub fn preview(prompt: &str) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    let clean = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+    match clean.grapheme_indices(true).nth(60) {
+        Some((end, _)) => format!("{}…", clean[..end].trim_end()),
+        None => clean,
+    }
 }
 
 impl Draft {
@@ -173,7 +187,7 @@ impl Draft {
             _ => Value::Null,
         };
         json!({
-            "id":self.id,"title":self.title,"instanceId":self.instance_id,
+            "id":self.id,"title":self.title,"preview":self.preview,"savedAt":self.saved_at,"instanceId":self.instance_id,
             "cwd":self.cwd,"browsed":self.browsed,"note":self.note,"status":if active {json!("sending")} else {json!(self.status)},
             "error":error.filter(|_| !active),"openUrl":open
         })

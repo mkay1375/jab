@@ -28,7 +28,9 @@ const collapseKey = 'jab-collapsed-columns';
 const projectKey = 'jab-collapsed-projects';
 const statusKey = 'jab-status-filter';
 const validLane = (lane: string): lane is BoardLane =>
-  boardLanes.includes(lane) || /^custom-[a-zA-Z0-9-]+$/.test(lane);
+  lane === 'todo' ||
+  boardLanes.includes(lane) ||
+  /^custom-[a-zA-Z0-9-]+$/.test(lane);
 
 export function createColumnLayoutController({
   storage = () => preferenceStorage,
