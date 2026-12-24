@@ -24,6 +24,9 @@ test('custom columns retain order and task assignments through reordering, delet
   await title.fill('In review');
   await dialog.locator('select').selectOption('open');
   await dialog.getByRole('radio', { name: 'Amber' }).check();
+  await page.evaluate(() => {
+    Object.defineProperty(crypto, 'randomUUID', { value: undefined });
+  });
   await submit.click();
   await expect(names).toHaveText([
     'Todo',
@@ -179,20 +182,6 @@ test('Display opens Add column when clicking the button leaves focus unset', asy
   await summary.click();
   await page.getByRole('searchbox', { name: 'Search tasks' }).focus();
   await expect(add).toBeHidden();
-});
-
-test('saves a column without crypto.randomUUID', async ({ page }) => {
-  await page.locator('#display-settings summary').click();
-  await page.locator('#add-column').click();
-  const dialog = page.locator('.column-dialog');
-  await dialog.locator('input[required]').fill('Ready for QA');
-  await page.evaluate(() => {
-    Object.defineProperty(crypto, 'randomUUID', { value: undefined });
-  });
-  await dialog.locator('button[type=submit]').click();
-  await expect(
-    page.locator('.lane[id^="lane-custom-"] .column-name'),
-  ).toHaveText('Ready for QA');
 });
 
 test('expanded columns fit project cards after text reflows', async ({

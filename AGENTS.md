@@ -40,6 +40,10 @@ Follow the existing two-space indentation, single-quoted JavaScript strings, and
 ## Testing Guidelines
 Use Rust tests with synthetic data for backend behavior. For pure browser helpers use `node:test` and `node:assert/strict`, naming files `test/<feature>.test.mjs`. Add regression coverage for changed behavior, especially task lifecycle, synchronization, persistence, profile-specific launch, and opt-in notifications. Keep Codex access read-only. Keep legacy Todos out of the active database and test that upgrades preserve existing chats and task notes. Existing integration tests use temporary directories and stub executables; follow that pattern and clean up fixtures and environment changes. No numeric coverage threshold is configured.
 
+Choose the fastest test that can reproduce the regression. Check existing coverage first and extend a related test when it shares the same setup and user goal. Cover business rules and edge cases in Rust or pure helper tests. Use Vitest for component state, validation and retries.
+
+Reserve Playwright for critical workflows across layers and behavior that needs a real browser, such as focus, drag and drop, layout or reload persistence. For each new browser test, explain in the PR which failure cheaper tests would miss. Avoid repeating permutations across suites, asserting incidental CSS values or combining unrelated workflows to reduce the count. Prefer observable state or Playwright's clock to fixed waits.
+
 ## Commit & Pull Request Guidelines
 Recent commits use short, imperative subjects such as “Add persistent On Hold lane and sort tasks by latest activity”; follow that style. PRs should explain the behavior change, relevant issue links, and validation performed. Include screenshots for visual changes and document any upgrade steps.
 
