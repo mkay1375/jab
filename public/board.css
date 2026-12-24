@@ -28,8 +28,8 @@ select option{background:var(--surface);color:var(--ink)}
 @supports (appearance:base-select) and selector(select::picker(select)){
   select,select::picker(select){appearance:base-select}
   select{align-items:center;gap:8px}
-  select::picker-icon{content:"";width:8px;height:8px;flex-shrink:0;margin-inline-start:auto;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:translateY(-2px) rotate(45deg);color:var(--muted)}
-  select:open::picker-icon{transform:translateY(2px) rotate(225deg);color:var(--accent)}
+  select::picker-icon{content:"";width:12px;height:8px;flex-shrink:0;margin-inline-start:auto;background:currentColor;mask:url("/select-chevron.svg") center/contain no-repeat;color:var(--muted)}
+  select:open::picker-icon{transform:rotate(180deg);color:var(--accent)}
   select:open{border-color:var(--accent)}
   select::picker(select){
    font:inherit;line-height:1.4;color:var(--ink);background:var(--surface);
