@@ -57,6 +57,7 @@ echo "$$" >> "$CODEX_HOME/finished"
             creator.create(
                 cwd,
                 "Example",
+                "demo-large",
                 Arc::new(|_| {
                     // App exit cannot take its write guard while the helper is active.
                     assert!(STOPPING.try_write().is_err());
@@ -93,7 +94,10 @@ echo "$$" >> "$CODEX_HOME/finished"
         for msg in [&requests[0], &requests[4]] {
             assert_eq!(msg["params"]["capabilities"]["experimentalApi"], true);
         }
-        assert_eq!(requests[2]["params"], json!({"cwd":cwd,"ephemeral":false}));
+        assert_eq!(
+            requests[2]["params"],
+            json!({"cwd":cwd,"ephemeral":false,"model":"demo-large"})
+        );
         assert_eq!(
             requests[3]["params"],
             json!({"threadId":THREAD,"name":"Example"})
@@ -112,8 +116,10 @@ echo "$$" >> "$CODEX_HOME/finished"
             "START",
             json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":alias}}}).to_string(),
         );
-        assert_eq!(untitled.create(cwd, "", Arc::new(|_| Ok(())))?, THREAD);
-        assert!(!fs::read_to_string(home.join("messages"))?.contains("thread/name/set"));
+        assert_eq!(untitled.create(cwd, "", "", Arc::new(|_| Ok(())))?, THREAD);
+        let messages = fs::read_to_string(home.join("messages"))?;
+        assert!(!messages.contains("thread/name/set"));
+        assert!(!messages.contains("\"model\""));
     }
     assert_eq!(wake_link(THREAD)?, format!("codex://threads/wake/{THREAD}"));
     assert!(wake_link(&format!("{THREAD}?hostId=wrong")).is_err());
@@ -157,7 +163,7 @@ echo "$name" > "$CODEX_HOME/name"
             fs::write(&recorded, id)?;
             Ok(())
         });
-        assert!(creator.create(cwd, "Example", created).is_err());
+        assert!(creator.create(cwd, "Example", "", created).is_err());
         assert_eq!(fs::read_to_string(home.join("recorded"))?, THREAD);
         assert!(fs::read_to_string(home.join("name"))?.contains("thread/name/set"));
     }

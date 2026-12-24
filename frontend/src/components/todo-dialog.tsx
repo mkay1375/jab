@@ -5,6 +5,7 @@ import { desktop } from '../lib/desktop.ts';
 import { useNativeDialog } from '../lib/native-dialog.ts';
 import { instanceLabel, readProjects } from '../lib/projects.ts';
 import type { BoardSnapshot, Instance, Todo } from '../lib/types.ts';
+import { ModelPicker } from './model-picker.tsx';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
 import './todo-dialog.css';
@@ -22,7 +23,7 @@ interface Props {
 
 type Fields = Pick<
   Todo,
-  'id' | 'title' | 'instanceId' | 'cwd' | 'note' | 'browsed'
+  'id' | 'title' | 'instanceId' | 'cwd' | 'note' | 'browsed' | 'model'
 > & {
   prompt: string;
 };
@@ -137,7 +138,16 @@ export function useTodos({
     }
   }
 
-  function edit({ id, title, cwd, instanceId, note, status, browsed }: Todo) {
+  function edit({
+    id,
+    title,
+    cwd,
+    instanceId,
+    note,
+    status,
+    browsed,
+    model,
+  }: Todo) {
     return run(async () => {
       const { prompt } = await request<{ prompt: string }>(
         '/api/todo/detail',
@@ -145,7 +155,7 @@ export function useTodos({
       );
       setPage({
         kind: status === 'draft' ? 'edit' : 'view',
-        fields: { id, title, cwd, instanceId, note, prompt, browsed },
+        fields: { id, title, cwd, instanceId, note, prompt, browsed, model },
       });
     });
   }
@@ -372,6 +382,7 @@ function TodoEditor({
           <p>
             {instance ? destination(instance, instances) : 'Removed instance'} ·{' '}
             {fields.cwd}
+            {fields.model && ' · ' + fields.model}
           </p>
         ) : (
           <>
@@ -385,6 +396,7 @@ function TodoEditor({
                     setFields({
                       ...fields,
                       instanceId: event.target.value,
+                      model: undefined,
                       cwd: '',
                       browsed: undefined,
                     })
@@ -473,6 +485,15 @@ function TodoEditor({
                       : '')}
               </span>
             </div>
+            <ModelPicker
+              key={fields.instanceId}
+              id="todo-model"
+              className="form-field"
+              instanceId={instance?.distro ? undefined : id}
+              disabled={!id || !!instance?.distro}
+              model={fields.model}
+              onChange={(model) => setFields({ ...fields, model })}
+            />
             {reason && <p className="form-hint">{reason}</p>}
           </>
         )}

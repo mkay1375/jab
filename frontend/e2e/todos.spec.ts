@@ -31,9 +31,14 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   const note = 'Show the result at the next review.';
   const cwd = '/workspace/sample-tools';
   await lane.getByRole('button', { name: 'New Todo' }).click();
+  const model = dialog.getByRole('combobox', { name: 'Model', exact: true });
+  await expect(model).toHaveValue('');
+  await model.selectOption('demo-small');
   await dialog
     .getByRole('combobox', { name: 'Codex instance' })
     .selectOption('work');
+  await expect(model).toHaveValue('');
+  await model.selectOption('demo-large');
   const project = dialog.getByRole('combobox', {
     name: 'Project',
     exact: true,
@@ -47,8 +52,9 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   if (process.env.JAB_CAPTURE_TODOS) {
-    await project.click();
-    await expect(project).toHaveValue(cwd);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await model.click();
+    await expect(model).toHaveValue('demo-large');
     await dialog.screenshot({
       path: 'docs/images/todo-editor.png',
       animations: 'disabled',
@@ -62,6 +68,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   const [draft] = saved.board.drafts;
   expect(draft).toMatchObject({
     instanceId: 'work',
+    model: 'demo-large',
     cwd,
     note,
     status: 'draft',
@@ -79,6 +86,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await expect(
     dialog.getByRole('combobox', { name: 'Project', exact: true }),
   ).toHaveValue(cwd);
+  await expect(model).toHaveValue('demo-large');
   await dialog.getByLabel('Title').fill('Fix sharing');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(lane.getByText('Fix sharing')).toBeVisible();
@@ -293,11 +301,13 @@ test('Browse folder keeps a local folder with just the selected Todo', async ({
   );
   await browse();
   await expect(project).toHaveValue(cwd);
-  if (process.env.JAB_CAPTURE_TODOS)
+  if (process.env.JAB_CAPTURE_TODOS) {
+    await page.setViewportSize({ width: 1280, height: 900 });
     await dialog.screenshot({
       path: 'docs/images/todo-folder.png',
       animations: 'disabled',
     });
+  }
   await dialog.getByRole('button', { name: 'Save Todo' }).click();
   await lane.getByText('Review the navigation').click();
   await expect(project).toHaveValue(cwd);
@@ -309,4 +319,27 @@ test('Browse folder keeps a local folder with just the selected Todo', async ({
     'Choose a project',
     'Browse folder…',
   ]);
+});
+
+test('a custom Todo model survives a missing instance catalog', async ({
+  page,
+}) => {
+  await page.route('**/api/briefing/models', (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  const lane = await openTodos(page);
+  await lane.getByRole('button', { name: 'New Todo' }).click();
+  const dialog = page.locator('.todo-dialog');
+  await dialog
+    .getByLabel('Project', { exact: true })
+    .selectOption('/workspace/demo-project');
+  await dialog.getByLabel('Prompt').fill('Review the menu');
+  await dialog.getByRole('combobox', { name: 'Model' }).selectOption('@custom');
+  const custom = dialog.getByRole('textbox', { name: 'Custom model ID' });
+  await custom.fill('--invalid');
+  await expect(dialog.locator('#todo-model-id:invalid')).toBeVisible();
+  await custom.fill('demo/model-1');
+  await dialog.getByRole('button', { name: 'Save Todo' }).click();
+  await lane.getByRole('button', { name: /Edit Todo/ }).click();
+  await expect(custom).toHaveValue('demo/model-1');
 });
