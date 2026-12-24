@@ -70,7 +70,16 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   expect(draft).not.toHaveProperty('preview');
   expect(saved.board.tasks).toHaveLength(5);
 
-  await openTodos(page);
+  const toggle = lane.locator('.column-toggle');
+  const layoutSaved = page.waitForResponse(
+    (r) =>
+      r.url().endsWith('/api/column-layout') && r.request().method() === 'POST',
+  );
+  await toggle.click();
+  await layoutSaved;
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
   await lane.getByRole('button', { name: /Edit Todo/ }).click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   await expect(
@@ -244,23 +253,6 @@ test('an untitled Todo previews the prompt until a chat name arrives', async ({
   });
   await expect(card).toContainText('Search shortcuts');
   await expect(card).not.toContainText(preview);
-});
-
-test('the Todo column remembers its collapsed state across reloads', async ({
-  page,
-}) => {
-  const lane = await openTodos(page);
-  const toggle = lane.locator('.column-toggle');
-  const saved = page.waitForResponse(
-    (r) =>
-      r.url().endsWith('/api/column-layout') && r.request().method() === 'POST',
-  );
-  await toggle.click();
-  await saved;
-  await page.reload();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-  await toggle.click();
-  await expect(lane.getByRole('button', { name: 'New Todo' })).toBeVisible();
 });
 
 test('Browse folder keeps a local folder with just the selected Todo', async ({

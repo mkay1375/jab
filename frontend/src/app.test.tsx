@@ -271,6 +271,27 @@ it('distinguishes filter counts and clears every filter from the empty state', a
   expect(el('#task-total').textContent).toMatch(/^2 tasks/);
   expect(document.activeElement).toBe(el('#search'));
 });
+
+it('keeps the active attention filter available when search hides every match', async () => {
+  data.board = snapshot();
+  await render();
+  const attention = el('#attention-filter');
+  await act(() => attention.click());
+  const search = el<HTMLInputElement>('#search');
+  await act(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!.call(search, 'navigation');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(el('#task-total').textContent).toMatch(/^0 tasks/);
+  expect(attention.hidden).toBe(false);
+  await act(() => attention.click());
+  expect(el('#task-total').textContent).toMatch(/^1 task/);
+  expect(attention.hidden).toBe(true);
+});
+
 it('plays one sweep per board update that moves existing tasks between lanes', async () => {
   const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
   const first = snapshot();
