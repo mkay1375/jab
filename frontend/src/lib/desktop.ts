@@ -20,6 +20,7 @@ const commands: Record<string, string> = {
   instances: 'instances',
   'open-codex': 'open_codex',
   projects: 'projects',
+  'browse-folder': 'browse_folder',
   'project-terminal': 'project_terminal',
   'history/more': 'history_more',
   refresh: 'refresh',

@@ -15,6 +15,13 @@ use std::{
 };
 use tempfile::NamedTempFile;
 
+pub(crate) fn visible_at(row: &Value) -> Option<f64> {
+    match (row["updatedAt"].as_f64(), row["todoLinkedAt"].as_f64()) {
+        (Some(updated), Some(linked)) => Some(updated.max(linked)),
+        (updated, linked) => updated.or(linked),
+    }
+}
+
 const SCHEMA: &str = "
 CREATE TABLE migrations(name TEXT PRIMARY KEY) STRICT;
 CREATE TABLE tasks(id TEXT PRIMARY KEY, payload TEXT NOT NULL CHECK(json_valid(payload)),
@@ -437,10 +444,7 @@ impl Store {
         let thread = row["threadId"].as_str();
         // Keep a newly linked Todo visible for its first day on this board,
         // even if Codex finished while JAB was closed. Preserve native dates.
-        let visible_at = row["updatedAt"]
-            .as_f64()
-            .unwrap_or_default()
-            .max(row["todoLinkedAt"].as_f64().unwrap_or_default());
+        let visible_at = visible_at(row).unwrap_or_default();
         self.db.execute("INSERT INTO tasks VALUES (?,?,?,?,?,?,(SELECT coalesce(max(position),-1)+1 FROM tasks))
                 ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,instance_id=excluded.instance_id,thread_id=excluded.thread_id,updated_at=excluded.updated_at,later=excluded.later",
                 params![id,row.to_string(),profile,thread,visible_at,row["later"].as_bool().unwrap_or(false)])?;

@@ -53,7 +53,8 @@ export function createCardDrag(
     lane?.id.replace('lane-', '') as BoardLane | undefined;
   const lanes = () =>
     [...root.querySelectorAll<HTMLElement>('.lane')].filter(
-      (lane) => !lane.hidden && lane.id.startsWith('lane-'),
+      (lane) =>
+        lane.id !== 'lane-todo' && !lane.hidden && lane.id.startsWith('lane-'),
     );
   function target(lane: HTMLElement | null) {
     if (!drag || lane === drag.target) return;

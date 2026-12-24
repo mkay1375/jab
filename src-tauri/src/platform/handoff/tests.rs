@@ -106,6 +106,14 @@ echo "$$" >> "$CODEX_HOME/finished"
                 "input":[{"type":"text","text":PROMPT}]
             })
         );
+        fs::remove_file(home.join("messages"))?;
+        let mut untitled = Helper::new(&p, cwd, &bin)?;
+        untitled.command.env(
+            "START",
+            json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":alias}}}).to_string(),
+        );
+        assert_eq!(untitled.create(cwd, "", Arc::new(|_| Ok(())))?, THREAD);
+        assert!(!fs::read_to_string(home.join("messages"))?.contains("thread/name/set"));
     }
     assert_eq!(wake_link(THREAD)?, format!("codex://threads/wake/{THREAD}"));
     assert!(wake_link(&format!("{THREAD}?hostId=wrong")).is_err());
@@ -290,9 +298,10 @@ fn only_a_unique_local_profile_and_its_own_projects_are_eligible() -> Result<()>
         root.join("home/.codex-global-state.json"),
         json!({"electron-saved-workspace-roots":[project]}).to_string(),
     )?;
-    check_project(&p, project.to_str().unwrap())?;
-    assert!(check_project(&p, root.join("unused").to_str().unwrap()).is_err());
-    assert!(check_project(&p, "relative").is_err());
+    check_project(&p, project.to_str().unwrap(), false)?;
+    assert!(check_project(&p, root.join("unused").to_str().unwrap(), false).is_err());
+    check_project(&p, root.join("unused").to_str().unwrap(), true)?;
+    assert!(check_project(&p, "relative", true).is_err());
     Ok(())
 }
 
@@ -413,7 +422,13 @@ fn missing_configured_socket_blocks_setup_even_with_a_saved_project() -> Result<
         json!({"electron-saved-workspace-roots":[project]}).to_string(),
     )?;
     let p = json!({"id":"demo","home":dir.path(),"profile":dir.path().join("demo"),"enabled":true,"socket":dir.path().join("missing.sock")});
-    let failure = check_setup(std::slice::from_ref(&p), &p, project.to_str().unwrap()).unwrap_err();
+    let failure = check_setup(
+        std::slice::from_ref(&p),
+        &p,
+        project.to_str().unwrap(),
+        false,
+    )
+    .unwrap_err();
     assert!(failure.to_string().contains("configured Codex socket"));
     Ok(())
 }

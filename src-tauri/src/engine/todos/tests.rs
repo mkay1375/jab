@@ -12,7 +12,8 @@ const CWD: &str = if cfg!(windows) {
 };
 
 const FAKE: Handoff = Handoff {
-    prepare: |_, p, cwd| {
+    prepare: |_, p, cwd, browsed| {
+        assert!(!browsed);
         assert_eq!(p["id"], "demo");
         assert_eq!(cwd, CWD);
         Ok(())
@@ -235,7 +236,7 @@ fn lost_ack_or_wake_failure_never_resubmits() -> Result<()> {
     let rejected = send(
         &e,
         &Handoff {
-            prepare: |_, _, _| anyhow::bail!("Unavailable"),
+            prepare: |_, _, _, _| anyhow::bail!("Unavailable"),
             ..FAKE
         },
     )?;
@@ -397,7 +398,7 @@ fn failed_final_writes_release_the_reservation_without_a_restart() -> Result<()>
     assert!(send(
         &e,
         &Handoff {
-            prepare: |_, _, _| anyhow::bail!("Missing profile"),
+            prepare: |_, _, _, _| anyhow::bail!("Missing profile"),
             ..FAKE
         }
     )
@@ -598,6 +599,27 @@ fn fresh_reservation_rejects_an_existing_session_owner() -> Result<()> {
 }
 
 #[test]
+fn loading_history_before_or_after_promotion_keeps_the_linked_task_open() -> Result<()> {
+    for load_first in [false, true] {
+        let dir = tempfile::tempdir()?;
+        let e = open(dir.path())?;
+        save(&e, ID)?;
+        send(&e, &FAKE)?;
+        let mut b = e.lock();
+        let earlier = b.since() - 86400;
+        if load_first {
+            b.load_more_history()?;
+        }
+        b.merge(&b.profiles[0],vec![json!({"threadId":THREAD,"title":"Previous chat","updatedAt":earlier,"userMessageCount":1})],&HashMap::new())?;
+        if !load_first {
+            b.load_more_history()?;
+        }
+        assert_eq!(b.task_column(&b.find(ID)?), "open");
+    }
+    Ok(())
+}
+
+#[test]
 fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let e = open(dir.path())?;
@@ -623,5 +645,84 @@ fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Resu
     assert!(ids(&b.profiles[1], b.since()).is_empty());
     assert!(ids(&b.profiles[0], earlier).is_empty());
     assert!(ids(&b.profiles[0], linked + 1).is_empty());
+    Ok(())
+}
+
+#[test]
+fn untitled_drafts_use_a_bounded_preview_until_codex_names_the_thread() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let preview = format!("{}👩‍💻", "a".repeat(59));
+    assert_eq!(drafts::preview(&preview), preview);
+    assert_eq!(
+        drafts::preview(&format!("{preview}more")),
+        format!("{preview}…")
+    );
+    let snap = request(
+        &e,
+        "todo",
+        json!({"action":"save","id":ID,"instanceId":"demo","cwd":CWD,
+      "title":"  ","note":"Local note","prompt":PROMPT}),
+    )?;
+    let draft = &snap["drafts"][0];
+    assert_eq!(draft["title"], "");
+    assert!(draft["savedAt"].is_i64());
+    assert_eq!(draft["preview"], "Review 'café' with quotes: \"سلام\"");
+    drop(e);
+    let e = open(dir.path())?;
+    send(
+        &e,
+        &Handoff {
+            create: |_, _, title, created| {
+                assert_eq!(title, "");
+                created(THREAD)?;
+                Ok(THREAD.into())
+            },
+            ..FAKE
+        },
+    )?;
+    let b = e.lock();
+    let unnamed = || {
+        b.merge(&b.profiles[0],vec![json!({"threadId":THREAD,"title":PROMPT,
+        "unnamedThread":true,"updatedAt":now()/1000,"userMessageCount":1,"codexStatus":"Codex running"})],&HashMap::new())
+    };
+    unnamed()?;
+    unnamed()?;
+    let task = b.find(ID)?;
+    assert_eq!(task["title"], draft["preview"]);
+    assert!(task["customTitle"].is_null());
+    assert_eq!(task["note"], "Local note");
+    merge(&b, 0, Some(1), "Codex running")?;
+    unnamed()?;
+    assert_eq!(b.find(ID)?["title"], "Native name");
+    Ok(())
+}
+
+#[test]
+fn picked_folder_is_scoped_to_one_draft_and_destination() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let cwd = dir.path().to_str().unwrap();
+    let save_picked = |id: &str, instance: &str, path: &str| {
+        request(
+            &e,
+            "todo",
+            json!({"action":"save","id":id,"instanceId":instance,"cwd":path,"browsed":true,
+        "title":"Review request","prompt":PROMPT}),
+        )
+    };
+    assert!(save_picked(ID, "demo", cwd).is_err());
+    let p = e.lock().profiles[0].clone();
+    e.lock().picked_folder = Some(drafts::PickedFolder::new(ID, &p, cwd));
+    assert!(save_picked(THREAD, "demo", cwd).is_err());
+    assert!(save_picked(ID, "other", cwd).is_err());
+    assert!(save_picked(ID, "demo", dir.path().parent().unwrap().to_str().unwrap()).is_err());
+    save_picked(ID, "demo", cwd)?;
+    assert!(e.lock().picked_folder.is_none());
+    save_picked(ID, "demo", cwd)?;
+    assert!(Draft::find(&e.lock(), ID)?.browsed);
+    assert!(save_picked(ID, "other", cwd).is_err());
+    save(&e, ID)?;
+    assert!(!Draft::find(&e.lock(), ID)?.browsed);
     Ok(())
 }

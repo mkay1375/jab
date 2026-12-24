@@ -16,12 +16,16 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 
 ## Todos
 
-1. Choose **Todos → New Todo**. Give the task a title, choose a Codex instance and project, and write the first prompt. Use **Private note** for a reminder you want to keep on the board.
-2. Choose **Save Todo**. You can edit or delete the draft in **Todos**. Saving sends nothing to Codex.
-3. On macOS, check the instance and folder, then choose **Start in Codex**. JAB sends the title and prompt to a new chat. Codex Desktop runs the task without an extra Enter press. The temporary command-line helpers exit before JAB asks Desktop to start.
-4. Once JAB sees the first message or turn, the Todo becomes a task with your title and note. Open the task in Codex to continue that conversation or respond to approval requests. JAB links by instance and chat ID, so identical prompts can start separate tasks.
+1. In Board view, select **+** in the **Todo** column. Choose a Codex instance and project, then enter your prompt. For a local instance, choose **Browse folder…** at the bottom of the **Project** menu to pick a folder just for this Todo, even without saved projects. This does not add a project to Codex. Add an optional title or **Note**.
+2. Select **Save Todo** to keep the draft locally. With no title, the card shows up to 60 characters of the prompt. Give sensitive prompts a title to keep that text off the board.
+3. On macOS, check the destination and select **Start in Codex**. The card stays in Todo while queued. Codex Desktop runs the prompt without an extra Enter press.
+4. Once JAB sees the first message or turn, the task appears in **Open** with its note. A title you entered takes precedence. Otherwise, the preview stays until Codex supplies a chat name. JAB links by instance and chat ID, so identical prompts can start separate tasks.
+
+Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** to keep only its count visible. Search, project and instance filters apply to drafts. Switch back to Board view and clear task status, attention, origin or tag filters if the column is hidden.
 
 ![Saving a Todo with an instance and project selected](images/todo-editor.png)
+
+![A folder chosen for a single Todo](images/todo-folder.png)
 
 The private note stays out of the initial prompt. Once the Todo becomes a task, the usual settings for sharing task notes with MCP and daily briefings apply.
 
@@ -31,7 +35,7 @@ The private note stays out of the initial prompt. Once the Todo becomes a task, 
 
 ![Saved and queued Todos in dark appearance](images/todos-dark.png)
 
-Starting a Todo requires an enabled local macOS instance, a project known to that instance, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Open the selected desktop profile once before saving the Todo. If you saved it earlier, edit and save it again after setup. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If you configured an App Server socket, it must be reachable to check the chat before sending. Avoid using the new chat until the handoff completes. Codex checks for activity and accepts the submission in separate steps. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
+Starting a Todo requires an enabled local macOS instance, a saved project or a folder chosen with **Browse folder…**, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Open the selected desktop profile once before saving the Todo. If you saved it earlier, edit and save it again after setup. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If you configured an App Server socket, it must be reachable to check the chat before sending. Avoid using the new chat until the handoff completes. Codex checks for activity and accepts the submission in separate steps. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
 
 ## Codex-generated chats
 
@@ -45,7 +49,7 @@ In **Auto-resolve**, the two switches work independently. You can keep your chat
 
 ## Daily briefing
 
-Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. On Windows, JAB also recognizes a global npm installation with Node on PATH. WSL instances can contribute context when enabled but cannot run the briefing.
+Open **Board settings → Daily briefing**, choose a syncing local Codex instance and save. Use a recent Codex CLI signed in with that Codex home. On macOS, JAB first looks for the verified CLI bundled with ChatGPT Desktop. If unavailable, or on other platforms, JAB checks the user’s local bin directories, the macOS Codex app, standard install locations and the app’s PATH for a native executable. On Windows, JAB also recognizes a global npm installation with Node on PATH. WSL instances can contribute context when enabled but cannot run the briefing.
 
 Choose a **Model** and **Reasoning effort** in the same panel. Auto uses the CLI default. JAB reads the selected instance’s cached model list when available. Choose **Custom model ID** if a supported model is missing. The default effort is Medium. The report shows the CLI-reported model when available, otherwise the requested model or Auto. Changing model, effort or display settings preserves history.
 
@@ -100,7 +104,7 @@ Select **All projects** at the top of the project list to clear the project sele
 
 ![All projects in the expanded sidebar](images/all-projects.png)
 
-Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Results combine the live and saved project lists with existing folders from Codex configuration and chat history, including archived chats. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Project lists are cached for one minute; **Refresh** reloads them immediately. If an instance is unavailable, available projects remain searchable.
+Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Both this search and New Todo list existing folders from live Codex projects, saved projects and saved workspaces. Chat history only affects ordering. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Project lists are cached for one minute; **Refresh** reloads them immediately. If an instance is unavailable, available projects remain searchable.
 
 [View project search results ordered by recent activity](images/project-finder.png).
 
@@ -126,11 +130,11 @@ After a card changes status, JAB waits two seconds for further changes to that c
 
 Choose **Display → Add column** to name a column, pick its color and choose its position. To insert beside a specific column, click its six-dot handle and select **Add column to the right**. Use **Display → Go to column** to bring an offscreen column into view.
 
-Drag a column by the handle next to its name, even when collapsed. With the keyboard, focus the handle, press Space, use the left and right arrows, then press Space again. Escape cancels. All columns can move. Open, On Hold and Resolved keep their names and behavior.
+Drag a column by the handle next to its name, even when collapsed. With the keyboard, focus the handle, press Space, use the left and right arrows, then press Space again. Escape cancels. Todo stays first and only holds saved prompts. All task columns can move. Open, On Hold and Resolved keep their names and behavior.
 
 Drag a card by its own grip or click the grip to choose a destination. You can also change the column in List or task details. Custom columns keep tasks across days and pause auto-resolution. The column menu lets you move several tasks here, rename the column, change its color or delete it. Deletion moves all remaining tasks to the destination you choose, including tasks hidden by filters.
 
-JAB saves columns and task placement locally. Existing boards start with their current three columns and need no setup.
+JAB saves columns and task placement locally. Existing task layouts and saved Todos need no setup.
 
 [Column controls with synthetic tasks](images/custom-columns.png)
 

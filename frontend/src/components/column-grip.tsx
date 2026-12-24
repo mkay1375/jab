@@ -24,7 +24,9 @@ function startReorder(
   const root = handle.closest<HTMLElement>('.board');
   if (!root || root.classList.contains('card-dragging')) return;
   const board = root;
-  const nodes = [...board.querySelectorAll<HTMLElement>(':scope > .lane')];
+  const taskColumns = () =>
+    board.querySelectorAll<HTMLElement>(':scope > .lane:not(#lane-todo)');
+  const nodes = [...taskColumns()];
   if (nodes.length !== count || !nodes[index]?.contains(handle)) return;
   const scroll = board.scrollLeft;
   const bounds = board.getBoundingClientRect();
@@ -111,7 +113,7 @@ function startReorder(
       drop &&
       !outside &&
       target !== index &&
-      items.every(({ node }, i) => board.children[i] === node)
+      items.every(({ node }, i) => taskColumns()[i] === node)
     )
       onMove(target);
     else board.scrollLeft = scroll;

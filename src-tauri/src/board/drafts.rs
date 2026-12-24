@@ -18,6 +18,10 @@ pub(crate) enum Status {
 pub(crate) struct Draft {
     pub id: String,
     pub title: String,
+    #[serde(default)]
+    pub saved_at: Option<i64>,
+    #[serde(default)]
+    pub preview: Option<String>,
     pub instance_id: String,
     pub cwd: String,
     pub note: String,
@@ -25,7 +29,31 @@ pub(crate) struct Draft {
     pub error: Option<String>,
     pub thread_id: Option<String>,
     pub target: Value,
+    #[serde(default)]
+    pub browsed: bool,
     pub project: Option<(u64, u64)>,
+}
+
+// A native selection is valid only for this draft and unchanged destination.
+#[derive(PartialEq)]
+pub(crate) struct PickedFolder {
+    id: String,
+    instance: String,
+    cwd: String,
+    pub target: Value,
+    pub project: Option<(u64, u64)>,
+}
+
+impl PickedFolder {
+    pub fn new(id: &str, p: &Value, cwd: &str) -> Self {
+        Self {
+            id: id.into(),
+            instance: text(&p["id"]).into(),
+            cwd: cwd.into(),
+            target: destination(p),
+            project: directory_identity(p, cwd),
+        }
+    }
 }
 
 pub(crate) fn directory_identity(p: &Value, path: &str) -> Option<(u64, u64)> {
@@ -69,6 +97,16 @@ fn key(id: &str) -> String {
 
 fn prompt_key(id: &str) -> String {
     format!("codex-prompt/{id}")
+}
+
+// Compute only at save time. Snapshots never need the prompt record.
+pub fn preview(prompt: &str) -> String {
+    use unicode_segmentation::UnicodeSegmentation;
+    let clean = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+    match clean.grapheme_indices(true).nth(60) {
+        Some((end, _)) => format!("{}…", clean[..end].trim_end()),
+        None => clean,
+    }
 }
 
 impl Draft {
@@ -149,8 +187,8 @@ impl Draft {
             _ => Value::Null,
         };
         json!({
-            "id":self.id,"title":self.title,"instanceId":self.instance_id,
-            "cwd":self.cwd,"note":self.note,"status":if active {json!("sending")} else {json!(self.status)},
+            "id":self.id,"title":self.title,"preview":self.preview,"savedAt":self.saved_at,"instanceId":self.instance_id,
+            "cwd":self.cwd,"browsed":self.browsed,"note":self.note,"status":if active {json!("sending")} else {json!(self.status)},
             "error":error.filter(|_| !active),"openUrl":open
         })
     }

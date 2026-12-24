@@ -137,13 +137,20 @@ fn profile_identity_and_concurrent_edits() -> Result<()> {
         &e,
         "column_layout",
         "",
-        json!({"collapsedColumns":["later","later"]}),
+        json!({"collapsedColumns":["later","later","todo"]}),
     )?;
-    assert_eq!(layout["columnLayout"]["collapsedColumns"], json!(["later"]));
+    assert_eq!(
+        layout["columnLayout"]["collapsedColumns"],
+        json!(["later", "todo"])
+    );
     drop(e);
     let reopened = Store::open(dir.path(), None)?;
     assert_eq!(reopened.tasks()?[0]["note"], "Private");
     assert_eq!(reopened.setting("column-layout")?["revision"], 1);
+    assert_eq!(
+        reopened.setting("column-layout")?["collapsedColumns"],
+        json!(["later", "todo"])
+    );
     Ok(())
 }
 #[test]

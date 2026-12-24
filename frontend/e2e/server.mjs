@@ -2,6 +2,16 @@ import { briefingRequest } from './briefing.mjs';
 import { createServer } from 'node:http';
 import { preferenceKeys } from '../../public/preferences.js';
 
+function promptPreview(prompt) {
+  const clean = prompt.trim().replace(/\s+/gu, ' ');
+  const characters = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+  let count = 0;
+  for (const { index } of characters.segment(clean)) {
+    if (count++ === 60) return clean.slice(0, index).trimEnd() + '…';
+  }
+  return clean;
+}
+
 export function createSnapshot() {
   const now = Date.now();
   const task = (id, title, codexStatus, extra = {}) => ({
@@ -264,6 +274,8 @@ export async function startFixtureServer(port = 4199) {
         return json(briefingRequest(board, reports, url.pathname, data));
       }
       if (url.pathname === '/api/board') return json(board);
+      if (url.pathname === '/api/browse-folder')
+        return json('/workspace/design lab');
       if (url.pathname === '/api/projects')
         return json([
           {
@@ -318,10 +330,13 @@ export async function startFixtureServer(port = 4199) {
           if (action === 'save' && (!draft || draft.status === 'draft')) {
             const fields = {
               id,
-              title,
+              title: title.trim(),
+              preview: title.trim() ? undefined : promptPreview(prompt),
+              savedAt: Date.now(),
               note,
               instanceId,
               cwd,
+              browsed: data.browsed,
               status: 'draft',
             };
             if (draft) Object.assign(draft, fields);
@@ -340,7 +355,9 @@ export async function startFixtureServer(port = 4199) {
             const uncertain = draft.status === 'uncertain';
             board.tasks.push({
               id,
-              title: uncertain ? 'Existing chat activity' : draft.title,
+              title: uncertain
+                ? 'Existing chat activity'
+                : draft.title || draft.preview,
               note: uncertain ? '' : draft.note,
               instanceId: draft.instanceId,
               project: draft.cwd.split('/').at(-1),
@@ -379,7 +396,9 @@ export async function startFixtureServer(port = 4199) {
           }
           board.columns = data.columns;
           board.columnLayout.collapsedColumns =
-            board.columnLayout.collapsedColumns.filter((id) => targets.has(id));
+            board.columnLayout.collapsedColumns.filter(
+              (id) => id === 'todo' || targets.has(id),
+            );
           board.columnLayout.revision++;
           publish();
           return json({ ...board, movedTaskIds });

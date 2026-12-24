@@ -54,6 +54,7 @@ pub struct Board {
     pub profiles: Vec<Value>,
     // In-flight work is process-local. Durable draft states are always safe
     // to show again after a crash or a failed final SQLite write.
+    pub(crate) picked_folder: Option<drafts::PickedFolder>,
     pub(crate) active_handoffs: HashMap<String, Uuid>,
     pub settings: Settings,
     pub revision: u64,
@@ -150,6 +151,7 @@ impl Board {
             }
         }
         Ok(Self {
+            picked_folder: None,
             active_handoffs: HashMap::new(),
             store,
             profiles,
@@ -174,9 +176,7 @@ impl Board {
         let since = Self::day_start(today - Days::new(days)) / 1000;
         let tx = self.store.db.unchecked_transaction()?;
         for mut task in self.visible_since(since)? {
-            if task["updatedAt"]
-                .as_f64()
-                .is_some_and(|at| at < previous as f64)
+            if crate::storage::visible_at(&task).is_some_and(|at| at < previous as f64)
                 && self.task_column(&task) == "open"
             {
                 // Initial placement of cached history isn't a completion today.
@@ -400,7 +400,10 @@ impl Board {
             let started = discovery::started(&patch);
             // These fields belong to JAB, never to discovery records.
             let fields = patch.as_object_mut().context("Invalid task")?;
+            let unnamed = fields.remove("unnamedThread") == Some(Value::Bool(true))
+                || fields.get("titlePending") == Some(&Value::Bool(true));
             for key in [
+                "todoAutoTitle",
                 "hasFirstUserMessage",
                 "hasLocalActivity",
                 "unverifiedEmpty",
@@ -438,6 +441,17 @@ impl Board {
             {
                 continue;
             }
+            // An unnamed thread's discovery title may be a long copy of
+            // the prompt. Keep our bounded preview (or a name already seen)
+            // until Codex supplies an explicit name for this session.
+            if unnamed
+                && old["todoAutoTitle"] == true
+                && old["threadId"] == patch["threadId"]
+                && old["instanceId"] == patch["instanceId"]
+            {
+                patch["title"] = old["title"].clone();
+                patch["titlePending"] = json!(false);
+            }
             if let Some(draft) = linked.get(text(&patch["threadId"])) {
                 if self.active_handoffs.contains_key(&draft.id) || !started {
                     continue;
@@ -465,7 +479,13 @@ impl Board {
                     copy.persist(self)?;
                 } else {
                     patch["todoLinkedAt"] = json!(now() / 1000);
-                    if old["customTitle"].is_null() {
+                    if draft.title.is_empty() {
+                        patch["todoAutoTitle"] = json!(true);
+                        if unnamed {
+                            patch["title"] = json!(draft.preview);
+                            patch["titlePending"] = json!(false);
+                        }
+                    } else if old["customTitle"].is_null() {
                         patch["customTitle"] = json!(draft.title);
                     }
                     if old["note"].is_null() {
@@ -524,7 +544,7 @@ impl Board {
             }
             if old.is_null()
                 && self.days > 0
-                && t["updatedAt"].as_f64().is_some_and(|at| at < today as f64)
+                && crate::storage::visible_at(&t).is_some_and(|at| at < today as f64)
             {
                 crate::columns::place(&mut t, "resolved");
             }
@@ -544,7 +564,10 @@ impl Board {
             .as_array()
             .context("Choose columns")?
         {
-            ensure!(catalog.iter().any(|c| id == &c.id), "Invalid column");
+            ensure!(
+                id == "todo" || catalog.iter().any(|c| id == &c.id),
+                "Invalid column"
+            );
             if !columns.contains(id) {
                 columns.push(id.clone())
             }

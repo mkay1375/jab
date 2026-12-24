@@ -146,7 +146,7 @@ pub(super) fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
             .map(str::trim)
             .find(|s| !s.is_empty());
         let mut task = json!({"threadId":t["id"],"generatedOrigin":generated,"instanceId":profile["id"],"turn":null,"userMessageCount":null,
- "titlePending":title.is_none(),"title":title.unwrap_or("Untitled Codex chat").chars().take(240).collect::<String>(),
+ "unnamedThread":s(&t["name"]).trim().is_empty(),"titlePending":title.is_none(),"title":title.unwrap_or("Untitled Codex chat").chars().take(240).collect::<String>(),
  "attachedParentId":t["attachedThreadParentId"].as_str().map(|id|format!("{}-{id}",s(&profile["id"]))),
  "project":project,"projectFolder":t["cwd"],"mainProjectFolder":main,
  "repo":github::remote_repo(&t["gitInfo"]["originUrl"],&origin),"branch":t["gitInfo"]["branch"],

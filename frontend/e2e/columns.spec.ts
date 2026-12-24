@@ -25,20 +25,38 @@ test('custom columns retain order and task assignments through reordering, delet
   await dialog.locator('select').selectOption('open');
   await dialog.getByRole('radio', { name: 'Amber' }).check();
   await submit.click();
-  await expect(names).toHaveText(['Open', 'In review', 'On Hold', 'Resolved']);
+  await expect(names).toHaveText([
+    'Todo',
+    'Open',
+    'In review',
+    'On Hold',
+    'Resolved',
+  ]);
   await custom.getByText('Move tasks here').click();
   await dialog.locator('input[type=checkbox]').first().check();
   await dialog.locator('input[type=checkbox]').nth(1).check();
   await submit.click();
   await expect(custom.locator('.task-card')).toHaveCount(2);
   await grip.dragTo(page.locator('#lane-later .lane-header'));
-  await expect(names).toHaveText(['Open', 'On Hold', 'In review', 'Resolved']);
+  await expect(names).toHaveText([
+    'Todo',
+    'Open',
+    'On Hold',
+    'In review',
+    'Resolved',
+  ]);
   await page.reload();
   await expect(custom.locator('.task-card')).toHaveCount(2);
   await grip.press('Space');
   await page.keyboard.press('ArrowLeft');
   await page.keyboard.press('Enter');
-  await expect(names).toHaveText(['Open', 'In review', 'On Hold', 'Resolved']);
+  await expect(names).toHaveText([
+    'Todo',
+    'Open',
+    'In review',
+    'On Hold',
+    'Resolved',
+  ]);
   await custom.locator('.column-menu').click();
   await page.getByText('Edit column', { exact: true }).click();
   await title.fill('QA');
