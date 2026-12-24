@@ -1,3 +1,4 @@
+import { measureLayout } from './layout-motion.ts';
 import { preferenceStorage } from '../../../public/preferences.js';
 import {
   useCallback,
@@ -177,28 +178,17 @@ export function useNavigation(
     if (current.current.mobile) setMobileOpen(false);
   }, []);
   const previous = useRef({ mobile, open: false, collapsed });
-  const animationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-    undefined,
-  );
-
   useLayoutEffect(() => {
     const root = rootRef.current;
     const rail = railRef.current;
     const content = contentRef.current;
     if (!root || !rail || !content) return;
-    if (
-      !mobile &&
-      previous.current.collapsed !== collapsed &&
-      !matchMedia('(prefers-reduced-motion: reduce)').matches
-    ) {
-      clearTimeout(animationTimer.current);
-      root.classList.add('sidebar-animating');
-      animationTimer.current = setTimeout(
-        () => root.classList.remove('sidebar-animating'),
-        300,
-      );
-    }
+    const animate =
+      !mobile && previous.current.collapsed !== collapsed
+        ? measureLayout([rail, content])
+        : undefined;
     root.classList.toggle('sidebar-collapsed', collapsed);
+    animate?.();
     rail.classList.toggle('open', mobile && open);
     rail.inert = mobile && !open;
     content.inert = mobile && open;
@@ -271,8 +261,6 @@ export function useNavigation(
     return () => {
       media.removeEventListener('change', resize);
       document.removeEventListener('keydown', keydown);
-      clearTimeout(animationTimer.current);
-      rootRef.current?.classList.remove('sidebar-animating');
       if (railRef.current) {
         railRef.current.inert = false;
         railRef.current.classList.remove('open');

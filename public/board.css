@@ -585,12 +585,6 @@ body { min-width:280px; }
 .sidebar-collapsed .sidebar-resize{display:none}
 @media(max-width:760px){.sidebar-resize{display:none}}
 
-@media(min-width:761px){
-  .sidebar-animating{transition:grid-template-columns .26s cubic-bezier(.22,1,.36,1)}
-  .sidebar-animating .rail{transition:width .26s cubic-bezier(.22,1,.36,1),padding .26s cubic-bezier(.22,1,.36,1);overflow-x:hidden}
-  .sidebar-animating .sidebar-resize{visibility:hidden}
-}
-
 /* Columns fold into rails while the remaining columns share their width. */
 .column-layout{display:flex;align-items:center;gap:7px;margin:0 0 18px;flex-wrap:wrap}
 .column-layout .btn{font-size:12px;min-height:31px;padding:5px 10px}
@@ -600,7 +594,7 @@ body { min-width:280px; }
 .board.limited-width>.lane.first-visible{margin-inline-start:auto}
 .board.limited-width>.lane.last-visible{margin-inline-end:auto}
 .board{display:flex;align-items:stretch;overflow-x:auto;min-height:480px;padding:3px;margin:-3px}
-.board>.lane{display:block;flex:1 1 0;min-width:240px;transition:flex-grow .22s ease,flex-basis .22s ease}
+.board>.lane{display:block;flex:1 1 0;min-width:240px}
 .column-heading{width:100%;margin:0;font:inherit}
 .board>.lane:not(.column-collapsed) .lane-header{padding:3px 1px 0}
 .column-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;text-align:left;padding:0;min-height:32px}
@@ -624,7 +618,6 @@ body { min-width:280px; }
 .column-collapsed .column-attention{display:block;order:2;margin-top:20px;padding:6px;border-radius:5px;color:var(--amber);background:var(--amber-bg);font-size:11px;font-weight:600}
 .column-collapsed .lane-header>.icon-btn{display:none}
 @media(max-width:760px){.mobile-lanes{display:none}.board>.lane{min-width:264px}.board>.column-collapsed{min-width:48px;flex-basis:48px}.board{gap:10px}}
-@media(prefers-reduced-motion:reduce){.board>.lane{transition:none}}
 
 .go-to-project{margin-top:18px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
 .go-to-project kbd{margin-left:auto;font-size:11px}
