@@ -91,3 +91,50 @@ export function ModelPicker({
     </>
   );
 }
+
+export const reasoningLabels: Record<string, string> = {
+  none: 'None',
+  minimal: 'Minimal',
+  low: 'Low',
+  medium: 'Medium',
+  high: 'High',
+  xhigh: 'Extra high',
+  max: 'Max',
+  ultra: 'Ultra',
+};
+
+export function ReasoningPicker({
+  id,
+  reasoning = '',
+  levels,
+  disabled,
+  onChange,
+  className,
+}: {
+  id: string;
+  reasoning?: string;
+  levels?: string[];
+  disabled?: boolean;
+  onChange: (reasoning: string) => void;
+  className?: string;
+}) {
+  const efforts = levels?.length ? levels : Object.keys(reasoningLabels);
+  return (
+    <label className={className}>
+      Reasoning effort
+      <select
+        id={id}
+        disabled={disabled}
+        value={reasoning}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">Auto</option>
+        {[...new Set([...efforts, reasoning])].filter(Boolean).map((level) => (
+          <option key={level} value={level}>
+            {reasoningLabels[level]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}

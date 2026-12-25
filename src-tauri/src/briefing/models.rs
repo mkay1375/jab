@@ -11,10 +11,10 @@ pub struct ModelRequest {
     instance_id: String,
 }
 
-pub(super) fn effort(value: &str) -> bool {
+pub(crate) fn effort(value: &str) -> bool {
     matches!(
         value,
-        "" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh"
+        "" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra"
     )
 }
 
@@ -66,12 +66,12 @@ fn filters_catalog_to_visible_valid_models_and_efforts() -> Result<()> {
     let dir = tempfile::tempdir()?;
     assert!(catalog(dir.path()).is_none());
     fs::write(dir.path().join("models_cache.json"),json!({"models":[
-        {"visibility":"list","slug":"demo","instructions":"private","supported_reasoning_levels":[{"effort":"medium"},{"effort":"invalid"}]},
+        {"visibility":"list","slug":"demo","instructions":"private","supported_reasoning_levels":[{"effort":"medium"},{"effort":"max"},{"effort":"ultra"},{"effort":"invalid"}]},
         {"visibility":"hide","slug":"hidden"},{"visibility":"list","slug":"--flag"}
     ]}).to_string())?;
     assert_eq!(
         catalog(dir.path()).unwrap(),
-        vec![json!({"slug":"demo","name":"demo","efforts":["medium"]})]
+        vec![json!({"slug":"demo","name":"demo","efforts":["medium","max","ultra"]})]
     );
     Ok(())
 }

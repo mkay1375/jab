@@ -25,6 +25,8 @@ pub(crate) struct Draft {
     pub instance_id: String,
     #[serde(default)]
     pub model: String,
+    #[serde(default)]
+    pub reasoning: String,
     pub cwd: String,
     pub note: String,
     pub status: Status,
@@ -190,7 +192,7 @@ impl Draft {
         };
         json!({
             "id":self.id,"title":self.title,"preview":self.preview,"savedAt":self.saved_at,"instanceId":self.instance_id,
-            "model":self.model,"cwd":self.cwd,"browsed":self.browsed,"note":self.note,"status":if active {json!("sending")} else {json!(self.status)},
+            "model":self.model,"reasoning":self.reasoning,"cwd":self.cwd,"browsed":self.browsed,"note":self.note,"status":if active {json!("sending")} else {json!(self.status)},
             "error":error.filter(|_| !active),"openUrl":open
         })
     }

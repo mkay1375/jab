@@ -245,10 +245,11 @@ pub fn create(
     cwd: &str,
     title: &str,
     model: &str,
+    reasoning: &str,
     created: Created,
 ) -> Result<String> {
     let cli = verified_cli()?;
-    Helper::new(profile, cwd, &cli)?.create(cwd, title, model, created)
+    Helper::new(profile, cwd, &cli)?.create(cwd, title, model, reasoning, created)
 }
 
 pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;
@@ -317,10 +318,20 @@ impl Helper {
         })
     }
 
-    fn create(self, cwd: &str, title: &str, model: &str, created: Created) -> Result<String> {
+    fn create(
+        self,
+        cwd: &str,
+        title: &str,
+        model: &str,
+        reasoning: &str,
+        created: Created,
+    ) -> Result<String> {
         let mut start = json!({"cwd": cwd, "ephemeral":false});
         if !model.is_empty() {
             start["model"] = json!(model);
+        }
+        if !reasoning.is_empty() {
+            start["config"] = json!({"model_reasoning_effort": reasoning});
         }
         let title = title.to_owned();
         self.run(move |client| {

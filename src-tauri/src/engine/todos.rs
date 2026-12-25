@@ -22,6 +22,8 @@ pub(crate) enum TodoChange {
         instance_id: String,
         #[serde(default)]
         model: String,
+        #[serde(default)]
+        reasoning: String,
         cwd: String,
         #[serde(default)]
         browsed: bool,
@@ -60,7 +62,7 @@ pub(super) struct Handoff {
     prepare: fn(&[Value], &Value, &str, bool) -> Result<()>,
     require_empty: fn(&Value, &str, &str) -> Result<()>,
     prepare_wake: fn(&[Value], &Value) -> Result<()>,
-    create: fn(&Value, &str, &str, &str, handoff::Created) -> Result<String>,
+    create: fn(&Value, &str, &str, &str, &str, handoff::Created) -> Result<String>,
     queue: fn(&Value, &str, &str, &str, &str, handoff::Reserve) -> Result<()>,
     wake: fn(&Value, &str) -> Result<()>,
     open: fn(&Value, &str) -> Result<()>,
@@ -89,6 +91,7 @@ impl Engine {
                 title,
                 instance_id,
                 model,
+                reasoning,
                 cwd,
                 browsed,
                 prompt,
@@ -109,6 +112,10 @@ impl Engine {
                 ensure!(
                     model.is_empty() || crate::briefing::valid_model(&model),
                     "Invalid model ID."
+                );
+                ensure!(
+                    crate::briefing::valid_effort(&reasoning),
+                    "Invalid reasoning effort."
                 );
                 let title = title.trim();
                 ensure!(valid(title, 240), "Enter a title up to 240 characters.");
@@ -151,6 +158,7 @@ impl Engine {
                     preview: title.is_empty().then(|| drafts::preview(&prompt)),
                     instance_id,
                     model,
+                    reasoning,
                     project: picked.project,
                     cwd,
                     note: note.trim().into(),
@@ -272,6 +280,7 @@ impl Engine {
                         &d.cwd,
                         &d.title,
                         &d.model,
+                        &d.reasoning,
                         Arc::new(move |thread| engine.record_thread(&key, attempt, thread)),
                     )?
                 };
