@@ -48,7 +48,11 @@ impl Parser {
         // Only setup metadata is compatible with a known empty chat.
         self.result.has_content |= !matches!(
             (s(&event["type"]), s(&item["type"])),
-            ("session_meta", _) | ("event_msg", "thread_name_updated")
+            ("session_meta", _)
+                | (
+                    "event_msg",
+                    "thread_name_updated" | "thread_settings_applied"
+                )
         );
         let call = s(&item["call_id"]);
         let name = s(&item["name"]);

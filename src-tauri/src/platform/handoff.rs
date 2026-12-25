@@ -327,11 +327,14 @@ impl Helper {
         created: Created,
     ) -> Result<String> {
         let mut start = json!({"cwd": cwd, "ephemeral":false});
+        let mut settings = json!({});
         if !model.is_empty() {
             start["model"] = json!(model);
+            settings["model"] = json!(model);
         }
         if !reasoning.is_empty() {
             start["config"] = json!({"model_reasoning_effort": reasoning});
+            settings["effort"] = json!(reasoning);
         }
         let title = title.to_owned();
         self.run(move |client| {
@@ -346,8 +349,19 @@ impl Helper {
             // Save the identity while we still know it, even if naming or
             // shutdown later fails. Never proceed if the board couldn't save it.
             created(id)?;
-            if !title.trim().is_empty() {
-                client.call("thread/name/set", json!({"threadId": id, "name": title}))?;
+            // Codex discards a new, unnamed chat when this helper exits.
+            // Keep prompt text out of the name even for untitled Todos.
+            let name = if title.trim().is_empty() {
+                "JAB Todo"
+            } else {
+                &title
+            };
+            client.call("thread/name/set", json!({"threadId": id, "name": name}))?;
+            // Startup overrides alone are in-memory. Save them after the
+            // thread exists on disk so Desktop sees them on its first turn.
+            if settings != json!({}) {
+                settings["threadId"] = json!(id);
+                client.call("thread/settings/update", settings)?;
             }
             Ok(id.to_owned())
         })
@@ -463,6 +477,7 @@ impl Client {
 
     fn call(&mut self, method: &str, params: impl serde::Serialize) -> Result<Value> {
         self.id += 1;
+        let params = serde_json::to_value(params)?;
         writeln!(
             self.input,
             "{}",
@@ -485,6 +500,13 @@ impl Client {
             }
             // Never propagate RPC diagnostics or stderr. They can contain the prompt.
             ensure!(packet["id"] == self.id, "Unexpected Codex response.");
+            if method == "thread/queue/list" && packet["error"]["code"] == -32603 {
+                if let Some(id) = params["threadId"].as_str() {
+                    if packet["error"]["message"] == format!("failed to read thread: invalid thread-store request: no rollout found for thread id {id}") {
+                        return Err(MissingTodoThread.into());
+                    }
+                }
+            }
             ensure!(
                 packet["error"].is_null(),
                 "Codex rejected {method}. Check the Desktop version and sign-in."

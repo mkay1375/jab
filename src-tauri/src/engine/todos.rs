@@ -347,7 +347,20 @@ impl Engine {
             if queued {
                 latest.status = Status::Queued;
             }
-            latest.error = result.err().map(|e| e.to_string());
+            let error = result.err();
+            // Older helpers could exit without ever persisting an untitled
+            // thread. Only release the ID before a queue attempt, and require
+            // another explicit Start action to create a replacement.
+            if latest.status == Status::Created
+                && latest.title.is_empty()
+                && error
+                    .as_ref()
+                    .is_some_and(|e| e.is::<platform::MissingTodoThread>())
+            {
+                latest.thread_id = None;
+                latest.status = Status::Draft;
+            }
+            latest.error = error.map(|e| e.to_string());
             latest.persist(&b)
         });
         self.publish(&mut b);

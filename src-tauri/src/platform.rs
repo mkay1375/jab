@@ -9,6 +9,17 @@ use std::{
 };
 use uuid::Uuid;
 
+#[derive(Debug)]
+pub(crate) struct MissingTodoThread;
+
+impl std::fmt::Display for MissingTodoThread {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Codex did not keep this empty chat. No prompt was sent. Start the Todo again.")
+    }
+}
+
+impl std::error::Error for MissingTodoThread {}
+
 mod executable;
 pub use executable::executable;
 #[cfg(target_os = "macos")]
