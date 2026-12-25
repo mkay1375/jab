@@ -760,3 +760,51 @@ fn saved_model_is_validated_and_used_after_reopening() -> Result<()> {
     assert!(Draft::find(&e.lock(), ID)?.status == Status::Queued);
     Ok(())
 }
+
+#[test]
+fn missing_untitled_chat_returns_to_draft_only_before_submission() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    request(
+        &e,
+        "todo",
+        json!({"action":"save","id":ID,"instanceId":"demo","cwd":CWD,"prompt":PROMPT,"reasoning":"high"}),
+    )?;
+    let interrupted = Handoff {
+        create: |_, _, _, _, _, created| {
+            created(THREAD)?;
+            anyhow::bail!("Helper exited")
+        },
+        ..FAKE
+    };
+    send(&e, &interrupted)?;
+    let missing = Handoff {
+        create: |_, _, _, _, _, _| panic!("no automatic replacement"),
+        queue: |_, _, _, _, _, _| Err(platform::MissingTodoThread.into()),
+        ..FAKE
+    };
+    let snapshot = queue(&e, &missing)?;
+    assert_eq!(snapshot["drafts"][0]["status"], "draft");
+    assert!(queue(&e, &missing).is_err());
+    {
+        let b = e.lock();
+        let d = Draft::find(&b, ID)?;
+        assert!(d.thread_id.is_none());
+        assert_eq!(d.reasoning, "high");
+        assert_eq!(d.prompt(&b)?, PROMPT);
+    }
+    send(&e, &interrupted)?;
+    let snapshot = queue(
+        &e,
+        &Handoff {
+            queue: |_, _, _, _, _, reserve| {
+                reserve()?;
+                Err(platform::MissingTodoThread.into())
+            },
+            ..missing
+        },
+    )?;
+    assert_eq!(snapshot["drafts"][0]["status"], "uncertain");
+    assert!(send(&e, &interrupted).is_err());
+    Ok(())
+}

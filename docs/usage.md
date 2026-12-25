@@ -19,7 +19,7 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 1. In Board view, select **+** in the **Todo** column. Choose a Codex instance and project, then enter your prompt. Leave **Model** on **Auto (Codex default)** or choose a model for this Todo. If the local model list is missing or incomplete, select **Custom model ID**. Choose **Reasoning effort** for this Todo or leave it on **Auto** to use the Codex default. Switching to a model that does not support your choice resets the effort to Auto. Changing instances resets both settings to Auto. For a local instance, choose **Browse folder…** at the bottom of the **Project** menu to pick a folder just for this Todo, even without saved projects. This does not add a project to Codex. Add an optional title or **Note**.
 2. Select **Save Todo** to keep the draft locally. With no title, the card shows up to 60 characters of the prompt. Give sensitive prompts a title to keep that text off the board.
 3. On macOS, check the destination and select **Start in Codex**. The card stays in Todo while queued. Codex Desktop runs the prompt without an extra Enter press.
-4. Once JAB sees the first message or turn, the task appears in **Open** with its note. A title you entered takes precedence. Otherwise, the preview stays until Codex supplies a chat name. JAB links by instance and chat ID, so identical prompts can start separate tasks.
+4. Once JAB sees the first message or turn, the task appears in **Open** with its note. A title you entered takes precedence. For an untitled Todo, JAB names the chat **JAB Todo** to keep the empty chat available for queueing without copying your prompt into the title. JAB links by instance and chat ID, so identical prompts can start separate tasks.
 
 Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** to keep only its count visible. Search, project and instance filters apply to drafts. Switch back to Board view and clear task status, attention, origin or tag filters if the column is hidden.
 
@@ -29,7 +29,7 @@ Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** t
 
 The private note stays out of the initial prompt. Once the Todo becomes a task, the usual settings for sharing task notes with MCP and daily briefings apply.
 
-**If setup stops after creating a chat**, choose **Queue prompt** to send the first message in that same chat. This action is available only when JAB knows it has never attempted to queue the prompt.
+**If setup stops after creating a chat**, choose **Queue prompt** to send the first message in that same chat. This action is available only when JAB knows it has never attempted to queue the prompt. If Codex discarded an empty untitled chat, **Queue prompt** returns it to a draft. Check the draft and select **Start in Codex** again.
 
 **If a Todo stays queued**, use **Open in Codex** to check the linked chat. **Retry wake** asks Desktop to pick up that same chat without resending the prompt. After an interrupted handoff JAB may be unable to confirm whether Codex received the prompt. Use **View Todo** to recover the text and check the chat before submitting anything manually. If the chat becomes active without a receipt, JAB keeps the original Todo for review and leaves the private note off the card. Deleting the Todo removes the local copy and cannot cancel work in Codex.
 

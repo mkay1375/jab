@@ -29,6 +29,7 @@ while IFS= read -r msg; do
       *'"method":"initialized"'*) ;;
       *'"method":"thread/start"'*) echo '{"method":"thread/started"}'; echo "$START";;
       *'"method":"thread/name/set"'*) echo '{"id":3,"result":{}}';;
+      *'"method":"thread/settings/update"'*) echo '{"id":4,"result":{}}';;
       *'"method":"thread/queue/list"'*) echo '{"id":2,"result":{"data":[]}}';;
       *'"method":"thread/queue/add"'*)
         [ -f "$CODEX_HOME/finished" ]
@@ -86,13 +87,14 @@ echo "$$" >> "$CODEX_HOME/finished"
                 "initialized",
                 "thread/start",
                 "thread/name/set",
+                "thread/settings/update",
                 "initialize",
                 "initialized",
                 "thread/queue/list",
                 "thread/queue/add"
             ]
         );
-        for msg in [&requests[0], &requests[4]] {
+        for msg in [&requests[0], &requests[5]] {
             assert_eq!(msg["params"]["capabilities"]["experimentalApi"], true);
         }
         assert_eq!(
@@ -103,9 +105,13 @@ echo "$$" >> "$CODEX_HOME/finished"
             requests[3]["params"],
             json!({"threadId":THREAD,"name":"Example"})
         );
-        assert_eq!(requests[6]["params"], json!({"threadId":THREAD,"limit":1}));
         assert_eq!(
-            requests[7]["params"],
+            requests[4]["params"],
+            json!({"threadId":THREAD,"model":"demo-large","effort":"high"})
+        );
+        assert_eq!(requests[7]["params"], json!({"threadId":THREAD,"limit":1}));
+        assert_eq!(
+            requests[8]["params"],
             json!({
                 "threadId":THREAD,"clientUserMessageId":"test-id",
                 "input":[{"type":"text","text":PROMPT}]
@@ -122,7 +128,9 @@ echo "$$" >> "$CODEX_HOME/finished"
             THREAD
         );
         let messages = fs::read_to_string(home.join("messages"))?;
-        assert!(!messages.contains("thread/name/set"));
+        assert!(messages.contains("thread/name/set"));
+        assert!(messages.contains("JAB Todo"));
+        assert!(!messages.contains("thread/settings/update"));
         assert!(!messages.contains("model_reasoning_effort"));
         assert!(!messages.contains("\"model\""));
     }
@@ -356,7 +364,13 @@ fn check_the_original_empty_thread_before_recovering_setup() -> Result<()> {
         fs::write(&path, format!("{header}{data}"))?;
         assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
     }
-    fs::write(&path, header)?;
+    fs::write(
+        &path,
+        format!(
+            "{header}{}\n",
+            json!({"type":"event_msg","payload":{"type":"thread_settings_applied","thread_id":"demo"}})
+        ),
+    )?;
     require_empty(&p, "/workspace/sample", "demo")?;
     state.execute_batch("ALTER TABLE threads ADD COLUMN has_user_event INTEGER DEFAULT 1;")?;
     assert!(require_empty(&p, "/workspace/sample", "demo").is_err());
@@ -441,5 +455,30 @@ fn missing_configured_socket_blocks_setup_even_with_a_saved_project() -> Result<
     )
     .unwrap_err();
     assert!(failure.to_string().contains("configured Codex socket"));
+    Ok(())
+}
+
+#[test]
+fn only_a_missing_rollout_for_the_requested_thread_allows_draft_recovery() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = json!({"home":dir.path(),"enabled":true,"id":"demo"});
+    for (id, missing) in [(THREAD, true), ("another-thread", false)] {
+        let reply = json!({"id":2,"error":{"code":-32603,"message":format!("failed to read thread: invalid thread-store request: no rollout found for thread id {id}")}});
+        let bin = stub(
+            dir.path(),
+            &format!(
+                r#"read -r init
+echo '{{"id":1,"result":{{}}}}'
+read -r initialized
+read -r check
+echo '{reply}'"#
+            ),
+        )?;
+        let err = Helper::new(&profile, dir.path().to_str().unwrap(), &bin)?
+            .queue(THREAD, "demo", PROMPT, Box::new(|| panic!("must not send")))
+            .unwrap_err();
+        assert_eq!(err.is::<MissingTodoThread>(), missing);
+        assert!(!err.to_string().contains(id));
+    }
     Ok(())
 }
