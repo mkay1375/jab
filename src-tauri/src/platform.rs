@@ -36,7 +36,7 @@ pub mod handoff {
         bail!(UNAVAILABLE)
     }
     pub type Created = std::sync::Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
-    pub fn create(_: &Value, _: &str, _: &str, _: &str, _: Created) -> Result<String> {
+    pub fn create(_: &Value, _: &str, _: &str, _: &str, _: &str, _: Created) -> Result<String> {
         bail!(UNAVAILABLE)
     }
     pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;

@@ -99,6 +99,8 @@ export const reasoningLabels: Record<string, string> = {
   medium: 'Medium',
   high: 'High',
   xhigh: 'Extra high',
+  max: 'Max',
+  ultra: 'Ultra',
 };
 
 export function ReasoningPicker({
