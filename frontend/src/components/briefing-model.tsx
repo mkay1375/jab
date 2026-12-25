@@ -1,14 +1,5 @@
-import { ModelPicker } from './model-picker.tsx';
+import { ModelPicker, ReasoningPicker } from './model-picker.tsx';
 import type { BriefingSettings } from '../lib/types.ts';
-
-const labels: Record<string, string> = {
-  none: 'None',
-  minimal: 'Minimal',
-  low: 'Low',
-  medium: 'Medium',
-  high: 'High',
-  xhigh: 'Extra high',
-};
 
 export function BriefingModel({
   value,
@@ -41,29 +32,15 @@ export function BriefingModel({
         }
       >
         {(levels) => {
-          const efforts = levels?.length ? levels : Object.keys(labels);
           return (
             <>
-              <label>
-                Reasoning effort
-                <select
-                  id="briefing-reasoning"
-                  disabled={saving}
-                  value={reasoning}
-                  onChange={(event) =>
-                    onChange({ ...value, reasoning: event.target.value })
-                  }
-                >
-                  <option value="">Auto</option>
-                  {[...new Set([...efforts, reasoning])]
-                    .filter(Boolean)
-                    .map((level) => (
-                      <option key={level} value={level}>
-                        {labels[level]}
-                      </option>
-                    ))}
-                </select>
-              </label>
+              <ReasoningPicker
+                id="briefing-reasoning"
+                disabled={saving}
+                reasoning={reasoning}
+                levels={levels}
+                onChange={(reasoning) => onChange({ ...value, reasoning })}
+              />
               <label>
                 Detail level
                 <select

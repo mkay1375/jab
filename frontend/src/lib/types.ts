@@ -149,6 +149,7 @@ export interface ColumnLayout {
 
 export interface Todo {
   model?: string;
+  reasoning?: string;
   preview?: string | null;
   savedAt?: number | null;
   environmentId?: string;

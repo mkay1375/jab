@@ -338,6 +338,7 @@ export async function startFixtureServer(port = 4199) {
               cwd,
               browsed: data.browsed,
               model: data.model,
+              reasoning: data.reasoning,
               status: 'draft',
             };
             if (draft) Object.assign(draft, fields);

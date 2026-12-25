@@ -44,12 +44,20 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await lane.getByRole('button', { name: 'New Todo' }).click();
   const model = dialog.getByRole('combobox', { name: 'Model', exact: true });
   await expect(model).toHaveValue('');
+  const effort = dialog.getByRole('combobox', { name: 'Reasoning effort' });
+  await expect(effort).toHaveValue('');
+  await effort.selectOption('high');
   await model.selectOption('demo-small');
+  await expect(effort).toHaveValue('');
+  await expect(effort.locator('option[value="high"]')).toHaveCount(0);
+  await effort.selectOption('low');
   await dialog
     .getByRole('combobox', { name: 'Codex instance' })
     .selectOption('work');
   await expect(model).toHaveValue('');
+  await expect(effort).toHaveValue('');
   await model.selectOption('demo-large');
+  await effort.selectOption('high');
   await expect(model.locator('option[value="demo-small"]')).toHaveCount(0);
   const project = dialog.getByRole('combobox', {
     name: 'Project',
@@ -65,7 +73,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   if (process.env.JAB_CAPTURE_TODOS) {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await model.click();
+    await effort.click();
     await expect(model).toHaveValue('demo-large');
     await dialog.screenshot({
       path: 'docs/images/todo-editor.png',
@@ -81,6 +89,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   expect(draft).toMatchObject({
     instanceId: 'work',
     model: 'demo-large',
+    reasoning: 'high',
     cwd,
     note,
     status: 'draft',
@@ -108,6 +117,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
     dialog.getByRole('combobox', { name: 'Project', exact: true }),
   ).toHaveValue(cwd);
   await expect(model).toHaveValue('demo-large');
+  await expect(effort).toHaveValue('high');
   await dialog.getByLabel('Title').fill('Fix sharing');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(lane.getByText('Fix sharing')).toBeVisible();

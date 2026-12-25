@@ -58,6 +58,7 @@ echo "$$" >> "$CODEX_HOME/finished"
                 cwd,
                 "Example",
                 "demo-large",
+                "high",
                 Arc::new(|_| {
                     // App exit cannot take its write guard while the helper is active.
                     assert!(STOPPING.try_write().is_err());
@@ -96,7 +97,7 @@ echo "$$" >> "$CODEX_HOME/finished"
         }
         assert_eq!(
             requests[2]["params"],
-            json!({"cwd":cwd,"ephemeral":false,"model":"demo-large"})
+            json!({"cwd":cwd,"ephemeral":false,"model":"demo-large","config":{"model_reasoning_effort":"high"}})
         );
         assert_eq!(
             requests[3]["params"],
@@ -116,9 +117,13 @@ echo "$$" >> "$CODEX_HOME/finished"
             "START",
             json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":alias}}}).to_string(),
         );
-        assert_eq!(untitled.create(cwd, "", "", Arc::new(|_| Ok(())))?, THREAD);
+        assert_eq!(
+            untitled.create(cwd, "", "", "", Arc::new(|_| Ok(())))?,
+            THREAD
+        );
         let messages = fs::read_to_string(home.join("messages"))?;
         assert!(!messages.contains("thread/name/set"));
+        assert!(!messages.contains("model_reasoning_effort"));
         assert!(!messages.contains("\"model\""));
     }
     assert_eq!(wake_link(THREAD)?, format!("codex://threads/wake/{THREAD}"));
@@ -163,7 +168,7 @@ echo "$name" > "$CODEX_HOME/name"
             fs::write(&recorded, id)?;
             Ok(())
         });
-        assert!(creator.create(cwd, "Example", "", created).is_err());
+        assert!(creator.create(cwd, "Example", "", "", created).is_err());
         assert_eq!(fs::read_to_string(home.join("recorded"))?, THREAD);
         assert!(fs::read_to_string(home.join("name"))?.contains("thread/name/set"));
     }

@@ -11,7 +11,7 @@ pub struct ModelRequest {
     instance_id: String,
 }
 
-pub(super) fn effort(value: &str) -> bool {
+pub(crate) fn effort(value: &str) -> bool {
     matches!(
         value,
         "" | "none" | "minimal" | "low" | "medium" | "high" | "xhigh"
