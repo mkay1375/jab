@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { StickyNote, Trash2 } from 'lucide-react';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
@@ -33,13 +34,25 @@ function DraftCard({
   const edit = () => void actions.edit(todo);
   const remove = () => actions.remove(todo);
   const onOpen = () => void actions.change('open', todo);
-  const onStart = () =>
-    void actions.change(draft ? 'send' : created ? 'queue' : 'wake', todo);
   const instance = instances.find((row) => row.id === todo.instanceId);
   const reason = unavailable(instance, supported);
   const draft = todo.status === 'draft';
   const created = todo.status === 'created';
-  const sending = todo.status === 'sending';
+  const queued = todo.status === 'queued';
+  const [starting, setStarting] = useState(false);
+  const onStart = () => {
+    setStarting(draft || created);
+    void actions.change(draft ? 'send' : created ? 'queue' : 'wake', todo);
+  };
+
+  // A fresh queue often disappears on the next refresh as Codex starts the chat.
+  const waiting = starting && queued && !todo.error;
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setStarting(false), 2500);
+    return () => window.clearTimeout(timer);
+  }, [waiting]);
+  const sending = todo.status === 'sending' || waiting;
   const inspect = draft ? 'Edit Todo' : 'View Todo';
 
   const name = instance ? destination(instance, instances) : 'Removed instance';
@@ -105,7 +118,7 @@ function DraftCard({
             Draft{todo.savedAt ? ' · ' + formatTimeAgo(todo.savedAt, now) : ''}
           </span>
         )}
-        {todo.openUrl && !draft && !reason && (
+        {todo.openUrl && !draft && !sending && !reason && (
           <Button
             disabled={busy}
             onClick={onOpen}
@@ -150,7 +163,7 @@ function DraftCard({
           chat.
         </p>
       )}
-      {todo.status === 'queued' && (
+      {queued && !sending && (
         <p role="status">
           Queued. The chat will appear on the board when Codex starts.
         </p>
