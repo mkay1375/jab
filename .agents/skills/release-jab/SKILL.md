@@ -1,12 +1,12 @@
 ---
 name: release-jab
-description: Ship JAB changes through main, publish a versioned GitHub release, and upgrade JAB on this Mac. Use for a requested JAB release or a retry of that workflow. Ordinary commits, PRs and local builds are separate tasks.
+description: Ship JAB changes through main, publish a versioned GitHub release, and build and install JAB locally on macOS, Windows or Linux. Use for a requested JAB release or a retry of that workflow. Ordinary commits, PRs and local builds are separate tasks.
 ---
 
 # Release JAB
 
-For a community release, start GitHub publication and upgrade this Apple
-Silicon Mac in parallel. Finish the local upgrade without waiting for CI. Honor
+For a community release, start GitHub publication and upgrade the local
+desktop in parallel. Finish the local upgrade without waiting for CI. Honor
 narrower requests and dry runs.
 
 ## Failure handling
@@ -45,6 +45,15 @@ exact candidate after fixes. Never replace published assets.
   authentication and the origin repository (normally mkay1375/jab). Fetch main and tags.
   Inspect GitHub releases including drafts and compare the last published tag with
   the proposed changes. Resolve ambiguous scope before including unrelated work.
+- Identify the native desktop before choosing local checks or packaging.
+  On Windows use PowerShell `[System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture`
+  (X64 or Arm64). On Unix use `uname -s` and `uname -m`. Map x64/x86_64 to
+  `x86_64` and arm64/aarch64 to `aarch64`. On Darwin check
+  `sysctl -n hw.optional.arm64` for Apple Silicon even under Rosetta.
+  In WSL (WSL_DISTRO_NAME or WSL kernel signature), use Windows PowerShell
+  and a Windows checkout for the desktop. Use Linux only for its helper.
+  If the host is ambiguous, unsupported or lacks a usable desktop, report
+  the local step blocked. Continue publication if required checks pass.
 - After a failed release, compare the failed run's head SHA with fetched
   `origin/main` and check for additional changes intended for this release.
   If unchanged, resume the same version and commit. Honor explicit requests
@@ -101,27 +110,15 @@ exact candidate after fixes. Never replace published assets.
    reusing the version. Never rerun the superseded workflow. Check for an
    already published matching release before dispatch. Never create a second
    tag or manually publish a community draft.
-2. Immediately start the local Apple Silicon build in a clean checkout of SHA.
-   Do not wait for a runner, CI artifacts or publication. Use Node 24, stable
-   Rust, `npm ci`, `rustup target add aarch64-apple-darwin` and
-   `scripts/package-desktop.sh aarch64-apple-darwin release`. For stable builds,
-   supply the retrieved public key as `JAB_UPDATER_KEY` and set
-   `JAB_UPDATER_URL=https://github.com/mkay1375/jab/releases/latest/download/latest.json`
-   in the package command's environment. Leave both unset for prereleases.
-   Require the mounted DMG inspection and strict bundle signature checks
-   to pass. Record
-   the sole DMG in `src-tauri/target/aarch64-apple-darwin/release/bundle/dmg`
-   and its `shasum -a 256`. Keep local bytes separate from GitHub assets.
-3. Check run status for known failures before replacement. Follow **Upgrade
-   this Mac** immediately with the local DMG. After graceful quit and before
-   replacing the old app, run `scripts/smoke-desktop.sh` on the staged app
-   with its temporary synthetic home and no other board running. Relaunch the
-   old app on failure. Skip a repeat install if the same SHA was already
-   verified locally. A matching version alone is insufficient.
-   On Intel use the published Intel DMG instead.
+2. Immediately follow **Build the local community package** for this host
+   from the reviewed SHA. Keep local artifacts separate from publication.
+3. Before changing the installation, check the run for known failures.
+   Follow **Upgrade this Mac** or **Upgrade Windows or Linux** below.
+   Skip a repeat install only if the installed copy is verified against
+   the same SHA. A matching version alone is insufficient.
 4. After verifying the newly installed app is running, immediately send one
    interactive Codex prompt with `request_user_input_async`. For example,
-   "🔔 JAB {version} is installed and running on this Mac. I’m watching
+   "🔔 JAB {version} is installed and running on {OS}. I’m watching
    GitHub for publication. Would you like the local build details? No reply
    needed." Offer "Show details" and "No thanks". Include the backup location
    and Actions link in the update. Adapt the status if publication already
@@ -180,6 +177,64 @@ exact candidate after fixes. Never replace published assets.
    public tag, URL and asset list. Reuse an already published matching release
    after verification. Leave any separate updater endpoint unchanged unless requested.
 
+## Build the local community package
+
+Use a clean checkout of the reviewed SHA, Node 24, stable Rust and `npm ci`.
+For stable macOS and Windows builds set `JAB_UPDATER_KEY` to the retrieved
+public key and `JAB_UPDATER_URL=https://github.com/mkay1375/jab/releases/latest/download/latest.json`
+in the build environment. Leave both unset for prereleases and Linux.
+Follow the [native prerequisites and commands](../../../docs/release.md#windows-and-linux-packages)
+and the matching desktop workflow job. Run only the host's build.
+
+- macOS Apple Silicon — run `rustup target add aarch64-apple-darwin` and
+  `scripts/package-desktop.sh aarch64-apple-darwin release`. Require mounted
+  DMG inspection and strict bundle signature checks. Record the sole DMG in
+  `src-tauri/target/aarch64-apple-darwin/release/bundle/dmg` and its
+  `shasum -a 256`. On Intel wait for the matching published DMG instead.
+- Windows — in a matching CPU Linux environment (such as WSL), test and
+  build `src-tauri/wsl-helper` from the same SHA for `<cpu>-unknown-linux-musl`
+  with the locked release build in the guide. Copy its `jab-wsl` to
+  `src-tauri/target/wsl/jab-wsl` in the Windows checkout even if WSL profiles
+  are disabled. In PowerShell set `$target` to `<cpu>-pc-windows-msvc`, run
+  `rustup target add $target` and
+  `npx tauri build --ci --target $target --bundles nsis --config src-tauri/tauri.wsl.json -- --locked`.
+  Run `python scripts/smoke-packages.py $target` in a disposable Windows
+  environment with the same scripts, helper and bundle tree. NSIS runs
+  silently and can change the user's installation even with a temporary path.
+- Linux — set `target` to `<cpu>-unknown-linux-gnu` and run
+  `NO_STRIP=true APPIMAGE_EXTRACT_AND_RUN=1 npx tauri build --ci --target "$target" --bundles deb,rpm,appimage -- --locked`.
+  Test all three with
+  `xvfb-run -a dbus-run-session -- python3 scripts/smoke-packages.py "$target"`.
+
+Use fresh synthetic smoke environments. On Windows and Linux require a new
+`src-tauri/target/verified` directory produced by a successful smoke run.
+Record its SHA256SUMS and check the exact local installer against it before
+installing (Get-FileHash -Algorithm SHA256 or sha256sum). If local tooling
+or isolation is missing, report the local blocker and keep watching CI.
+
+## Upgrade Windows or Linux
+
+- Identify the existing executable, version, architecture and installation
+  method. Resolve duplicates or unexpected paths first. Avoid downgrades.
+  Quit gracefully and confirm exit. Back up the stopped board and settings
+  privately, preserving profiles and chat data. For upgrades secure a verified
+  previous installer, package or AppImage for rollback before making changes.
+- Windows — check WebView2, run the verified per-user NSIS installer as the
+  desktop user and wait for completion. Check the installed `jab.exe` and
+  compare the adjacent `jab-wsl` byte for byte with the built helper.
+- Linux — retain the installed format. For a fresh install prefer DEB on
+  Ubuntu or RPM on compatible Fedora. Use `apt install ./<file>.deb` or
+  `dnf install ./<file>.rpm` with normal authorization and check dependency
+  resolution before proceeding. For AppImage check FUSE 2, stage an executable
+  copy beside the destination (default `~/Applications/JAB.AppImage` for a new
+  portable install), back up the old image and rename the new one into place.
+- Respect OS security prompts. Launch as the desktop user and verify the
+  running executable, CPU and version against the tested package without
+  capturing live content. For AppImage trace the mounted executable to the
+  installed image. On failure stop the candidate safely, restore the previous
+  package or image and verify recovery. Preserve backups and report any
+  unresolved recovery or approval. Keep the backup until publication succeeds.
+
 ## Upgrade this Mac
 
 - Identify the installed JAB.app by bundle ID com.mkay1375.jab in Applications
@@ -192,12 +247,16 @@ exact candidate after fixes. Never replace published assets.
   bundle beside the destination with ditto and verify Info.plist identity and
   version, executable architecture and codesign --verify --deep --strict.
   Respect Gatekeeper and quarantine. Stop on security warnings.
-- Quit JAB gracefully and confirm exit. Preserve Application Support, preferences,
-  profiles and chat data. Move the old bundle to a unique backup, then rename the
+- Quit JAB gracefully and confirm exit. For local builds run
+  `scripts/smoke-desktop.sh` on the staged app with a temporary synthetic
+  home and no other board running. Relaunch the old app on failure.
+  Preserve Application Support, preferences, profiles and chat data. Move the old bundle to a unique backup, then rename the
   staged bundle into place. Detach the disk image even on failure. Launch the
   installed path and verify the running executable and version without capturing
   live board content. If replacement or launch fails, stop the new copy safely
   and restore the old bundle. Report any macOS approval still needed.
+## Release report
+
 - Return the PR or commit, intended tag, available release and workflow links, package checks,
   installed path, previous and current versions, launch result and backup location.
   Separate publication success from installation status and identify any blocked step.
