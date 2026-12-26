@@ -107,7 +107,30 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   const prompt = '$accessibility $write-tests ' + task;
   await dialog.getByRole('textbox', { name: 'Note', exact: true }).fill(note);
   await page.keyboard.press('Escape');
-  await dialog.getByRole('button', { name: 'Keep editing' }).click();
+  const confirmation = page.getByRole('alertdialog', {
+    name: 'Discard changes?',
+  });
+  const keep = confirmation.getByRole('button', { name: 'Keep editing' });
+  await expect(keep).toBeFocused();
+  await expect(dialog.locator('footer')).toContainText('Save Todo');
+  await page.keyboard.press('Escape');
+  await expect(
+    dialog.getByRole('textbox', { name: 'Note', exact: true }),
+  ).toBeFocused();
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await expect(keep).toBeFocused();
+  if (process.env.JAB_CAPTURE_DISCARD) {
+    await page.setViewportSize({ width: 960, height: 980 });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await page.screenshot({
+        path: 'docs/images/todo-discard-' + colorScheme + '.png',
+        animations: 'disabled',
+      });
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+  await keep.click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   if (process.env.JAB_CAPTURE_TODOS) {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -147,6 +170,14 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await page.reload();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
+  await lane.getByRole('button', { name: 'New Todo' }).click();
+  await expect(dialog.getByLabel('Codex instance')).toHaveValue('work');
+  await expect(project).toHaveValue(cwd);
+  await expect(model).toHaveValue('demo-large');
+  await expect(effort).toHaveValue('high');
+  await expect(field).toHaveValue('');
+  await expect(dialog.getByLabel('Title')).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
   await lane.getByRole('button', { name: /Edit Todo/ }).click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   await expect(
