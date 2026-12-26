@@ -29,6 +29,12 @@ def digest(path):
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
 
+def update_assets(version):
+    for cpu, windows in (("aarch64", "arm64"), ("x86_64", "x64")):
+        yield f"darwin-{cpu}", f"JAB_{version}_{cpu}.app.tar.gz"
+        yield f"windows-{cpu}", f"JAB_{version}_{windows}-setup.exe"
+
+
 def stage_updates(folder, output, version):
     key = os.environ["JAB_UPDATER_KEY"]
     repository = os.environ["GITHUB_REPOSITORY"]
@@ -38,13 +44,15 @@ def stage_updates(folder, output, version):
         pub = Path(work) / "key.pub"
         pub.write_bytes(base64.b64decode(key, validate=True))
         sig = Path(work) / "archive.minisig"
-        for cpu in ("aarch64", "x86_64"):
-            name = f"JAB_{version}_{cpu}.app.tar.gz"
+        for platform, name in update_assets(version):
             if (folder / f"{name}.pub").read_text() != key:
                 raise ValueError(f"Updater key changed after packaging {name}")
-            for asset in (name, f"{name}.sig"):
-                shutil.copyfile(folder / asset, output / asset)
-                hashes[asset] = digest(output / asset)
+            # Verify Windows signatures against the installer already staged from its manifest.
+            if platform.startswith("darwin-"):
+                shutil.copyfile(folder / name, output / name)
+                hashes[name] = digest(output / name)
+            shutil.copyfile(folder / f"{name}.sig", output / f"{name}.sig")
+            hashes[f"{name}.sig"] = digest(output / f"{name}.sig")
 
             # Tauri wraps both the minisign key and detached signature in base64.
             signature = (output / f"{name}.sig").read_text().strip()
@@ -54,7 +62,7 @@ def stage_updates(folder, output, version):
             ], text=True).strip()
             if not comment.endswith(f"\tfile:{name}\tversion:{version}"):
                 raise ValueError(f"Incorrect signed filename or version for {name}")
-            platforms[f"darwin-{cpu}"] = {
+            platforms[platform] = {
                 "url": f"https://github.com/{repository}/releases/download/v{version}/{name}",
                 "signature": signature,
             }
@@ -114,7 +122,7 @@ def publish(output, hashes, version, sha):
     prerelease = "-" in version
     marker = f"<!-- JAB community {sha} -->"
     notes = (f"{marker}\nCommunity build. macOS uses ad hoc signing without notarization. "
-             "Windows and Linux packages are unsigned.\n\n"
+             "Windows installers lack Authenticode signatures. Linux packages are unsigned.\n\n"
              "Quit JAB before upgrading. Choose the installer for your CPU and verify SHA256SUMS. "
              f"See [setup and upgrade instructions](https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/{sha}/docs/setup.md).")
     pages = subprocess.check_output([

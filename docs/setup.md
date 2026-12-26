@@ -1,6 +1,6 @@
 # Set up JAB
 
-Choose x64 or ARM64 for your processor. Download the matching package from [GitHub Releases](https://github.com/mkay1375/jab/releases/latest). Windows and Linux packages are unsigned. Quit JAB before a manual upgrade and leave the local data directory in place.
+Choose x64 or ARM64 for your processor. Download the matching package from [GitHub Releases](https://github.com/mkay1375/jab/releases/latest). Windows installers lack Authenticode signatures. Linux packages are unsigned. Quit JAB before a manual upgrade and leave the local data directory in place.
 
 - On Windows 11 install WebView2 and run the matching per-user setup executable. Keep the included WSL helper next to the app.
 - On Ubuntu 22.04 or newer install the DEB with apt or make the AppImage executable and launch it with FUSE 2 installed. Use the RPM on a compatible Fedora system. Linux requires GTK 3 and WebKitGTK 4.1.
@@ -22,15 +22,17 @@ On macOS and Windows, closing the window leaves sync running when the tray is av
 
 ## Updating JAB
 
-If your menu says **Updates Disabled**, install the first update-enabled stable macOS DMG manually. Keep your board data in place. On builds without a configured updater, **Check for Updates…** opens [GitHub Releases](https://github.com/mkay1375/jab/releases/latest) for manual downloads.
+If your menu says **Updates Disabled** or only opens GitHub Releases, manually install a stable release with update support once. Use the matching Windows setup executable or macOS DMG. Keep your board data in place. On builds without a configured updater, **Check for Updates…** opens [GitHub Releases](https://github.com/mkay1375/jab/releases/latest) for manual downloads.
 
-On update-enabled Macs, open the JAB menu bar icon to manage stable releases for your processor.
+On Windows, open the JAB system tray menu. On macOS, use the menu bar icon. Use these controls to manage stable releases for your processor.
 
 - **Check for Updates…** checks now and asks before installing.
 - **Automatically Check for Updates** is on by default. JAB checks 30 seconds after launch and every 24 hours while running. Turn it off to disable both automatic options.
 - **Automatically Download and Install** is off by default. Enable it to let JAB install verified updates in the background without asking first.
 
-JAB verifies the Tauri signature and version before installation. Choose **Restart JAB** to finish or **Later** to use the update the next time you open JAB. Apple's Gatekeeper checks still apply.
+JAB verifies the Tauri signature and version before installation. On Windows, installation closes JAB, shows progress and relaunches the app. Save any edits before installing or enabling automatic installation.
+
+On macOS, choose **Restart JAB** to finish or **Later** to use the update the next time you open JAB. Apple's Gatekeeper checks still apply.
 
 ## Board data
 
