@@ -12,12 +12,14 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
     let p = json!({"id":"demo","enabled":true,"name":"Demo"});
     b.profiles = vec![p.clone()];
     let today = b.since();
-    let older = today - 1;
+    let week_start = chrono::Local::now().date_naive() - chrono::Days::new(7);
+    let older = Board::day_start(week_start) / 1000;
     let chat = |thread: &str, at: i64| json!({"threadId":thread,"updatedAt":at});
     b.merge(
         &p,
         vec![
             chat("cached", older),
+            chat("previous-week", older - 1),
             chat("held", older),
             chat("custom", older),
             chat("current", today),
@@ -31,6 +33,8 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
     }
     assert_eq!(b.visible()?.len(), 3);
     b.load_more_history()?;
+    assert_eq!(b.since(), older);
+    assert_eq!(b.visible()?.len(), 4);
     let cached = b.find("demo-cached")?;
     assert_eq!(b.task_column(&cached), "resolved");
     assert!(cached["resolutionEvents"].is_null());
@@ -54,6 +58,11 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
     crate::columns::place(&mut reopened, "open");
     b.store.put(&reopened)?;
     b.load_more_history()?;
+    assert_eq!(
+        b.since(),
+        Board::day_start(week_start - chrono::Days::new(7)) / 1000
+    );
+    assert_eq!(b.task_column(&b.find("demo-previous-week")?), "resolved");
     b.merge(&p, rows, &index(b.visible()?))?;
     assert_eq!(b.task_column(&b.find("demo-new")?), "open");
     Ok(())

@@ -1166,7 +1166,7 @@ export function BoardApp() {
             ) : (
               <p role="status">{sync.text}</p>
             ))}
-          <main className="main" hidden={briefing}>
+          <main className="main board-main" hidden={briefing}>
             <section className="board-controls" aria-label="Board controls">
               <div className="board-controls-row">
                 <div className="compact-heading">
@@ -1710,7 +1710,7 @@ export function BoardApp() {
                 ) : (
                   <>
                     <Icon name="clock" />
-                    Load more history
+                    Load previous 7 days
                   </>
                 )}
               </button>

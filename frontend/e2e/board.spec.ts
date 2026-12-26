@@ -218,6 +218,31 @@ test('shows pending moves, rejects duplicate actions, and supports undo', async 
   ).toHaveLength(2);
 });
 
+test('fills the window on short boards and keeps history below long boards', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 640 });
+  await openBoard(page);
+  const history = page.getByRole('button', { name: 'Load previous 7 days' });
+  await expect(history).not.toBeInViewport();
+
+  await page.locator('#search').fill('keyboard');
+  await expect(history).toBeInViewport({ ratio: 1 });
+  const bottomGaps = () =>
+    page
+      .locator('#lane-resolved, #load-more')
+      .evaluateAll((elements) =>
+        elements.map((el) => innerHeight - el.getBoundingClientRect().bottom),
+      );
+  const gaps = await bottomGaps();
+  await page.setViewportSize({ width: 1280, height: 960 });
+  await expect.poll(bottomGaps).toEqual(gaps);
+
+  await history.click();
+  await expect(history).toBeHidden();
+  await expect(page.locator('#today-only')).not.toBeChecked();
+});
+
 test('persists column layout and width on the server', async ({ page }) => {
   await openBoard(page);
   await page.locator('#display-settings summary').click();

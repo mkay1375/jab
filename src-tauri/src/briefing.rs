@@ -171,7 +171,10 @@ pub fn generate(engine: &Engine, request: Generation) -> Result<Value> {
     )?;
     drop(board);
     let mut snapshot = input.finish();
-    ensure!(snapshot["tasks"].as_array().is_some_and(|t|!t.is_empty()),"No tasks found in this period. Load more history or check the selected project and instance.");
+    ensure!(
+        snapshot["tasks"].as_array().is_some_and(|t| !t.is_empty()),
+        "No tasks found in this period. Choose “Load previous 7 days” on the board or check the selected project and instance."
+    );
     let states = snapshot["states"].take();
     snapshot["to"] = json!(plan.window.to);
     snapshot["earlier"] = json!(plan.window.earlier);

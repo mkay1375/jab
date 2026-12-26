@@ -168,8 +168,8 @@ export function McpPanel({
             </span>
           </summary>
           <p className="help">
-            Select projects to limit access. Load more history to see older
-            projects.
+            Select projects to limit access. To see older projects, choose “Load
+            previous 7 days” on the board.
           </p>
           <label>
             <input
