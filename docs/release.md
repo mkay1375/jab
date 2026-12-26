@@ -30,17 +30,15 @@ Use the bare version in files and prefix the Git tag with `v` (for example, `0.3
 
 ## Writing release notes
 
-Review the changes since the last published stable tag. Include each change that affects how people install, upgrade or use JAB. Use commits and generated PR lists as source material. Combine related changes into one bullet per user-visible outcome.
+Write the public changelog in `docs/releases/<version>.md` and commit it with the version change. Use the exact version from `package.json` without a `v`, including any `-rc.1` suffix. See [0.13.0](releases/0.13.0.md) for an example. If the candidate changes, update the notes even when the version stays the same.
 
-Lead with breaking changes and required upgrade steps. Say who is affected, what changes and what to do. Keep platform and signing limitations alongside the installation instructions.
+Read the full diff since the last published stable tag. Write for someone using JAB. Explain what changed, who can use it and where to find it. Use the labels shown in the app. Combine related work into one bullet per outcome. Leave out PR titles, numbers, contributor credits, version bumps, internal tooling and tests. Describe fixes in terms of the problem users experienced. Include performance numbers only when supported by measurements.
 
-Group the remaining bullets under **New**, **Improved** and **Fixed**, skipping empty sections. Use the names people see in JAB. Describe performance improvements in terms of the task that got faster. Include numbers only when supported by measurements. These sample entries illustrate each category.
+- Start with `## Upgrade notes` when people need to take action. Identify affected platforms, breaking changes and steps to keep existing data or settings.
+- Include at least one of `## New`, `## Improved` or `## Fixed`. Omit empty sections. Put each item on a single line starting with `- `. Inline Markdown is welcome.
+- Run `python3 -B scripts/publish_release.py --check-notes` from the repository root and read the preview before dispatch. The check catches missing files, malformed sections, placeholders and common PR references. Review the wording against the actual changes.
 
-- **New** — You can merge duplicate tags in Settings.
-- **Improved** — Boards with many chats open faster.
-- **Fixed** — Task notes now stay visible after you restart JAB.
-
-Skip CI changes, test maintenance, refactors, screenshot refreshes and README edits that have no user impact. If internal work fixes a user problem, describe the result. For example, “The Windows installer now opens on ARM64 devices” covers the fix without describing the build pipeline.
+Community publication adds installation instructions, a setup link and signing limitations after the changelog. For protected signed releases, use the same changelog and append the verified installation and signing details for that channel. Compare the draft and published text with the reviewed notes. Stop on any mismatch.
 
 ## Local checks and size reports
 
@@ -118,7 +116,7 @@ To test publication locally, install Minisign, run `npm ci`, then run `python3 -
 
 In stable `release` runs, the macOS and Windows jobs embed the public key and GitHub URL. The macOS jobs archive the inspected app. Windows uses the same per-user NSIS installer that passed the smoke test. After checks and packaging pass, approve the protected `sign-updates` job for the reviewed SHA. It signs each archive and Windows installer with `tauri signer sign --app-version`. The publish job checks the supplied SHA and target manifests, verifies the signatures and signed versions, and generates `latest.json` with separate `darwin-aarch64`, `darwin-x86_64`, `windows-aarch64` and `windows-x86_64` download URLs. It stages 18 assets covering ten installers, two architecture-specific `.app.tar.gz` archives, four `.sig` files, `latest.json` and `SHA256SUMS`. Release candidates skip updater signing and publish only the ten installers and checksums as a prerelease, leaving the stable feed unchanged.
 
-Only the publish job has contents write access. It creates a lightweight tag at the run commit, generates release notes, checks draft assets against GitHub SHA-256 digests and publishes. Verify the stable feed returns the released version and points to both archives under that tag.
+Only the publish job has contents write access. It creates a lightweight tag at the run commit, uses the reviewed changelog, checks the draft body and GitHub asset digests, then publishes. Verify the stable feed returns the released version and points to both macOS archives and both Windows installers under that tag.
 
 Rerun failed jobs on the original run only when retrying the same commit and version. The job can fill missing assets in its own matching draft. A different tag commit, unexpected asset, changed digest or published release stops publication. Investigate collisions before retrying. Never move a tag or overwrite published files.
 

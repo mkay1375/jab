@@ -117,22 +117,65 @@ def check_assets(release, hashes):
     return missing
 
 
+NOTES_DIR = Path("docs/releases")
+
+
+def release_notes(version):
+    path = NOTES_DIR / f"{version}.md"
+    if not path.is_file():
+        raise ValueError(f"Write user-facing release notes in {path} before releasing")
+    text = path.read_text(encoding="utf-8").strip()
+    sections = set()
+    needs_item = False
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        if line in ("## Upgrade notes", "## New", "## Improved", "## Fixed"):
+            if line == "## Upgrade notes" and sections:
+                raise ValueError(f"Put required upgrade steps first in {path}")
+            if needs_item or line in sections:
+                raise ValueError(f"Empty or repeated section in {path}")
+            sections.add(line)
+            needs_item = True
+        elif not sections or not re.fullmatch(r"- \S.*", line):
+            raise ValueError(f"Use release headings and one bullet per user-visible change in {path}")
+        else:
+            if (re.search(r"\bby @|#\d+\b|/pull/\d+|<!--", line, re.I)
+                    or line[2:].strip().upper() in {"TODO", "TBD", "..."}):
+                raise ValueError(f"Replace PR references or placeholders with user-facing notes in {path}")
+            needs_item = False
+    if needs_item or not sections - {"## Upgrade notes"}:
+        raise ValueError(f"Add changes under ## New, ## Improved or ## Fixed in {path}")
+    return text
+
+
+def community_body(version, sha):
+    return (f"<!-- JAB community {sha} -->\n{release_notes(version)}\n\n"
+            "## Installation\n\n"
+            "Quit JAB before upgrading. Choose the installer for your CPU and verify SHA256SUMS. "
+            f"See [setup and upgrade instructions](https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/{sha}/docs/setup.md).\n\n"
+            "Community build. macOS uses ad hoc signing without notarization. "
+            "Windows installers lack Authenticode signatures. Linux packages are unsigned.")
+
+
 def publish(output, hashes, version, sha):
     tag = f"v{version}"
     prerelease = "-" in version
-    marker = f"<!-- JAB community {sha} -->"
-    notes = (f"{marker}\nCommunity build. macOS uses ad hoc signing without notarization. "
-             "Windows installers lack Authenticode signatures. Linux packages are unsigned.\n\n"
-             "Quit JAB before upgrading. Choose the installer for your CPU and verify SHA256SUMS. "
-             f"See [setup and upgrade instructions](https://github.com/{os.environ['GITHUB_REPOSITORY']}/blob/{sha}/docs/setup.md).")
+    notes = community_body(version, sha)
+
+    def verify_body(release):
+        if (release.get("body") or "").replace("\r\n", "\n").strip() != notes:
+            raise ValueError(f"Release notes differ from the reviewed content for {tag}")
+
     pages = subprocess.check_output([
         "gh", "api", "--paginate", "--slurp", f"repos/{os.environ['GITHUB_REPOSITORY']}/releases",
     ])
     matches = [r for page in json.loads(pages) for r in page if r["tag_name"] == tag]
     if matches:
         release, = matches
-        if not release["draft"] or marker not in (release["body"] or "") or release["prerelease"] != prerelease:
+        if not release["draft"] or release["prerelease"] != prerelease:
             raise ValueError(f"Release already exists or draft does not match: {tag}")
+        verify_body(release)
         check_assets(release, hashes)
 
     ref = f"refs/tags/{tag}"
@@ -147,7 +190,8 @@ def publish(output, hashes, version, sha):
     verify_tag()
     if not matches:
         release = api("releases", "POST", tag_name=tag, target_commitish=sha, draft=True,
-                      prerelease=prerelease, name=f"JAB {version}", body=notes, generate_release_notes=True)
+                      prerelease=prerelease, name=f"JAB {version}", body=notes, generate_release_notes=False)
+        verify_body(release)
     endpoint = f"releases/{release['id']}"
     missing = check_assets(release, hashes)
     if missing:
@@ -155,11 +199,13 @@ def publish(output, hashes, version, sha):
                         *(str(output / name) for name in sorted(missing))], check=True)
 
     draft = api(endpoint)
-    if (not draft["draft"] or draft["tag_name"] != tag or marker not in (draft["body"] or "")
+    verify_body(draft)
+    if (not draft["draft"] or draft["tag_name"] != tag
             or draft["prerelease"] != prerelease or check_assets(draft, hashes)):
         raise ValueError("Incomplete or changed release draft")
     verify_tag()
     result = api(endpoint, "PATCH", draft=False)
+    verify_body(result)
     if result["draft"] or result["tag_name"] != tag or check_assets(result, hashes):
         raise ValueError("Check published release immediately")
     print(result["html_url"])
@@ -169,6 +215,9 @@ if __name__ == "__main__":
     version = json.loads(Path("package.json").read_text())["version"]
     if not re.fullmatch(r"\d+\.\d+\.\d+(-rc\.\d+)?", version):
         raise ValueError(f"Invalid release version: {version}")
+    if sys.argv[1:] == ["--check-notes"]:
+        print(release_notes(version))
+        sys.exit(0)
     with tempfile.TemporaryDirectory() as directory:
         output = Path(directory)
         hashes = stage(Path(sys.argv[1]), output, version)

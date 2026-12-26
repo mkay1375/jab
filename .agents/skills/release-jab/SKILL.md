@@ -65,9 +65,17 @@ exact candidate after fixes. Never replace published assets.
   tag, draft, published release or active publication reserves it for another
   commit. Otherwise choose the next available appropriate version. Report
   the selected scope and version rationale before dispatch.
-- Prepare a user-facing summary using the [release notes guide](../../../docs/release.md#writing-release-notes).
-  Use it for the signed release notes file. Community publication generates
-  GitHub notes automatically, so include the curated summary in the release report.
+- Write and commit `docs/releases/<version>.md` with the release files for
+  every stable release and release candidate. Use the exact package version
+  without a `v`. Follow the [release notes guide](../../../docs/release.md#writing-release-notes).
+  Read the full diff since the last stable tag, including changes inside
+  integration PRs. Refresh the notes whenever the candidate changes.
+- Lead with `## Upgrade notes` when action is needed. Include the affected
+  platforms and concrete steps. Group user-visible outcomes under `## New`,
+  `## Improved` or `## Fixed`, skipping empty sections. Write one single-line
+  Markdown bullet per outcome. Explain what users can do and where to find it.
+  Omit PR titles, numbers, author credits, version preparation and internal work.
+  Never use GitHub-generated notes as a fallback.
 - Synchronize release files and verify the signing statements in README.md
   and docs/setup.md.
 - Check the distribution plan against the current release and docs/release.md.
@@ -97,6 +105,11 @@ exact candidate after fixes. Never replace published assets.
   changes and version. Record its full SHA as the release commit. If additional
   changes appeared, review them before inclusion. Use a clean checkout of that
   commit for packaging. Never tag a pre-merge branch head by mistake.
+- Before dispatch, run `python3 -B scripts/publish_release.py --check-notes`
+  in that checkout. Read the preview against the release diff. Stop if the
+  changelog is missing, inaccurate, incomplete or written for developers.
+  Land corrections through the normal review process before dispatch.
+  Community publication appends installation and signing details automatically.
 
 ## Dispatch and install in parallel
 
@@ -133,12 +146,14 @@ exact candidate after fixes. Never replace published assets.
    If GitHub remains unreachable, report the last known status and run
    link with publication unverified.
 6. Before reporting success, verify the expected tag resolves to the reviewed
-   SHA and `gh release view TAG --json isDraft,url,assets` shows a published
+   SHA and `gh release view TAG --json isDraft,url,assets,body` shows a published
    release with all ten expected installers and SHA256SUMS. Expect exactly
    11 assets for a prerelease. Stable releases require 18 assets including
    `JAB_<version>_aarch64.app.tar.gz`, `JAB_<version>_x86_64.app.tar.gz`,
    four `.sig` files for the two archives and two Windows installers, and `latest.json`. Verify the stable feed
    returns this version and all four platform URLs under the expected tag.
+   Verify the public body contains the reviewed changelog, upgrade steps
+   and community installation details without an appended PR list.
    Report any discrepancy as blocked. Include the verified release URL in
    the final report.
 
@@ -168,13 +183,15 @@ exact candidate after fixes. Never replace published assets.
 4. Recheck remote tags and releases. Create and push only the intended tag at the
    recorded SHA if absent. Verify the remote tag resolves to it. Never move a tag
    or overwrite a conflicting asset. Create a GitHub draft via gh release create
-   with --draft --verify-tag, a notes file covering changes, upgrade steps and signing
-   limits, and the staged installers and SHA256SUMS. Resume a matching draft by
+   with `--draft --verify-tag --notes-file <file>` and the staged installers
+   and SHA256SUMS. Build the notes file from the reviewed changelog followed
+   by the signed channel's installation instructions and signing limits.
+   Verify the draft body matches that file. Resume a matching draft by
    adding only missing assets. Compare downloaded draft files to the local hashes.
 5. Before publishing, including when resuming a draft, require the complete
    expected asset set and matching verification results for the exact commit,
    mode and file hashes. Publish with gh release edit --draft=false. Confirm the
-   public tag, URL and asset list. Reuse an already published matching release
+   public tag, URL, release body and asset list. Reuse an already published matching release
    after verification. Leave any separate updater endpoint unchanged unless requested.
 
 ## Build the local community package

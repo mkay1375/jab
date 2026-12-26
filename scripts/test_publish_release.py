@@ -18,6 +18,7 @@ class CommunityRelease(unittest.TestCase):
         self.out = self.root / "output"
         self.out.mkdir()
         self.make_installers("1.2.3")
+        self.enterContext(patch.object(release, "NOTES_DIR", self.root))
 
     def make_installers(self, version):
         for target, names in release.installers(version):
@@ -103,13 +104,66 @@ class CommunityRelease(unittest.TestCase):
             release.stage(self.root, self.out, "1.2.3")
 
     @patch.dict(os.environ, GITHUB_REPOSITORY="example/jab")
+    @patch("publish_release.subprocess.check_output")
+    @patch("publish_release.api")
+    def test_bad_notes_stop_before_github(self, api, pages):
+        (self.root / "1.2.2.md").write_text("## New\n- Open chats on Windows.")
+        for text in (None, "  ", "## New", "## New\n- TBD", "## New\n- ",
+                     "## Upgrade notes\n- Restart JAB.", "## Fixed\n## New\n- Open chats.",
+                     "## New\n- Prepare release by @example in #82",
+                     "## What's Changed\n- Integrate updates (#81)"):
+            with self.subTest(text=text):
+                if text is not None:
+                    (self.root / "1.2.3.md").write_text(text)
+                with self.assertRaisesRegex(ValueError, "1.2.3.md"):
+                    release.publish(self.out, {}, "1.2.3", "commit")
+        pages.assert_not_called()
+        api.assert_not_called()
+
+    @patch.dict(os.environ, GITHUB_REPOSITORY="example/jab")
+    @patch("publish_release.subprocess.check_output")
+    @patch("publish_release.api")
+    def test_resume_requires_exact_candidate_notes(self, api, pages):
+        version = "1.2.3-rc.1"
+        (self.root / "1.2.3.md").write_text("## New\n- Open chats.")
+        with self.assertRaises(ValueError):
+            release.release_notes(version)
+        (self.root / f"{version}.md").write_text("## Fixed\n- Notes survive a restart.")
+        body = release.community_body(version, "commit")
+        self.assertIn("Notes survive a restart.", body)
+        draft = dict(id=1, tag_name=f"v{version}", draft=True, prerelease=True, assets=[], body=body)
+        pages.return_value = json.dumps([[dict(draft, body=body + "\n## What's Changed")]])
+        with self.assertRaisesRegex(ValueError, "Release notes differ"):
+            release.publish(self.out, {}, version, "commit")
+        api.assert_not_called()
+
+        pages.return_value = json.dumps([[draft]])
+        tag = {"object": {"sha": "commit"}}
+        refs = [{"ref": f"refs/tags/v{version}"}]
+        api.side_effect = [refs, tag, dict(draft, body="edited")]
+        with self.assertRaisesRegex(ValueError, "Release notes differ"):
+            release.publish(self.out, {}, version, "commit")
+        api.assert_called_with("releases/1")
+
+        api.side_effect = [refs, tag, draft, tag, dict(draft, draft=False, html_url="example")]
+        release.publish(self.out, {}, version, "commit")
+        api.assert_called_with("releases/1", "PATCH", draft=False)
+
+    @patch.dict(os.environ, GITHUB_REPOSITORY="example/jab")
     @patch("publish_release.subprocess.run")
     @patch("publish_release.subprocess.check_output", return_value=b"[[]]")
     @patch("publish_release.api")
     def test_publish_only_complete_draft(self, api, pages, upload):
         tag = {"object": {"sha": "commit"}}
+        notes = "## Upgrade notes\n- Save edits first.\n\n## New\n- Type `$` to find skills."
+        (self.root / "1.2.3.md").write_text(notes)
+        body = release.community_body("1.2.3", "commit")
+        self.assertIn(f"<!-- JAB community commit -->\n{notes}\n\n## Installation", body)
+        self.assertIn("SHA256SUMS", body)
+        self.assertIn("without notarization", body)
+        self.assertIn("example/jab/blob/commit/docs/setup.md", body)
         draft = dict(id=1, tag_name="v1.2.3", draft=True, prerelease=False,
-                     body="<!-- JAB community commit -->", assets=[])
+                     body=body, assets=[])
         full = dict(draft, assets=[dict(name="file", state="uploaded", digest="sha256:abc")])
         for remote in (draft, full):
             api.reset_mock()
@@ -119,6 +173,10 @@ class CommunityRelease(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     release.publish(self.out, {"file": "abc"}, "1.2.3", "commit")
                 self.assertEqual(api.call_count, 5)
+                creation = api.call_args_list[3]
+                self.assertEqual(creation.args, ("releases", "POST"))
+                self.assertEqual(creation.kwargs["body"], body)
+                self.assertFalse(creation.kwargs["generate_release_notes"])
             else:
                 release.publish(self.out, {"file": "abc"}, "1.2.3", "commit")
                 api.assert_called_with("releases/1", "PATCH", draft=False)
