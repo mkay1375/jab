@@ -143,6 +143,14 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await page.reload();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await toggle.click();
+  await lane.getByRole('button', { name: 'New Todo' }).click();
+  await expect(dialog.getByLabel('Codex instance')).toHaveValue('work');
+  await expect(project).toHaveValue(cwd);
+  await expect(model).toHaveValue('demo-large');
+  await expect(effort).toHaveValue('high');
+  await expect(field).toHaveValue('');
+  await expect(dialog.getByLabel('Title')).toHaveValue('');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
   await lane.getByRole('button', { name: /Edit Todo/ }).click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   await expect(
