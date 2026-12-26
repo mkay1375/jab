@@ -34,27 +34,25 @@ function DraftCard({
   const edit = () => void actions.edit(todo);
   const remove = () => actions.remove(todo);
   const onOpen = () => void actions.change('open', todo);
-  const onStart = () =>
-    void actions.change(draft ? 'send' : created ? 'queue' : 'wake', todo);
   const instance = instances.find((row) => row.id === todo.instanceId);
   const reason = unavailable(instance, supported);
   const draft = todo.status === 'draft';
   const created = todo.status === 'created';
   const queued = todo.status === 'queued';
-  // Restored queues are actionable immediately. A fresh queue often disappears
-  // on the next board refresh as Codex starts the chat.
-  const [showQueue, setShowQueue] = useState(queued);
+  const [starting, setStarting] = useState(false);
+  const onStart = () => {
+    setStarting(draft || created);
+    void actions.change(draft ? 'send' : created ? 'queue' : 'wake', todo);
+  };
+
+  // A fresh queue often disappears on the next refresh as Codex starts the chat.
+  const waiting = starting && queued && !todo.error;
   useEffect(() => {
-    if (!queued || todo.error) {
-      setShowQueue(queued);
-      return;
-    }
-    if (showQueue) return;
-    const timer = window.setTimeout(() => setShowQueue(true), 2500);
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setStarting(false), 2500);
     return () => window.clearTimeout(timer);
-  }, [queued, showQueue, todo.error]);
-  const sending =
-    todo.status === 'sending' || (queued && !showQueue && !todo.error);
+  }, [waiting]);
+  const sending = todo.status === 'sending' || waiting;
   const inspect = draft ? 'Edit Todo' : 'View Todo';
 
   const name = instance ? destination(instance, instances) : 'Removed instance';

@@ -264,8 +264,14 @@ it('shows a wake failure immediately during the queue delay', async () => {
     status: 'queued' as const,
     openUrl: 'codex://threads/test',
   };
-  await render({ ...todo, status: 'sending' });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ drafts: [queued] })),
+  );
+  await render();
+  await click('Start in Codex');
   await render(queued);
+  expect(button('Starting…')).toBeDefined();
   await render({ ...queued, error: 'Wake failed.' });
   expect(container.querySelector('[role=alert]')!.textContent).toBe(
     'Wake failed.',
