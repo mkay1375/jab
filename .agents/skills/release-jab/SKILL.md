@@ -138,10 +138,10 @@ exact candidate after fixes. Never replace published assets.
 6. Before reporting success, verify the expected tag resolves to the reviewed
    SHA and `gh release view TAG --json isDraft,url,assets` shows a published
    release with all ten expected installers and SHA256SUMS. Expect exactly
-   11 assets for a prerelease. Stable releases require 16 assets including
+   11 assets for a prerelease. Stable releases require 18 assets including
    `JAB_<version>_aarch64.app.tar.gz`, `JAB_<version>_x86_64.app.tar.gz`,
-   both corresponding `.sig` files and `latest.json`. Verify the stable feed
-   returns this version and both platform URLs under the expected tag.
+   four `.sig` files for the two archives and two Windows installers, and `latest.json`. Verify the stable feed
+   returns this version and all four platform URLs under the expected tag.
    Report any discrepancy as blocked. Include the verified release URL in
    the final report.
 

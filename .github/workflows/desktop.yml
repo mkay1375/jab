@@ -290,9 +290,26 @@ jobs:
       - run: rustup target add $env:TARGET
       - run: npm ci
       # Tauri runs the frontend build before compiling the app.
-      - run: npx tauri build --ci --target $env:TARGET --bundles nsis --config src-tauri/tauri.wsl.json -- --locked
+      - name: Build Windows installer
+        env:
+          PUBLIC_KEY: ${{ vars.JAB_UPDATER_KEY }}
+          MODE: ${{ inputs.mode }}
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($env:MODE -eq 'release' -and $version -notlike '*-*') {
+            if (!$env:PUBLIC_KEY) { throw 'Set the JAB_UPDATER_KEY repository variable' }
+            $env:JAB_UPDATER_KEY = $env:PUBLIC_KEY
+            $env:JAB_UPDATER_URL = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/latest.json"
+            Set-Content -Path updater.pub -Value $env:PUBLIC_KEY -NoNewline -Encoding ascii
+          }
+          npx tauri build --ci --target $env:TARGET --bundles nsis --config src-tauri/tauri.wsl.json -- --locked
       - run: cargo test --target $env:TARGET --locked --manifest-path src-tauri/Cargo.toml
       - run: python scripts/smoke-packages.py $env:TARGET
+      - run: |
+          if (Test-Path updater.pub) {
+            $installer = Get-Item src-tauri/target/verified/*.exe
+            Copy-Item updater.pub "$($installer.FullName).pub"
+          }
       - uses: actions/upload-artifact@v4
         with:
           name: unsigned-${{ env.TARGET }}
@@ -361,7 +378,11 @@ jobs:
           pattern: update-*
           merge-multiple: true
           path: updates
-      - name: Sign versioned macOS updates
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: unsigned-*-pc-windows-msvc
+          path: windows
+      - name: Sign versioned macOS and Windows updates
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -370,6 +391,11 @@ jobs:
           version=$(node -p "require('./package.json').version")
           for cpu in aarch64 x86_64; do
             node_modules/.bin/tauri signer sign --app-version "$version" "updates/JAB_${version}_${cpu}.app.tar.gz"
+          done
+          for pair in x86_64:x64 aarch64:arm64; do
+            installer="windows/unsigned-${pair%:*}-pc-windows-msvc/JAB_${version}_${pair#*:}-setup.exe"
+            node_modules/.bin/tauri signer sign --app-version "$version" "$installer"
+            cp "$installer.sig" "$installer.pub" updates/
           done
       - uses: actions/upload-artifact@v4
         with:
