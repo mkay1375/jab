@@ -133,18 +133,23 @@ it('retries skill discovery and clears selections when the destination changes',
   );
   await render();
   await click('Edit Todo');
-  await click('Choose skills');
+  expect(button('Remove review')).toBeDefined();
+  const field = container.querySelector('textarea')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(
+      HTMLTextAreaElement.prototype,
+      'value',
+    )!.set!.call(field, prompt + ' $');
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
   await click('Retry');
-  expect(
-    container.querySelector<HTMLInputElement>('.skill-list input')?.checked,
-  ).toBe(false);
   await act(async () =>
-    container.querySelector<HTMLInputElement>('.skill-list input')!.click(),
+    container.querySelector<HTMLElement>('[role="option"]')!.click(),
   );
   expect(button('Remove review')).toBeUndefined();
-  expect(button('Remove renamed')).toBeDefined();
+  expect(field.value).toBe(prompt + ' $renamed ');
   await choose('Project', '/workspace/other');
-  expect(button('Remove renamed')).toBeUndefined();
+  expect(field.value).toBe(prompt + ' $renamed ');
   expect(container.querySelector('.skill-list')).toBeNull();
 });
 
