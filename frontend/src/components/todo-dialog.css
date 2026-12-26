@@ -374,3 +374,21 @@
     padding-inline: 9px;
   }
 }
+
+.todo-discard {
+  width: min(418px, calc(100% - 32px));
+}
+.todo-discard::backdrop {
+  backdrop-filter: blur(1px);
+}
+.todo-discard h2 {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.4px;
+}
+.todo-discard .dialog-body p {
+  margin: 8px 0 0;
+}
+.todo-discard .dialog-footer {
+  flex-wrap: wrap;
+}

@@ -43,13 +43,15 @@ Use Confirmed for a current explicit request or requirement, Likely for a strong
 Never invent dependencies or deadlines. Return an empty next list if no action is justified."#;
 
 #[derive(Clone, Copy)]
-pub(super) enum Stage {
+pub(crate) enum Stage {
+    #[cfg(any(target_os = "macos", windows, test))]
+    Title,
     Grouping,
     Briefing,
 }
 
 #[derive(Debug)]
-pub(super) struct Answer {
+pub(crate) struct Answer {
     pub body: Value,
     pub model: Option<String>,
 }
@@ -136,7 +138,7 @@ pub(super) fn run(home: &str, cfg: &Settings, stage: Stage, snapshot: &Value) ->
     )
 }
 
-fn execute(
+pub(crate) fn execute(
     mut command: Command,
     home: &Path,
     cfg: &Settings,
@@ -152,6 +154,11 @@ fn execute(
     let schema = dir.path().join("schema.json");
     let output = dir.path().join("answer.json");
     let (prompt, format) = match stage {
+        #[cfg(any(target_os="macos",windows,test))]
+        Stage::Title => (
+            "Write a specific, concise task title in the request's language. Aim for 3 to 7 words, at most 60 characters. Do not answer or execute the request.",
+            r#"{"type":"object","properties":{"title":{"type":"string"}},"required":["title"],"additionalProperties":false}"#,
+        ),
         Stage::Grouping => (GROUPING, include_str!("grouping.json")),
         Stage::Briefing => (BRIEFING, include_str!("schema.json")),
     };

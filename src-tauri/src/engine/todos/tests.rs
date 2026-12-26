@@ -12,6 +12,7 @@ const CWD: &str = if cfg!(windows) {
 };
 
 const FAKE: Handoff = Handoff {
+    improve_title: |_, _, _, _, _| panic!("Unexpected automatic title"),
     skills: |_, _, _| panic!("No skills requested"),
     prepare: |_, p, cwd, browsed| {
         assert!(!browsed);
@@ -703,6 +704,10 @@ fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Resu
 fn untitled_drafts_use_a_bounded_preview_until_codex_names_the_thread() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let e = open(dir.path())?;
+    assert_eq!(
+        initial_title("one two three four five six seven eight"),
+        "one two three four five six seven"
+    );
     let preview = format!("{}👩‍💻", "a".repeat(59));
     assert_eq!(drafts::preview(&preview), preview);
     assert_eq!(
@@ -724,8 +729,14 @@ fn untitled_drafts_use_a_bounded_preview_until_codex_names_the_thread() -> Resul
     send(
         &e,
         &Handoff {
+            improve_title: |engine, draft, thread, initial, prompt| {
+                assert_eq!(thread, THREAD);
+                assert_eq!(initial, initial_title(PROMPT));
+                assert_eq!(prompt, PROMPT);
+                assert!(Draft::find(&engine.lock(), &draft.id).unwrap().status == Status::Queued);
+            },
             create: |_, _, title, _, _, created| {
-                assert_eq!(title, "");
+                assert_eq!(title, initial_title(PROMPT));
                 created(THREAD)?;
                 Ok(THREAD.into())
             },
@@ -783,7 +794,7 @@ fn saved_model_is_validated_and_used_after_reopening() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let e = open(dir.path())?;
     let mut fields = json!({"action":"save","id":ID,"instanceId":"demo","cwd":CWD,
-        "prompt":PROMPT,"model":"--invalid"});
+        "prompt":PROMPT,"title":"Review request","model":"--invalid"});
     assert!(request(&e, "todo", fields.clone()).is_err());
     fields["model"] = json!("demo-large");
     fields["reasoning"] = json!("invalid");

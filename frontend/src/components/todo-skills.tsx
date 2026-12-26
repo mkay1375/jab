@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { trackSkillPosition } from './skill-position.ts';
 import { post, request } from '../lib/api.ts';
+import { searchSkills } from '../lib/skill-search.ts';
 import { Button } from './ui/button.tsx';
 
 export type Skill = { name: string; path: string };
@@ -192,11 +193,11 @@ export function TodoSkills({
     return repeated;
   }, [options]);
 
-  const filter = token?.query.toLowerCase() ?? '';
-  const matches =
-    options?.filter((s) =>
-      (s.name + ' ' + s.description).toLowerCase().includes(filter),
-    ) ?? [];
+  const query = token?.query ?? '';
+  const matches = useMemo(
+    () => searchSkills(options ?? [], query),
+    [options, query],
+  );
   const active = matches[index];
   useLayoutEffect(() => {
     if (!open || !active) return;
@@ -210,7 +211,7 @@ export function TodoSkills({
     if (top < list.scrollTop) list.scrollTop = top;
     else if (bottom > list.scrollTop + list.clientHeight)
       list.scrollTop = bottom - list.clientHeight;
-  }, [open, active, index, filter]);
+  }, [open, active, index, query]);
 
   // Older drafts can have attachments with no inline mention.
   const legacy = selected.filter((s) => !mentions(prompt, s.name));

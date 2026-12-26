@@ -60,7 +60,7 @@ impl Engine {
                         std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<()> {
                             if remote {
                                 let full = forced || Instant::now() >= next_poll;
-                                let result = engine.github(full);
+                                let result = engine.github(full, refresh_pull, thread::sleep);
                                 if full {
                                     next_poll = Instant::now() + Duration::from_secs(60);
                                 }
@@ -189,7 +189,12 @@ impl Engine {
         self.publish(&mut b);
         Ok(())
     }
-    fn github(&self, full: bool) -> Result<()> {
+    fn github(
+        &self,
+        full: bool,
+        mut refresh: impl FnMut(&Value, &Value) -> Result<Value>,
+        mut sleep: impl FnMut(Duration),
+    ) -> Result<()> {
         let (rows, profiles, due) = {
             let mut b = self.lock();
             let due = b.take_pull_checks(Instant::now(), full);
@@ -211,7 +216,7 @@ impl Engine {
         for t in &rows {
             *counts.entry(key(t)).or_insert(0) += 1;
         }
-        let mut error = Value::Null;
+        let mut pending = Vec::new();
         for old in rows {
             if (!full && !due.contains(text(&old["id"])))
                 || old["pullState"] == "merged"
@@ -222,28 +227,49 @@ impl Engine {
             {
                 continue;
             }
-            let Ok(p) = profile(&profiles, &old["instanceId"]) else {
-                continue;
-            };
-            let patch = refresh_pull(p, &old).unwrap_or_else(|e| {
-                error = json!(format!("GitHub sync failed. Check gh auth status. {e}"));
-                json!({"githubError":true})
-            });
-            let mut b = self.lock();
-            let current = b.find(text(&old["id"]))?;
-            if ["revision", "pull", "repo", "branch"]
-                .iter()
-                .any(|k| current[*k] != old[*k])
-                || profile(&b.profiles, &current["instanceId"]).is_err()
-            {
-                continue;
+            if let Ok(p) = profile(&profiles, &old["instanceId"]) {
+                pending.push((p, old));
             }
-            let mut t = current.clone();
-            extend(&mut t, patch);
-            pull_change(&mut t, &current, &b.settings, now());
-            if t != current {
-                b.write(&current, t)?;
-                self.publish(&mut b)
+        }
+        let mut error = Value::Null;
+        // Share each backoff across failed tasks so other pulls can update immediately.
+        let mut delays = [1, 2, 4].into_iter();
+        while !pending.is_empty() {
+            let delay = delays.next();
+            for (p, old) in std::mem::take(&mut pending) {
+                let result = refresh(p, &old);
+                let mut b = self.lock();
+                let current = b.find(text(&old["id"]))?;
+                if ["revision", "pull", "repo", "branch"]
+                    .iter()
+                    .any(|k| current[*k] != old[*k])
+                    || profile(&b.profiles, &current["instanceId"]).is_err()
+                {
+                    continue;
+                }
+                let patch = match result {
+                    Ok(patch) => patch,
+                    Err(_) if delay.is_some() => {
+                        pending.push((p, old));
+                        continue;
+                    }
+                    Err(e) => {
+                        error = json!(format!("GitHub sync failed. Check gh auth status. {e}"));
+                        json!({"githubError":true})
+                    }
+                };
+                let mut t = current.clone();
+                extend(&mut t, patch);
+                pull_change(&mut t, &current, &b.settings, now());
+                if t != current {
+                    b.write(&current, t)?;
+                    self.publish(&mut b)
+                }
+            }
+            if !pending.is_empty() {
+                if let Some(seconds) = delay {
+                    sleep(Duration::from_secs(seconds));
+                }
             }
         }
         let mut b = self.lock();

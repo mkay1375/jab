@@ -4,6 +4,8 @@
 use super::helper::STOPPING;
 use super::helper::{check_project, identity, same_project, Helper};
 use super::*;
+#[path = "handoff/titles.rs"]
+pub(crate) mod titles;
 use std::sync::Arc;
 #[cfg(all(test, unix))]
 use std::time::Duration;
@@ -299,6 +301,7 @@ impl Helper {
         reasoning: &str,
         created: Created,
     ) -> Result<String> {
+        ensure!(!title.trim().is_empty(), "Missing initial chat name.");
         let mut start = json!({"cwd": cwd, "ephemeral":false});
         let mut settings = json!({});
         if !model.is_empty() {
@@ -323,13 +326,7 @@ impl Helper {
             // shutdown later fails. Never proceed if the board couldn't save it.
             created(id)?;
             // Codex discards a new, unnamed chat when this helper exits.
-            // Keep prompt text out of the name even for untitled Todos.
-            let name = if title.trim().is_empty() {
-                "JAB Todo"
-            } else {
-                &title
-            };
-            client.call("thread/name/set", json!({"threadId": id, "name": name}))?;
+            client.call("thread/name/set", json!({"threadId": id, "name": title}))?;
             // Startup overrides alone are in-memory. Save them after the
             // thread exists on disk so Desktop sees them on its first turn.
             if settings != json!({}) {

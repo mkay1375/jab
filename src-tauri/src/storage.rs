@@ -544,7 +544,7 @@ impl Store {
     }
 
     pub fn update_preferences(&self, body: &Value) -> Result<Value> {
-        const KEYS: [&str; 10] = [
+        const KEYS: [&str; 11] = [
             "jab-theme",
             "jab-sound",
             "jab-card-click",
@@ -555,6 +555,7 @@ impl Store {
             "jab-collapsed-projects",
             "jab-collapsed-columns",
             "jab-task-preferences",
+            "jab-todo-defaults",
         ];
         const INVALID: &str = "Send known preference keys with text values or null.";
         const LIMIT: usize = 5 * 1024 * 1024;
@@ -843,6 +844,15 @@ mod tests {
         assert_eq!(s.tasks()?.len(), 1);
         s.db.execute("DELETE FROM tasks WHERE id='a'", [])?;
         assert_eq!(s.task_id("local", "first", "same")?, None);
+        Ok(())
+    }
+
+    #[test]
+    fn todo_defaults_survive_reopening_the_board() -> Result<()> {
+        let dir = tempdir()?;
+        let defaults = json!({"jab-todo-defaults": r#"{"instanceId":"work","cwd":"/workspace/demo","model":"demo-large","reasoning":"high"}"#});
+        Store::open(dir.path(), None)?.update_preferences(&json!({"changes":defaults}))?;
+        assert_eq!(Store::open(dir.path(), None)?.preferences()?, defaults);
         Ok(())
     }
 
