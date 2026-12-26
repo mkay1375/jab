@@ -67,7 +67,8 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await dialog.getByLabel('Title').fill('Review the share command');
   const field = dialog.getByLabel('Prompt');
   await field.fill(task);
-  await field.press('Control+Home');
+  await field.selectText();
+  await field.press('ArrowLeft');
   await field.pressSequentially('$keyboard');
   await expect(
     dialog.getByRole('option', { name: /accessibility/ }),
