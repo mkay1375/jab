@@ -41,23 +41,44 @@ class CommunityRelease(unittest.TestCase):
         os.environ["JAB_UPDATER_KEY"] = public
         folder = self.root / "updates"
         folder.mkdir()
-        for cpu in ("aarch64", "x86_64"):
-            archive = folder / f"JAB_1.2.3_{cpu}.app.tar.gz"
-            archive.write_text(cpu)
-            (folder / f"{archive.name}.pub").write_text(public)
-            subprocess.run(signer + ["sign", "--app-version", "1.2.3", archive],
+        expected = {
+            "darwin-aarch64": "JAB_1.2.3_aarch64.app.tar.gz",
+            "darwin-x86_64": "JAB_1.2.3_x86_64.app.tar.gz",
+            "windows-aarch64": "JAB_1.2.3_arm64-setup.exe",
+            "windows-x86_64": "JAB_1.2.3_x64-setup.exe",
+        }
+        for platform, name in expected.items():
+            if platform.startswith("windows-"):
+                asset, = self.root.rglob(name)
+            else:
+                asset = folder / name
+                asset.write_text(platform)
+            (folder / f"{name}.pub").write_text(public)
+            subprocess.run(signer + ["sign", "--app-version", "1.2.3", asset],
                            env=dict(os.environ, TAURI_SIGNING_PRIVATE_KEY=key.read_text(),
                                     TAURI_SIGNING_PRIVATE_KEY_PASSWORD="test"),
                            check=True, stdout=subprocess.DEVNULL)
+            if asset.parent != folder:
+                shutil.move(asset.parent / f"{name}.sig", folder)
         hashes = release.stage(self.root, self.out, "1.2.3")
-        self.assertEqual(len(hashes), 16)
+        self.assertEqual(len(hashes), 18)
         feed = json.loads((self.out / "latest.json").read_text())
         self.assertEqual(feed["version"], "1.2.3")
-        for cpu in ("aarch64", "x86_64"):
-            name = f"JAB_1.2.3_{cpu}.app.tar.gz"
-            entry = feed["platforms"][f"darwin-{cpu}"]
+        self.assertEqual(set(feed["platforms"]), set(expected))
+        for platform, name in expected.items():
+            entry = feed["platforms"][platform]
+            self.assertEqual(hashes[name], release.digest(self.out / name))
+            self.assertEqual(hashes[f"{name}.sig"], release.digest(self.out / f"{name}.sig"))
             self.assertEqual(entry["signature"], (folder / f"{name}.sig").read_text().strip())
             self.assertEqual(entry["url"], f"https://github.com/example/jab/releases/download/v1.2.3/{name}")
+        # A valid package checksum cannot substitute for an updater signature.
+        installer = self.root / "unsigned-aarch64-pc-windows-msvc" / expected["windows-aarch64"]
+        installer.write_text("replaced")
+        (installer.parent / "SHA256SUMS").write_text(f"{release.digest(installer)}  {installer.name}\n")
+        with self.assertRaises(subprocess.CalledProcessError):
+            release.stage(self.root, self.out, "1.2.3")
+        self.make_installers("1.2.3")
+        archive = folder / expected["darwin-aarch64"]
         archive.write_text("corrupted")
         with self.assertRaises(subprocess.CalledProcessError):
             release.stage(self.root, self.out, "1.2.3")
