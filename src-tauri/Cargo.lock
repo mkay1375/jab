@@ -1902,7 +1902,6 @@ dependencies = [
  "url",
  "uuid",
  "wait-timeout",
- "winapi-util",
  "windows",
 ]
 

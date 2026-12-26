@@ -39,7 +39,14 @@ pub(super) fn identity(path: &Path) -> Option<(u64, u64)> {
 }
 
 #[cfg(windows)]
-pub(crate) fn identity(path: &Path) -> Option<(u64, u64)> {
+pub(crate) fn identity(path: &Path) -> Option<(u64, [u8; 16])> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{
+            FileIdInfo, GetFileInformationByHandleEx, FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_INFO,
+        },
+    };
     if !absolute(path.to_str()?) {
         return None;
     }
@@ -47,9 +54,25 @@ pub(crate) fn identity(path: &Path) -> Option<(u64, u64)> {
     if !absolute(path.to_str()?) || !path.is_dir() {
         return None;
     }
-    let handle = winapi_util::Handle::from_path_any(path).ok()?;
-    let info = winapi_util::file::information(&handle).ok()?;
-    Some((info.volume_serial_number(), info.file_index()))
+    let dir = fs::OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+        .open(path)
+        .ok()?;
+    // Dev Drives can use ReFS, which needs the full 128-bit file ID.
+    let mut info = FILE_ID_INFO::default();
+    // SAFETY: dir owns the handle for the duration of this synchronous call.
+    // FileIdInfo writes exactly one FILE_ID_INFO into the supplied buffer.
+    unsafe {
+        GetFileInformationByHandleEx(
+            HANDLE(dir.as_raw_handle()),
+            FileIdInfo,
+            std::ptr::from_mut(&mut info).cast(),
+            size_of::<FILE_ID_INFO>() as u32,
+        )
+    }
+    .ok()?;
+    Some((info.VolumeSerialNumber, info.FileId.Identifier))
 }
 
 pub(super) fn same_project(cwd: &str, reported: &Value) -> bool {

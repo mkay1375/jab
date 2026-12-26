@@ -29,8 +29,7 @@ wait-timeout = "0.2"
 notify = { version = "8", default-features = false }
 
 [target.'cfg(windows)'.dependencies]
-winapi-util = "0.1"
-windows = { version = "0.62", features = ["ApplicationModel", "Management_Deployment", "System", "Foundation", "UI_Notifications", "Data_Xml_Dom"] }
+windows = { version = "0.62", features = ["ApplicationModel", "Management_Deployment", "Win32_Storage_FileSystem", "System", "Foundation", "UI_Notifications", "Data_Xml_Dom"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

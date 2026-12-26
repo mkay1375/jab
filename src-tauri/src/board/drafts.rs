@@ -3,6 +3,11 @@
 //! independent of the retired Todo table and its legacy import path.
 use super::*;
 
+#[cfg(windows)]
+type DirectoryId = (u64, [u8; 16]);
+#[cfg(not(windows))]
+type DirectoryId = (u64, u64);
+
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum Status {
@@ -44,7 +49,7 @@ pub(crate) struct Draft {
     pub target: Value,
     #[serde(default)]
     pub browsed: bool,
-    pub project: Option<(u64, u64)>,
+    pub project: Option<DirectoryId>,
 }
 
 // A native selection is valid only for this draft and unchanged destination.
@@ -54,7 +59,7 @@ pub(crate) struct PickedFolder {
     instance: String,
     cwd: String,
     pub target: Value,
-    pub project: Option<(u64, u64)>,
+    pub project: Option<DirectoryId>,
 }
 
 impl PickedFolder {
@@ -69,7 +74,7 @@ impl PickedFolder {
     }
 }
 
-pub(crate) fn directory_identity(p: &Value, path: &str) -> Option<(u64, u64)> {
+pub(crate) fn directory_identity(p: &Value, path: &str) -> Option<DirectoryId> {
     #[cfg(any(target_os = "macos", all(test, unix)))]
     if p["distro"].is_null() {
         use std::os::unix::fs::MetadataExt;
