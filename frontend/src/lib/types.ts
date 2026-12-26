@@ -13,6 +13,7 @@ export interface Instance {
   name: string;
   enabled: boolean;
   home?: string;
+  todoEligible?: boolean;
   profile?: string;
   socket?: string;
   custom: boolean;

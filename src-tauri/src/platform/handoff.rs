@@ -1,17 +1,19 @@
 //! Only an explicit Todo send may create a thread. Keep this transport separate
 //! from the read-only discovery socket and don't accept arbitrary RPCs or URLs.
-#[cfg(test)]
+#[cfg(all(test, unix))]
 use super::helper::STOPPING;
 use super::helper::{check_project, identity, same_project, Helper};
 use super::*;
 use std::sync::Arc;
-#[cfg(test)]
+#[cfg(all(test, unix))]
 use std::time::Duration;
 
+#[cfg(unix)]
 pub(crate) fn default_profile() -> Option<PathBuf> {
     Some(env::home_dir()?.join("Library/Application Support/Codex"))
 }
 
+#[cfg(unix)]
 pub(crate) fn desktop_identity(p: &Value, default: Option<&Path>) -> Option<(u64, u64)> {
     match p["profile"].as_str() {
         Some(path) => identity(Path::new(path)),
@@ -20,11 +22,13 @@ pub(crate) fn desktop_identity(p: &Value, default: Option<&Path>) -> Option<(u64
     }
 }
 
+#[cfg(unix)]
 fn check_profile(profiles: &[Value], profile: &Value) -> Result<()> {
     let default = default_profile().context("Missing user home.")?;
     check_profile_at(profiles, profile, &default)
 }
 
+#[cfg(unix)]
 fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Result<()> {
     ensure!(
         profiles.contains(profile) && base(profile).is_some(),
@@ -51,6 +55,36 @@ fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Resu
             "Multiple Codex instances share a home or desktop profile. Choose separate directories."
         );
     }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub(crate) use super::windows_links::verified_cli;
+
+#[cfg(windows)]
+fn check_profile(profiles: &[Value], profile: &Value) -> Result<()> {
+    ensure!(
+        profiles.contains(profile) && windows_links::eligible(profile),
+        "Windows can only start Todos in the default Codex home."
+    );
+    let selected =
+        identity(Path::new(home(profile)?)).context("Cannot verify the selected Codex home.")?;
+    ensure!(
+        !profiles.iter().any(|other| other["id"] != profile["id"]
+            && other["distro"].is_null()
+            && other["home"].as_str().map(Path::new).and_then(identity) == Some(selected)),
+        "Multiple Codex instances share this home. Choose separate directories."
+    );
+    Ok(())
+}
+
+#[cfg(windows)]
+fn verified_target(profile: &Value) -> Result<()> {
+    ensure!(
+        windows_links::eligible(profile) && windows_links::supports_links()?,
+        "Open the default Codex Desktop installation and restart JAB."
+    );
+    verified_cli()?;
     Ok(())
 }
 
@@ -113,6 +147,8 @@ pub fn require_empty(profile: &Value, cwd: &str, thread: &str) -> Result<()> {
 fn check_setup(profiles: &[Value], profile: &Value, cwd: &str, browsed: bool) -> Result<()> {
     check_profile(profiles, profile)?;
     check_project(profile, cwd, browsed)?;
+    #[cfg(windows)]
+    identity(Path::new(cwd)).context("Cannot verify the selected project folder.")?;
     // A cached project may be available even when the configured read
     // socket is down. Check this dependency before creating a persistent chat.
     if profile["socket"].is_string() {
@@ -121,20 +157,21 @@ fn check_setup(profiles: &[Value], profile: &Value, cwd: &str, browsed: bool) ->
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn prepare(profiles: &[Value], profile: &Value, cwd: &str, browsed: bool) -> Result<()> {
     check_setup(profiles, profile, cwd, browsed)?;
     verified_target(profile)?;
     Ok(())
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn prepare_wake(profiles: &[Value], profile: &Value) -> Result<()> {
     check_profile(profiles, profile)?;
     verified_target(profile)?;
     Ok(())
 }
 
+#[cfg(unix)]
 const CLI: &str = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex";
 
 // Launch Services resolves by bundle ID, which isn't proof of authorship.
@@ -155,6 +192,7 @@ fn verify_signature(target: &Path, identifier: &str) -> Result<()> {
     .context("Cannot verify the OpenAI signature. Reinstall ChatGPT Desktop.")
 }
 
+#[cfg(unix)]
 fn installation_paths(candidate: &Path) -> Result<(PathBuf, PathBuf)> {
     ensure!(
         candidate.is_absolute() && candidate.is_dir(),
@@ -201,7 +239,7 @@ fn thread_id(id: &str) -> Result<&str> {
 
 pub type Created = Arc<dyn Fn(&str) -> Result<()> + Send + Sync>;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn create(
     profile: &Value,
     cwd: &str,
@@ -216,7 +254,7 @@ pub fn create(
 
 pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn queue(
     profile: &Value,
     cwd: &str,
@@ -233,16 +271,22 @@ fn wake_link(thread: &str) -> Result<String> {
     Ok(format!("codex://threads/wake/{}", thread_id(thread)?))
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn open(profile: &Value, thread: &str) -> Result<()> {
     let link = format!("codex://threads/{}", thread_id(thread)?);
+    #[cfg(windows)]
+    return windows_links::launch(profile, &link);
+    #[cfg(unix)]
     desktop::open_link(verified_target(profile)?, &link)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn wake(profile: &Value, thread: &str) -> Result<()> {
     // A wake is a delivery request, not proof of acceptance or execution.
     let link = wake_link(thread)?;
+    #[cfg(windows)]
+    return windows_links::launch(profile, &link);
+    #[cfg(unix)]
     desktop::send_link(verified_target(profile)?, &link)
 }
 
@@ -335,6 +379,6 @@ impl Helper {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 #[path = "handoff/tests.rs"]
 mod tests;

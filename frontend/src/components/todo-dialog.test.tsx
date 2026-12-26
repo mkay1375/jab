@@ -286,9 +286,19 @@ it.each([
   expect(button('Edit Todo')!.disabled).toBe(false);
 });
 
-it('blocks launch on non-macOS desktop hosts', async () => {
+it('allows Windows Desktop to start Todos only on the default home', async () => {
   platform.desktop = true;
   platform.os = 'windows';
+  await render(todo, [{ ...main, todoEligible: true }]);
+  expect(button('Start in Codex')!.disabled).toBe(false);
+  await render(todo, [{ ...main, todoEligible: false }]);
+  expect(button('Start in Codex')!.disabled).toBe(true);
+  expect(container.textContent).toContain('default Codex home');
+});
+
+it('blocks launch on Linux desktop hosts', async () => {
+  platform.desktop = true;
+  platform.os = 'linux';
   await render();
   expect(button('Start in Codex')!.disabled).toBe(true);
   expect(container.textContent).toContain('macOS');

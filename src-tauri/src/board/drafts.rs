@@ -77,8 +77,12 @@ pub(crate) fn directory_identity(p: &Value, path: &str) -> Option<(u64, u64)> {
         let dir = std::fs::metadata(path).ok()?;
         return dir.is_dir().then(|| (dir.dev(), dir.ino()));
     }
-    #[cfg(not(any(target_os = "macos", all(test, unix))))]
+    #[cfg(not(any(target_os = "macos", windows, all(test, unix))))]
     let _ = (p, path);
+    #[cfg(windows)]
+    if p["distro"].is_null() {
+        return platform::identity(std::path::Path::new(path));
+    }
     None
 }
 
@@ -90,9 +94,17 @@ fn configured_destination(p: &Value) -> Value {
 
 pub(crate) fn destination(p: &Value) -> Value {
     #[cfg(any(target_os = "macos", all(test, unix)))]
-    return destination_at(p, platform::mac_handoff::default_profile().as_deref());
-    #[cfg(not(any(target_os = "macos", all(test, unix))))]
+    return destination_at(p, platform::desktop_handoff::default_profile().as_deref());
+    #[cfg(not(any(target_os = "macos", windows, all(test, unix))))]
     return json!([configured_destination(p), null, null]);
+    #[cfg(windows)]
+    return json!([
+        configured_destination(p),
+        p["home"]
+            .as_str()
+            .and_then(|path| directory_identity(p, path)),
+        null
+    ]);
 }
 
 #[cfg(any(target_os = "macos", all(test, unix)))]
@@ -100,7 +112,7 @@ pub(crate) fn destination_at(p: &Value, default: Option<&std::path::Path>) -> Va
     let home = p["home"]
         .as_str()
         .and_then(|path| directory_identity(p, path));
-    let desktop = platform::mac_handoff::desktop_identity(p, default);
+    let desktop = platform::desktop_handoff::desktop_identity(p, default);
     json!([configured_destination(p), home, desktop])
 }
 
@@ -138,8 +150,15 @@ impl Draft {
 
     pub fn profile<'a>(&self, b: &'a Board) -> Result<&'a Value> {
         let p = profile(&b.profiles, &json!(self.instance_id))?;
+        let current = destination(p);
+        #[cfg(windows)]
+        if self.status == Status::Draft && self.target[1].is_null() && current[1].is_array() {
+            anyhow::bail!(
+                "Check the Codex home and project, then save this Todo again before starting."
+            );
+        }
         ensure!(
-            destination(p) == self.target,
+            current == self.target,
             "The Codex instance changed. Check the original profile before continuing."
         );
         ensure!(

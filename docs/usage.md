@@ -21,9 +21,9 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 ## Todos
 
 1. In Board view, select **+** in the **Todo** column. Choose a Codex instance and project, then enter your prompt. Leave **Model** on **Auto (Codex default)** or choose a model for this Todo. If the local model list is missing or incomplete, select **Custom model ID**. Choose **Reasoning effort** for this Todo or leave it on **Auto** to use the Codex default. Switching to a model that does not support your choice resets the effort to Auto. Changing instances resets both settings to Auto. For a local instance, choose **Browse folder…** at the bottom of the **Project** menu to pick a folder just for this Todo, even without saved projects. This does not add a project to Codex. Add an optional title or **Note**.
-   Select **Choose skills** to search and attach up to 50 enabled skills. Switching projects or instances clears the selection. Local macOS, Windows and Linux profiles use the Codex CLI (the verified bundled CLI when available on macOS). WSL profiles do not support the picker. JAB rechecks the selected skills before starting or queueing a Todo and sends them separately from the prompt.
+   Select **Choose skills** to search and attach up to 50 enabled skills. Switching projects or instances clears the selection. Local macOS, Windows and Linux profiles use the Codex CLI (the verified bundled CLI when available on macOS and Windows). WSL profiles do not support the picker. JAB rechecks the selected skills before starting or queueing a Todo and sends them separately from the prompt.
 2. Select **Save Todo** to keep the draft locally. With no title, the card shows up to 60 characters of the prompt. Give sensitive prompts a title to keep that text off the board.
-3. On macOS, check the destination and select **Start in Codex**. The card stays in Todo while queued. Codex Desktop runs the prompt without an extra Enter press.
+3. On macOS or Windows, check the destination and select **Start in Codex**. The card stays in Todo while queued. Codex Desktop runs the prompt without an extra Enter press.
 4. Once JAB sees the first message or turn, the task appears in **Open** with its note. A title you entered takes precedence. For an untitled Todo, JAB names the chat **JAB Todo** to keep the empty chat available for queueing without copying your prompt into the title. JAB links by instance and chat ID, so identical prompts can start separate tasks.
 
 Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** to keep only its count visible. Search, project and instance filters apply to drafts. Switch back to Board view and clear task status, attention, origin or tag filters if the column is hidden.
@@ -40,7 +40,11 @@ The private note stays out of the initial prompt. Once the Todo becomes a task, 
 
 ![Saved and queued Todos in dark appearance](images/todos-dark.png)
 
-Starting a Todo requires an enabled local macOS instance, a saved project or a folder chosen with **Browse folder…**, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Open the selected desktop profile once before saving the Todo. If you saved it earlier, edit and save it again after setup. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If you configured an App Server socket, it must be reachable to check the chat before sending. Avoid using the new chat until the handoff completes. Codex checks for activity and accepts the submission in separate steps. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On Windows, Linux and WSL, copy the saved prompt into Codex manually.
+On Windows, install Codex Desktop from the Microsoft Store and open it once. **Start in Codex** and **Choose skills** use its bundled CLI. No separate CLI installation is needed. Use the default Windows home and check the active account in Codex before starting. If you saved a Todo before Windows launch support, edit and save it again to confirm the home and project. For a browsed folder, select it again.
+
+![A saved Windows Todo with Start in Codex enabled](images/windows-todo-start.png)
+
+On macOS, starting a Todo requires an enabled local instance, a saved project or a folder chosen with **Browse folder…**, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Open the selected desktop profile once before saving the Todo. If you saved it earlier, edit and save it again after setup. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If you configured an App Server socket, it must be reachable to check the chat before sending. Avoid using the new chat until the handoff completes. Codex checks for activity and accepts the submission in separate steps. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On unsupported Windows profiles, Linux and WSL, copy the saved prompt into Codex manually.
 
 ## Codex-generated chats
 
@@ -113,7 +117,7 @@ Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or
 
 [View project search results ordered by recent activity](images/project-finder.png).
 
-You can also [start a saved Todo](#todos) on macOS. Respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
+You can also [start a saved Todo](#todos) on macOS or Windows. Respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
 
 **Open Terminal** on a task card, list row, or in task details opens macOS Terminal in that task’s saved working directory, including its worktree. The folder must still exist on the Mac.
 
