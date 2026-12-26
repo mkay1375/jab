@@ -37,8 +37,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await page.emulateMedia({ colorScheme: 'light' });
   const lane = await openTodos(page);
   const dialog = page.locator('.todo-dialog');
-  const prompt =
-    'Fix the "Share" command.\nCheck it with a Unicode name → café.';
+  const task = 'Fix the "Share" command.\nCheck it with a Unicode name → café.';
   const note = 'Show the result at the next review.';
   const cwd = '/workspace/sample-tools';
   await lane.getByRole('button', { name: 'New Todo' }).click();
@@ -66,14 +65,27 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await project.selectOption(cwd);
   await expect(project.locator('option').last()).toHaveText('Browse folder…');
   await dialog.getByLabel('Title').fill('Review the share command');
-  await dialog.getByLabel('Prompt').fill(prompt);
-  await dialog.getByRole('button', { name: 'Choose skills' }).click();
-  const search = dialog.getByRole('searchbox');
-  await search.fill('keyboard');
-  await search.press('Enter');
-  await dialog.getByRole('checkbox', { name: /accessibility/ }).check();
-  await search.clear();
-  await dialog.getByRole('checkbox', { name: /write-tests/ }).check();
+  const field = dialog.getByLabel('Prompt');
+  await field.fill(task);
+  await field.press('Control+Home');
+  await field.pressSequentially('$keyboard');
+  await expect(
+    dialog.getByRole('option', { name: /accessibility/ }),
+  ).toBeVisible();
+  await field.press('Enter');
+  await expect(field).toBeFocused();
+  await field.press('ArrowLeft');
+  await field.pressSequentially(' $');
+  await expect(dialog.getByRole('listbox')).toBeVisible();
+  await field.press('Escape');
+  await expect(dialog.getByRole('listbox')).toBeHidden();
+  await field.press('Backspace');
+  await field.press('$');
+  await expect(dialog.getByRole('listbox')).toBeVisible();
+  await field.press('ArrowUp');
+  await expect(
+    dialog.getByRole('option', { name: /write-tests/ }),
+  ).toHaveAttribute('aria-selected', 'true');
   if (process.env.JAB_CAPTURE_SKILLS) {
     await page.setViewportSize({ width: 1280, height: 1200 });
     for (const colorScheme of ['light', 'dark'] as const) {
@@ -85,7 +97,9 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
     }
     await page.emulateMedia({ colorScheme: 'light' });
   }
-  await dialog.getByRole('button', { name: 'Done choosing' }).click();
+  await dialog.getByRole('option', { name: /write-tests/ }).click();
+  await expect(field).toBeFocused();
+  const prompt = '$accessibility $write-tests ' + task;
   await dialog.getByRole('textbox', { name: 'Note', exact: true }).fill(note);
   await page.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
@@ -138,13 +152,21 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   ).toHaveValue(cwd);
   await expect(model).toHaveValue('demo-large');
   await expect(effort).toHaveValue('high');
-  await expect(
-    dialog.getByRole('button', { name: 'Remove accessibility' }),
-  ).toBeVisible();
-  await dialog.getByRole('button', { name: 'Remove write-tests' }).click();
+  await field.fill('$accessibility ' + task);
   await dialog.getByLabel('Title').fill('Fix sharing');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(lane.getByText('Fix sharing')).toBeVisible();
+  const detail = await request.post('/api/todo/detail', {
+    data: { id: draft.id },
+  });
+  expect(await detail.json()).toMatchObject({
+    skills: [
+      {
+        name: 'accessibility',
+        path: '/workspace/skills/accessibility/SKILL.md',
+      },
+    ],
+  });
   await request.post(fixture + 'delay', {
     data: { path: '/api/todo', ms: 250 },
   });
