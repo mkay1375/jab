@@ -7,6 +7,7 @@ import {
   useState,
 } from 'react';
 import { post, request } from '../lib/api.ts';
+import { searchSkills } from '../lib/skill-search.ts';
 import { Button } from './ui/button.tsx';
 
 export type Skill = { name: string; path: string };
@@ -111,11 +112,11 @@ export function TodoSkills({
     return repeated;
   }, [options]);
 
-  const filter = token?.query.toLowerCase() ?? '';
-  const matches =
-    options?.filter((s) =>
-      (s.name + ' ' + s.description).toLowerCase().includes(filter),
-    ) ?? [];
+  const query = token?.query ?? '';
+  const matches = useMemo(
+    () => searchSkills(options ?? [], query),
+    [options, query],
+  );
   const active = matches[index];
   useEffect(() => {
     if (open && active)
