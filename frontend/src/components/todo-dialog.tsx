@@ -114,11 +114,13 @@ export function useTodos({
   const close = () => {
     if (pending.current) return;
     if (dirty.current) {
-      setConfirmDiscard((value) => !value);
+      setConfirmDiscard(true);
       return;
     }
     back();
   };
+  const keepEditing = () => setConfirmDiscard(false);
+  const confirmation = useNativeDialog(confirmDiscard, keepEditing);
   const dialog = useNativeDialog(!!page, close, !busy);
   useEffect(() => {
     if (!desktop) return;
@@ -241,95 +243,118 @@ export function useTodos({
     remove: (todo: Todo) => setPage({ kind: 'delete', todo }),
     change,
     modal: (
-      <dialog
-        {...dialog}
-        className="todo-dialog"
-        aria-labelledby="todo-heading"
-        onChangeCapture={({ target }) => {
-          if (
-            target instanceof HTMLSelectElement &&
-            target.value === browseFolder
-          )
-            return;
-          dirty.current = true;
-        }}
-      >
-        <header className="dialog-head">
-          <h2 id="todo-heading">{title}</h2>
-          <Button
-            variant="icon"
-            aria-label="Close"
-            onClick={close}
-            disabled={busy}
-          >
-            <Icon name="close" />
-          </Button>
-        </header>
-        {error && (
-          <p role="alert" className="todo-error">
-            {error}
-          </p>
-        )}
-        {page?.kind === 'delete' ? (
-          <>
-            <div className="dialog-body">
-              Delete “{page.todo.title || page.todo.preview}” from JAB?
-              {page.todo.status === 'created' &&
-                ' The empty chat will stay in Codex.'}
-              {['queued', 'uncertain', 'review'].includes(page.todo.status) &&
-                ' This won’t cancel queued or running work in Codex.'}
-            </div>
-            <footer className="dialog-footer">
-              <Button disabled={busy} onClick={back}>
-                Cancel
-              </Button>
-              <Button
-                className="warning"
-                disabled={busy}
-                onClick={() => void change('delete', page.todo)}
-              >
-                Delete Todo
-              </Button>
-            </footer>
-          </>
-        ) : page ? (
-          <TodoEditor
-            page={page}
-            instances={board.instances}
-            busy={busy}
-            supported={supported}
-            markDirty={() => {
-              dirty.current = true;
-            }}
-            back={close}
-            discard={confirmDiscard ? back : undefined}
-            browse={(fields, choose) =>
-              run(async () => {
-                const path = await request<string | null>(
-                  '/api/browse-folder?instanceId=' +
-                    encodeURIComponent(fields.instanceId),
-                  post({ id: fields.id }),
-                );
-                if (path) {
-                  dirty.current = true;
-                  choose(path);
-                }
-              })
-            }
-            save={(fields) =>
-              run(async () => {
-                applyBoard(
-                  await request<BoardSnapshot>(
-                    '/api/todo',
-                    post({ action: 'save', ...fields }),
-                  ),
-                );
-                back();
-              })
-            }
-          />
-        ) : null}
-      </dialog>
+      <>
+        <dialog
+          {...dialog}
+          className="todo-dialog"
+          aria-labelledby="todo-heading"
+          onChangeCapture={({ target }) => {
+            if (
+              target instanceof HTMLSelectElement &&
+              target.value === browseFolder
+            )
+              return;
+            dirty.current = true;
+          }}
+        >
+          <header className="dialog-head">
+            <h2 id="todo-heading">{title}</h2>
+            <Button
+              variant="icon"
+              aria-label="Close"
+              onClick={close}
+              disabled={busy}
+            >
+              <Icon name="close" />
+            </Button>
+          </header>
+          {error && (
+            <p role="alert" className="todo-error">
+              {error}
+            </p>
+          )}
+          {page?.kind === 'delete' ? (
+            <>
+              <div className="dialog-body">
+                Delete “{page.todo.title || page.todo.preview}” from JAB?
+                {page.todo.status === 'created' &&
+                  ' The empty chat will stay in Codex.'}
+                {['queued', 'uncertain', 'review'].includes(page.todo.status) &&
+                  ' This won’t cancel queued or running work in Codex.'}
+              </div>
+              <footer className="dialog-footer">
+                <Button disabled={busy} onClick={back}>
+                  Cancel
+                </Button>
+                <Button
+                  className="warning"
+                  disabled={busy}
+                  onClick={() => void change('delete', page.todo)}
+                >
+                  Delete Todo
+                </Button>
+              </footer>
+            </>
+          ) : page ? (
+            <TodoEditor
+              page={page}
+              instances={board.instances}
+              busy={busy}
+              supported={supported}
+              markDirty={() => {
+                dirty.current = true;
+              }}
+              back={close}
+              browse={(fields, choose) =>
+                run(async () => {
+                  const path = await request<string | null>(
+                    '/api/browse-folder?instanceId=' +
+                      encodeURIComponent(fields.instanceId),
+                    post({ id: fields.id }),
+                  );
+                  if (path) {
+                    dirty.current = true;
+                    choose(path);
+                  }
+                })
+              }
+              save={(fields) =>
+                run(async () => {
+                  applyBoard(
+                    await request<BoardSnapshot>(
+                      '/api/todo',
+                      post({ action: 'save', ...fields }),
+                    ),
+                  );
+                  back();
+                })
+              }
+            />
+          ) : null}
+        </dialog>
+        <dialog
+          {...confirmation}
+          className="todo-discard"
+          role="alertdialog"
+          aria-labelledby="discard-heading"
+          aria-describedby="discard-description"
+        >
+          <div className="dialog-body">
+            <h2 id="discard-heading">Discard changes?</h2>
+            <p id="discard-description">
+              {page?.kind === 'new'
+                ? 'This Todo hasn’t been saved. Your changes will be lost.'
+                : 'Your changes to this Todo will be lost.'}
+            </p>
+          </div>
+          <footer className="dialog-footer">
+            <Button onClick={keepEditing}>Keep editing</Button>
+            <Button className="warning" onClick={back}>
+              Discard changes
+            </Button>
+          </footer>
+        </dialog>
+      </>
     ),
   };
 }
@@ -343,7 +368,6 @@ function TodoEditor({
   save,
   back,
   markDirty,
-  discard,
 }: {
   page: Exclude<Page, { kind: 'delete' }>;
   instances: Instance[];
@@ -353,7 +377,6 @@ function TodoEditor({
   save: (fields: Fields) => Promise<void>;
   back: () => void;
   markDirty: () => void;
-  discard?: () => void;
 }) {
   const [fields, setFields] = useState(page.fields);
   const [projects, setProjects] =
@@ -398,10 +421,10 @@ function TodoEditor({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        if (!view && valid && !busy && !discard) void save(fields);
+        if (!view && valid && !busy) void save(fields);
       }}
     >
-      <fieldset disabled={busy || !!discard} className="dialog-body">
+      <fieldset disabled={busy} className="dialog-body">
         <label className="form-field">
           Title <span className="optional-title">(optional)</span>
           <input
@@ -606,26 +629,13 @@ function TodoEditor({
         </label>
       </fieldset>
       <footer className="dialog-footer">
-        {discard ? (
-          <>
-            <Button autoFocus onClick={back}>
-              Keep editing
-            </Button>
-            <Button className="warning" onClick={discard}>
-              Discard changes
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button disabled={busy} onClick={back}>
-              {view ? 'Done' : 'Cancel'}
-            </Button>
-            {!view && (
-              <Button type="submit" variant="primary" disabled={busy || !valid}>
-                {page.kind === 'new' ? 'Save Todo' : 'Save changes'}
-              </Button>
-            )}
-          </>
+        <Button disabled={busy} onClick={back}>
+          {view ? 'Done' : 'Cancel'}
+        </Button>
+        {!view && (
+          <Button type="submit" variant="primary" disabled={busy || !valid}>
+            {page.kind === 'new' ? 'Save Todo' : 'Save changes'}
+          </Button>
         )}
       </footer>
     </form>
