@@ -7,7 +7,7 @@ A native macOS, Windows and Linux board for Codex chats and GitHub pull requests
 ## Features
 
 - 📋 **Task tracking** — Group chats by project and move tasks between Open, On Hold and Resolved. [See lane controls](docs/images/card-drag-light.png).
-- 📝 **[Todos](docs/usage.md#todos)** — Save prompts locally. On macOS, start a Todo in a selected Codex Desktop instance and continue in the same chat.
+- 📝 **[Todos](docs/usage.md#todos)** — Save prompts locally. On macOS or the default Windows profile, start a Todo in Codex Desktop and continue in the same chat.
 - ⚡ **Live updates** — See running tasks, completed turns, failures and requests for input. Opt in to private desktop alerts when tasks stop running.
 - 🔎 **Search and filters** — Narrow results by project, profile, date or attention. Switch between Board and List views.
 - 💬 **Chat details** — Read transcripts, rename tasks and [add searchable notes](docs/images/compact-notes-editor-dark.jpg) without changing the underlying conversation.

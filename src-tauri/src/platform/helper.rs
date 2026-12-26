@@ -1,4 +1,4 @@
-//! Bounded stdio transport for Codex skill discovery and macOS Todo handoff.
+//! Bounded stdio transport for Codex skill discovery and Todo handoff.
 use super::*;
 use std::{
     io::{self, BufRead, BufReader, Read, Write},
@@ -38,6 +38,43 @@ pub(super) fn identity(path: &Path) -> Option<(u64, u64)> {
     m.is_dir().then(|| (m.dev(), m.ino()))
 }
 
+#[cfg(windows)]
+pub(crate) fn identity(path: &Path) -> Option<(u64, [u8; 16])> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::{
+        Foundation::HANDLE,
+        Storage::FileSystem::{
+            FileIdInfo, GetFileInformationByHandleEx, FILE_FLAG_BACKUP_SEMANTICS, FILE_ID_INFO,
+        },
+    };
+    if !absolute(path.to_str()?) {
+        return None;
+    }
+    let path = path.canonicalize().ok()?;
+    if !absolute(path.to_str()?) || !path.is_dir() {
+        return None;
+    }
+    let dir = fs::OpenOptions::new()
+        .access_mode(0)
+        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0)
+        .open(path)
+        .ok()?;
+    // Dev Drives can use ReFS, which needs the full 128-bit file ID.
+    let mut info = FILE_ID_INFO::default();
+    // SAFETY: dir owns the handle for the duration of this synchronous call.
+    // FileIdInfo writes exactly one FILE_ID_INFO into the supplied buffer.
+    unsafe {
+        GetFileInformationByHandleEx(
+            HANDLE(dir.as_raw_handle()),
+            FileIdInfo,
+            std::ptr::from_mut(&mut info).cast(),
+            size_of::<FILE_ID_INFO>() as u32,
+        )
+    }
+    .ok()?;
+    Some((info.VolumeSerialNumber, info.FileId.Identifier))
+}
+
 pub(super) fn same_project(cwd: &str, reported: &Value) -> bool {
     let Some(path) = reported.as_str().filter(|path| absolute(path)) else {
         return false;
@@ -58,13 +95,13 @@ pub(super) fn same_project(cwd: &str, reported: &Value) -> bool {
 
 pub fn skills(profile: &Value, cwd: &str, browsed: bool) -> Result<Vec<Value>> {
     check_project(profile, cwd, browsed)?;
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", windows))]
     let command = handoff::verified_cli().ok().map(Command::new);
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(not(any(target_os = "macos", windows)))]
     let command = None;
     let command = command
         .or_else(executable::standalone_command)
-        .context("Install the Codex CLI to list skills.")?;
+        .context(if cfg!(windows) { "Install Codex Desktop from the Microsoft Store or install the Codex CLI to list skills." } else { "Install the Codex CLI to list skills." })?;
     Helper::with_command(profile, cwd, command)?.skills(cwd)
 }
 
@@ -74,7 +111,7 @@ pub(super) struct Helper {
 }
 
 impl Helper {
-    #[cfg(any(target_os = "macos", all(test, unix)))]
+    #[cfg(any(target_os = "macos", windows, all(test, unix)))]
     pub(super) fn new(profile: &Value, cwd: &str, binary: &Path) -> Result<Self> {
         Self::with_command(profile, cwd, Command::new(binary))
     }

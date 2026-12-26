@@ -75,7 +75,12 @@ export function unavailable(
 ) {
   if (!instance?.enabled) return 'Choose an enabled Codex instance.';
   if (instance.distro) return 'Starting Todos from WSL is unavailable.';
-  if (!supported) return 'Starting Todos requires Codex Desktop on macOS.';
+  if (instance.todoEligible === false)
+    return 'Windows can only start Todos in the default Codex home.';
+  if (!supported)
+    return instance.todoEligible === true
+      ? 'Install or update Codex Desktop from the Microsoft Store and restart JAB.'
+      : 'Starting Todos requires Codex Desktop on macOS or Windows.';
   if (instance.custom && !instance.profile)
     return 'Set a desktop profile in Board settings to start this Todo.';
   return '';
@@ -120,7 +125,10 @@ export function useTodos({
     let active = true;
     void invoke<{ os: string; desktop: boolean }>('capabilities').then(
       (caps) => {
-        if (active) setSupported(caps.os === 'macos' && caps.desktop);
+        if (active)
+          setSupported(
+            (caps.os === 'macos' || caps.os === 'windows') && caps.desktop,
+          );
       },
       () => {
         if (active) setSupported(false);

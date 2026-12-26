@@ -857,3 +857,46 @@ fn missing_untitled_chat_returns_to_draft_only_before_submission() -> Result<()>
     assert!(send(&e, &interrupted).is_err());
     Ok(())
 }
+
+#[cfg(windows)]
+#[test]
+fn replacing_a_windows_project_invalidates_the_saved_destination() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let project = dir.path().join("project");
+    std::fs::create_dir(&project)?;
+    let fields = json!({"action":"save","id":ID,"instanceId":"demo","cwd":project,"title":"Review","prompt":PROMPT});
+    request(&e, "todo", fields.clone())?;
+    std::fs::rename(&project, dir.path().join("previous"))?;
+    std::fs::create_dir(&project)?;
+    assert!(send(&e, &FAKE)
+        .unwrap_err()
+        .to_string()
+        .contains("project folder changed"));
+    request(&e, "todo", fields)?;
+    let board = e.lock();
+    Draft::find(&board, ID)?.profile(&board)?;
+    Ok(())
+}
+
+#[cfg(windows)]
+#[test]
+fn old_windows_drafts_require_confirmation_before_start() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    e.lock().profiles[0]["home"] = json!(dir.path());
+    save(&e, ID)?;
+    {
+        let board = e.lock();
+        let mut old = Draft::find(&board, ID)?;
+        old.target[1] = Value::Null;
+        old.persist(&board)?;
+    }
+    assert!(send(&e, &FAKE)
+        .unwrap_err()
+        .to_string()
+        .contains("save this Todo again"));
+    save(&e, ID)?;
+    send(&e, &FAKE)?;
+    Ok(())
+}
