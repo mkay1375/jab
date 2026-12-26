@@ -26,6 +26,8 @@ pub use executable::executable;
 mod desktop;
 #[cfg(any(target_os = "macos", test))]
 mod process_args;
+#[cfg(windows)]
+mod windows_links;
 // Linux tests exercise the Unix helper protocol with stub executables.
 // The public handoff API stays unavailable outside macOS.
 #[cfg(any(target_os = "macos", all(test, unix)))]
@@ -275,8 +277,20 @@ fn base(p: &Value) -> Option<String> {
         format!("jab://{id}/")
     })
 }
+fn links_available(profile: &Value) -> bool {
+    #[cfg(windows)]
+    {
+        windows_links::eligible(profile) && windows_links::available()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = profile;
+        cfg!(target_os = "macos")
+    }
+}
+
 pub fn chat_link(profile: &Value, thread: &str) -> Value {
-    if !cfg!(target_os = "macos") {
+    if !links_available(profile) {
         return Value::Null;
     }
     desktop_chat_link(profile, thread)
@@ -286,7 +300,7 @@ fn desktop_chat_link(profile: &Value, thread: &str) -> Value {
     json!(base(profile).map(|b| format!("{b}threads/{thread}")))
 }
 pub fn project_link(profile: &Value, cwd: &str) -> Value {
-    if !cfg!(target_os = "macos") {
+    if !links_available(profile) {
         return Value::Null;
     }
     desktop_project_link(profile, cwd)
@@ -307,7 +321,7 @@ fn desktop_project_link(profile: &Value, cwd: &str) -> Value {
     json!(base(profile).map(|b| format!("{b}new?path={path}")))
 }
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(any(target_os = "macos", windows, test))]
 fn target<'a>(profiles: &'a [Value], url: &str) -> Result<(&'a Value, String)> {
     for p in profiles {
         let Some(prefix) = base(p) else { continue };
@@ -330,21 +344,29 @@ fn target<'a>(profiles: &'a [Value], url: &str) -> Result<(&'a Value, String)> {
                 "Invalid project link."
             );
             directory(&path)?;
+            #[cfg(windows)]
+            ensure!(
+                absolute(&Path::new(path.as_ref()).canonicalize()?.to_string_lossy()),
+                "Choose a project on a local drive."
+            );
         }
         return Ok((p, format!("codex://{suffix}")));
     }
     bail!("Enable this Codex instance and configure its desktop profile to open links.")
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(not(any(target_os = "macos", windows)))]
 pub fn open(_: &[Value], _: &str) -> Result<Value> {
     bail!("Cannot verify the desktop profile. Open this chat in the selected Codex account.")
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 pub fn open(profiles: &[Value], url: &str) -> Result<Value> {
     let (profile, link) = target(profiles, url)?;
+    #[cfg(target_os = "macos")]
     desktop::launch(profile, &link)?;
+    #[cfg(windows)]
+    windows_links::launch(profile, &link)?;
     Ok(json!({"requested":true}))
 }
 pub fn terminal(profile: &Value, cwd: &str) -> Result<Value> {

@@ -280,3 +280,49 @@ fn state_projects_include_all_existing_roots_without_a_socket_or_thread_history(
     fs::write(home.join(".codex-global-state.json"), "{").unwrap();
     assert_eq!(projects(&profile).unwrap().as_array().unwrap().len(), 2);
 }
+
+#[cfg(windows)]
+#[test]
+fn windows_links_only_target_the_default_native_home() {
+    let home = env::home_dir().unwrap().join(".codex");
+    let id = "00000000-0000-4000-8000-000000000001";
+    let project = tempfile::tempdir().unwrap();
+    let folder = project.path().join("Demo 雪 + #1");
+    fs::create_dir(&folder).unwrap();
+    for key in ["personal", "local"] {
+        let p = json!({"id":key,"enabled":true,"home":home});
+        assert!(windows_links::eligible(&p));
+        let profiles = std::slice::from_ref(&p);
+        let chat = desktop_chat_link(&p, id);
+        let project = desktop_project_link(&p, folder.to_str().unwrap());
+        for link in [&chat, &project] {
+            let (selected, uri) = target(profiles, link.as_str().unwrap()).unwrap();
+            assert!(windows_links::eligible(selected));
+            assert!(uri.starts_with("codex://"));
+        }
+        let (_, uri) = target(profiles, project.as_str().unwrap()).unwrap();
+        let parsed = url::Url::parse(&uri).unwrap();
+        assert_eq!(
+            parsed.query_pairs().next().unwrap().1,
+            folder.to_str().unwrap()
+        );
+        assert!(target(profiles, &format!("{}?extra=1", chat.as_str().unwrap())).is_err());
+        assert!(desktop_project_link(&p, r"\\server\share").is_null());
+        for (field, value) in [
+            ("enabled", json!(false)),
+            ("custom", json!(true)),
+            ("id", json!("business")),
+            ("profile", json!(folder)),
+            ("distro", json!("Ubuntu")),
+            ("home", json!(folder)),
+            ("home", Value::Null),
+        ] {
+            let mut other = p.clone();
+            other[field] = value;
+            assert!(!windows_links::eligible(&other));
+            assert!(chat_link(&other, id).is_null());
+            assert!(project_link(&other, folder.to_str().unwrap()).is_null());
+            assert!(open(&[other], chat.as_str().unwrap()).is_err());
+        }
+    }
+}
