@@ -12,7 +12,6 @@ use wait_timeout::ChildExt;
 // for the bounded operation to finish and prevents the next helper starting.
 pub(super) static STOPPING: std::sync::RwLock<bool> = std::sync::RwLock::new(false);
 
-#[cfg(target_os = "macos")]
 pub fn shutdown() {
     *STOPPING.write().unwrap_or_else(|e| e.into_inner()) = true;
 }

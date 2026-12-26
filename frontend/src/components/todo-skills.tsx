@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { post, request } from '../lib/api.ts';
 import { Button } from './ui/button.tsx';
 
@@ -52,6 +52,16 @@ export function TodoSkills({
       active = false;
     };
   }, [open, disabled, id, instanceId, cwd, browsed, retry]);
+
+  const duplicates = useMemo(() => {
+    const names = new Set<string>();
+    const repeated = new Set<string>();
+    for (const { name } of options ?? []) {
+      if (names.has(name)) repeated.add(name);
+      names.add(name);
+    }
+    return repeated;
+  }, [options]);
 
   const filter = query.trim().toLowerCase();
   const matches = options?.filter((s) =>
@@ -139,9 +149,7 @@ export function TodoSkills({
                       <span>
                         <strong>{name}</strong>
                         <small>{description}</small>
-                        {options.some(
-                          (s) => s.name === name && s.path !== path,
-                        ) && <small>{path}</small>}
+                        {duplicates.has(name) && <small>{path}</small>}
                       </span>
                     </label>
                   );

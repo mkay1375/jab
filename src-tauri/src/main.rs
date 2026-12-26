@@ -352,11 +352,12 @@ fn main() {
         .build(tauri::generate_context!());
     match result {
         Ok(app) => app.run(|_app, _event| {
+            if matches!(_event, tauri::RunEvent::Exit) {
+                platform::shutdown_helpers();
+            }
             #[cfg(target_os = "macos")]
-            match _event {
-                tauri::RunEvent::Reopen { .. } => show(_app),
-                tauri::RunEvent::Exit => platform::handoff::shutdown(),
-                _ => {}
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                show(_app);
             }
         }),
         Err(error) => {

@@ -1,7 +1,5 @@
 //! Only an explicit Todo send may create a thread. Keep this transport separate
 //! from the read-only discovery socket and don't accept arbitrary RPCs or URLs.
-#[cfg(target_os = "macos")]
-pub use super::helper::shutdown;
 #[cfg(test)]
 use super::helper::STOPPING;
 use super::helper::{check_project, identity, same_project, Helper};

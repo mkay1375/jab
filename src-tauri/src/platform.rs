@@ -23,7 +23,7 @@ impl std::error::Error for MissingTodoThread {}
 pub(crate) mod executable;
 mod helper;
 pub use executable::executable;
-pub use helper::skills;
+pub use helper::{shutdown as shutdown_helpers, skills};
 #[cfg(target_os = "macos")]
 mod desktop;
 #[cfg(any(target_os = "macos", test))]
