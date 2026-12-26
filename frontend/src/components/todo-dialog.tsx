@@ -348,9 +348,7 @@ export function useTodos({
             </p>
           </div>
           <footer className="dialog-footer">
-            <Button autoFocus onClick={keepEditing}>
-              Keep editing
-            </Button>
+            <Button onClick={keepEditing}>Keep editing</Button>
             <Button className="warning" onClick={back}>
               Discard changes
             </Button>
