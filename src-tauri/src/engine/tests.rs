@@ -897,3 +897,59 @@ fn keep_running_records_reopening_of_an_auto_resolved_chat() -> Result<()> {
     assert_eq!(task["resolutionEvents"][0]["event"], "reopened");
     Ok(())
 }
+
+#[test]
+fn github_retries_only_failed_pulls_before_reporting_errors() -> Result<()> {
+    for failures in [1, 3, 4] {
+        let dir = tempfile::tempdir()?;
+        let mut board = Board::new(Store::open(dir.path(), None)?)?;
+        let p = json!({"id":"demo","enabled":true});
+        board.profiles = vec![p.clone()];
+        let rows = ["healthy", "slow"].map(|id| {
+            json!({
+                "threadId": id, "updatedAt": now()/1000, "pull":{"number":42}, "pullState":"open"
+            })
+        });
+        board.merge(&p, rows.into(), &HashMap::new())?;
+        let engine = Engine {
+            state: Mutex::new(board),
+            change: Box::new(|_| {}),
+            notify: Box::new(|| {}),
+            local: mpsc::sync_channel(1).0,
+            git: mpsc::sync_channel(1).0,
+            refresh_remote: Default::default(),
+        };
+        let mut delays = vec![];
+        let mut healthy = 0;
+        let mut slow = 0;
+        engine.github(
+            true,
+            |_, row| {
+                if row["threadId"] == "slow" {
+                    slow += 1;
+                    ensure!(slow > failures, "timeout {slow}");
+                } else {
+                    healthy += 1;
+                }
+                Ok(json!({"githubError":false}))
+            },
+            |delay| {
+                delays.push(delay.as_secs());
+                let board = engine.lock();
+                assert!(board.sources["github"].is_null());
+                assert_ne!(board.find("demo-slow").unwrap()["githubError"], true);
+            },
+        )?;
+        assert_eq!(healthy, 1);
+        assert_eq!(slow, (failures + 1).min(4));
+        assert_eq!(delays, [1, 2, 4][..failures.min(3)]);
+        let board = engine.lock();
+        assert_eq!(board.find("demo-slow")?["githubError"], failures == 4);
+        if failures == 4 {
+            assert!(text(&board.sources["github"]).contains("timeout 4"));
+        } else {
+            assert!(board.sources["github"].is_null());
+        }
+    }
+    Ok(())
+}

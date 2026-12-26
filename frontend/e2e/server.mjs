@@ -328,6 +328,10 @@ export async function startFixtureServer(port = 4199) {
                 description: 'Review spacing, typography and color contrast.',
               },
               {
+                name: 'review-tools',
+                description: 'Check the tools used to build the project.',
+              },
+              {
                 name: 'write-tests',
                 description: 'Add regression tests for changed behavior.',
               },
