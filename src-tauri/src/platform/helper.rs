@@ -176,7 +176,20 @@ impl Helper {
             libc::kill(-(child.id() as i32), libc::SIGKILL);
         }
         #[cfg(windows)]
-        let _ = child.kill();
+        if matches!(child.try_wait(), Ok(None)) {
+            // npm's Node wrapper passes our pipes to its native child.
+            // Terminate the tree before reaping the wrapper.
+            if let Some(tool) = executable("taskkill") {
+                use std::os::windows::process::CommandExt;
+                let _ = Command::new(tool)
+                    .args(["/T", "/F", "/PID", &child.id().to_string()])
+                    .creation_flags(0x08000000)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status();
+            }
+            let _ = child.kill();
+        }
         let _ = child.wait();
         result?;
         bail!("Codex did not exit in time.")

@@ -12,7 +12,7 @@ fn locations(name: &str) -> Vec<PathBuf> {
         let dir = system.join("System32");
         match name {
             "powershell" => paths.push(dir.join("WindowsPowerShell/v1.0/powershell.exe")),
-            "wsl" | "rundll32" => paths.push(dir.join(format!("{name}.exe"))),
+            "wsl" | "rundll32" | "taskkill" => paths.push(dir.join(format!("{name}.exe"))),
             _ => {}
         }
     }

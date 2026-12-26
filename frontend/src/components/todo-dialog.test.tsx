@@ -118,7 +118,9 @@ it('retries skill discovery and clears selections when the destination changes',
         });
         if (!attempts++)
           return Response.json({ error: 'Unavailable' }, { status: 500 });
-        return Response.json([{ ...skill, description: 'Review changes' }]);
+        return Response.json([
+          { ...skill, name: 'renamed', description: 'Review changes' },
+        ]);
       }
       return Response.json(
         [todo.cwd, '/workspace/other'].map((path) => ({
@@ -135,9 +137,14 @@ it('retries skill discovery and clears selections when the destination changes',
   await click('Retry');
   expect(
     container.querySelector<HTMLInputElement>('.skill-list input')?.checked,
-  ).toBe(true);
-  await choose('Project', '/workspace/other');
+  ).toBe(false);
+  await act(async () =>
+    container.querySelector<HTMLInputElement>('.skill-list input')!.click(),
+  );
   expect(button('Remove review')).toBeUndefined();
+  expect(button('Remove renamed')).toBeDefined();
+  await choose('Project', '/workspace/other');
+  expect(button('Remove renamed')).toBeUndefined();
   expect(container.querySelector('.skill-list')).toBeNull();
 });
 

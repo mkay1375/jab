@@ -119,17 +119,21 @@ export function TodoSkills({
                   <span role="status">No matching skills.</span>
                 )}
                 {matches?.map(({ name, path, description }) => {
-                  const checked = selected.some((s) => s.path === path);
+                  const previous = selected.find((s) => s.path === path);
+                  const checked = previous?.name === name;
                   return (
                     <label key={path} title={path}>
                       <input
                         type="checkbox"
                         checked={checked}
-                        disabled={!checked && selected.length >= 50}
+                        disabled={!previous && selected.length >= 50}
                         onChange={() =>
                           checked
                             ? remove(path)
-                            : onChange([...selected, { name, path }])
+                            : onChange([
+                                ...selected.filter((s) => s.path !== path),
+                                { name, path },
+                              ])
                         }
                       />
                       <span>

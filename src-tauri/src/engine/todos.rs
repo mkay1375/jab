@@ -58,6 +58,8 @@ enum Operation {
     Open,
 }
 
+type Queue = fn(&Value, &str, &str, &str, Vec<Value>, handoff::Reserve) -> Result<()>;
+
 // The only native operations permitted by this flow. In tests these are
 // substituted with deterministic functions that never access live profiles.
 pub(super) struct Handoff {
@@ -66,7 +68,7 @@ pub(super) struct Handoff {
     require_empty: fn(&Value, &str, &str) -> Result<()>,
     prepare_wake: fn(&[Value], &Value) -> Result<()>,
     create: fn(&Value, &str, &str, &str, &str, handoff::Created) -> Result<String>,
-    queue: fn(&Value, &str, &str, &str, Vec<Value>, handoff::Reserve) -> Result<()>,
+    queue: Queue,
     wake: fn(&Value, &str) -> Result<()>,
     open: fn(&Value, &str) -> Result<()>,
 }
