@@ -925,7 +925,7 @@ fn github_retries_only_failed_pulls_before_reporting_errors() -> Result<()> {
         engine.github(
             true,
             |_, row| {
-                if row["id"] == "demo-slow" {
+                if row["threadId"] == "slow" {
                     slow += 1;
                     ensure!(slow > failures, "timeout {slow}");
                 } else {
