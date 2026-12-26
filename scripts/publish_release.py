@@ -140,8 +140,10 @@ def release_notes(version):
         elif not sections or not re.fullmatch(r"- \S.*", line):
             raise ValueError(f"Use release headings and one bullet per user-visible change in {path}")
         else:
+            item = line[2:].strip(" *_`[]")
             if (re.search(r"\bby @|#\d+\b|/pull/\d+|<!--", line, re.I)
-                    or line[2:].strip().upper() in {"TODO", "TBD", "..."}):
+                    or re.match(r"^(?:TODO|(?i:TBD))\b", item)
+                    or item.lower().rstrip(".: ") in {"", "todo"}):
                 raise ValueError(f"Replace PR references or placeholders with user-facing notes in {path}")
             needs_item = False
     if needs_item or not sections - {"## Upgrade notes"}:

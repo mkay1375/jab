@@ -109,6 +109,7 @@ class CommunityRelease(unittest.TestCase):
     def test_bad_notes_stop_before_github(self, api, pages):
         (self.root / "1.2.2.md").write_text("## New\n- Open chats on Windows.")
         for text in (None, "  ", "## New", "## New\n- TBD", "## New\n- ",
+                     "## New\n- **TBD**", "## New\n- TBD.", "## New\n- TODO: describe changes",
                      "## Upgrade notes\n- Restart JAB.", "## Fixed\n## New\n- Open chats.",
                      "## New\n- Prepare release by @example in #82",
                      "## What's Changed\n- Integrate updates (#81)"):
@@ -155,7 +156,7 @@ class CommunityRelease(unittest.TestCase):
     @patch("publish_release.api")
     def test_publish_only_complete_draft(self, api, pages, upload):
         tag = {"object": {"sha": "commit"}}
-        notes = "## Upgrade notes\n- Save edits first.\n\n## New\n- Type `$` to find skills."
+        notes = "## Upgrade notes\n- Save edits first.\n\n## New\n- Todo prompts support `$` to find skills."
         (self.root / "1.2.3.md").write_text(notes)
         body = release.community_body("1.2.3", "commit")
         self.assertIn(f"<!-- JAB community commit -->\n{notes}\n\n## Installation", body)
