@@ -108,17 +108,19 @@ export function TodoSkills({
       el.selectionStart === el.selectionEnd ? el.selectionStart : null;
     if (!input && lastCaret.current === pos) return;
     lastCaret.current = pos;
-    const next = completion(el, input ? [] : selected);
-    // Moving left within the current query shouldn't duplicate its ending.
-    if (
-      !input &&
-      next &&
-      token &&
-      token.start === next.start &&
-      token.end > next.end
-    ) {
-      next.end = token.end;
-      next.space = token.space;
+    const next = completion(el, selected);
+    // Keep the rest of the query when moving or editing inside it. Track
+    // the unchanged suffix so a new $ before existing prose leaves it intact.
+    if (next && token && token.start === next.start) {
+      const end = token.end + el.value.length - prompt.length;
+      if (
+        end > next.end &&
+        el.value.slice(end) === prompt.slice(token.end) &&
+        /^[\p{L}\p{N}_-]+$/u.test(el.value.slice(next.end, end))
+      ) {
+        next.end = end;
+        next.space = token.space;
+      }
     }
     setToken(next);
     setIndex(0);

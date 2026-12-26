@@ -268,6 +268,12 @@ test('skill suggestions follow the prompt caret without moving the Todo dialog',
   await expect(list).toBeHidden();
   expect(await field.boundingBox()).toEqual(promptBounds);
 
+  // Edit an attached mention in place without retaining its old suffix.
+  for (let i = 0; i < 'review '.length; i++) await field.press('ArrowLeft');
+  await field.press('Backspace');
+  await field.press('Tab');
+  await expect(field).toHaveValue(prefix + '$design-review ');
+
   await field.press('Enter');
   await field.press('$');
   await expect(list).toBeVisible();
