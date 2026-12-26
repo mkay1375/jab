@@ -87,6 +87,10 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await expect(
     dialog.getByRole('option', { name: /write-tests/ }),
   ).toHaveAttribute('aria-selected', 'true');
+  await field.pressSequentially('wt');
+  const suggestions = dialog.getByRole('listbox').getByRole('option');
+  await expect(suggestions.first()).toHaveAccessibleName(/write-tests/);
+  await expect(suggestions.first()).toHaveAttribute('aria-selected', 'true');
   if (process.env.JAB_CAPTURE_SKILLS) {
     await page.setViewportSize({ width: 1280, height: 1200 });
     for (const colorScheme of ['light', 'dark'] as const) {
