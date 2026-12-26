@@ -320,12 +320,11 @@ export async function startFixtureServer(port = 4199) {
             [
               {
                 name: 'accessibility',
-                description:
-                  'Check keyboard navigation and screen reader support.',
+                description: 'Check keyboard and screen reader support.',
               },
               {
                 name: 'design-review',
-                description: 'Review spacing, typography and color contrast.',
+                description: 'Review spacing, type and color contrast.',
               },
               {
                 name: 'review-tools',

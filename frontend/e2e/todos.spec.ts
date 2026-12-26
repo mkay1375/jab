@@ -91,17 +91,6 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   const suggestions = dialog.getByRole('listbox').getByRole('option');
   await expect(suggestions.first()).toHaveAccessibleName(/write-tests/);
   await expect(suggestions.first()).toHaveAttribute('aria-selected', 'true');
-  if (process.env.JAB_CAPTURE_SKILLS) {
-    await page.setViewportSize({ width: 1280, height: 1200 });
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme });
-      await dialog.screenshot({
-        path: 'docs/images/todo-skills-' + colorScheme + '.png',
-        animations: 'disabled',
-      });
-    }
-    await page.emulateMedia({ colorScheme: 'light' });
-  }
   await dialog.getByRole('option', { name: /write-tests/ }).click();
   await expect(field).toBeFocused();
   const prompt = '$accessibility $write-tests ' + task;
@@ -226,6 +215,78 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   ).toEqual([
     expect.objectContaining({ data: { id: draft.id, action: 'send' } }),
   ]);
+});
+
+test('skill suggestions follow the prompt caret without moving the Todo dialog', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1180, height: 840 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const lane = await openTodos(page);
+  await lane.getByRole('button', { name: 'New Todo' }).click();
+  const dialog = page.locator('.todo-dialog');
+  await dialog
+    .getByLabel('Project', { exact: true })
+    .selectOption('/workspace/sample-tools');
+  await dialog.getByLabel('Title').fill('Review the share menu');
+  const field = dialog.getByLabel('Prompt');
+  const list = dialog.getByRole('listbox', { name: 'Skills' });
+  const prefix = 'Check the share menu with ';
+  await field.fill(prefix);
+  const formBounds = await dialog.boundingBox();
+  const promptBounds = (await field.boundingBox())!;
+  await field.press('$');
+  await expect(list).toBeVisible();
+  await expect(field).toBeFocused();
+  expect(await dialog.boundingBox()).toEqual(formBounds);
+  expect(await field.boundingBox()).toEqual(promptBounds);
+  const initial = (await list.boundingBox())!;
+  expect(initial.y).toBeGreaterThan(promptBounds.y);
+  expect(initial.y).toBeLessThan(promptBounds.y + promptBounds.height);
+  if (process.env.JAB_CAPTURE_SKILLS) {
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await dialog.screenshot({
+        path: 'docs/images/todo-skills-' + colorScheme + '.png',
+        animations: 'disabled',
+      });
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+
+  await field.pressSequentially('design');
+  await expect(list.getByRole('option')).toHaveCount(1);
+  const filtered = (await list.boundingBox())!;
+  expect(filtered.x).toBeGreaterThan(initial.x);
+  expect(await dialog.boundingBox()).toEqual(formBounds);
+  await field.press('ArrowLeft');
+  await expect
+    .poll(async () => (await list.boundingBox())?.x)
+    .toBeLessThan(filtered.x);
+  await field.press('Tab');
+  await expect(field).toHaveValue(prefix + '$design-review ');
+  await expect(list).toBeHidden();
+  expect(await field.boundingBox()).toEqual(promptBounds);
+
+  // Edit an attached mention in place without retaining its old suffix.
+  for (let i = 0; i < 'review '.length; i++) await field.press('ArrowLeft');
+  await field.press('Backspace');
+  await field.press('Tab');
+  await expect(field).toHaveValue(prefix + '$design-review ');
+
+  await field.press('Enter');
+  await field.press('$');
+  await expect(list).toBeVisible();
+  const next = (await list.boundingBox())!;
+  expect(next.x).toBeLessThan(initial.x);
+  expect(next.y).toBeGreaterThan(initial.y);
+  await page.setViewportSize({ width: 760, height: 590 });
+  await expect(list).toBeInViewport({ ratio: 1 });
+  const above = (await list.boundingBox())!;
+  expect(above.y + above.height).toBeLessThan((await field.boundingBox())!.y);
+  await field.press('Escape');
+  await expect(list).toBeHidden();
+  await expect(field).toBeFocused();
 });
 
 test('an uncertain Todo can wake its linked thread without sending again', async ({
