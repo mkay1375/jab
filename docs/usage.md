@@ -21,7 +21,7 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 ## Todos
 
 1. In Board view, select **+** in the **Todo** column. Choose a Codex instance and project, then enter your prompt. Leave **Model** on **Auto (Codex default)** or choose a model for this Todo. If the local model list is missing or incomplete, select **Custom model ID**. Choose **Reasoning effort** for this Todo or leave it on **Auto** to use the Codex default. Switching to a model that does not support your choice resets the effort to Auto. Changing instances resets both settings to Auto. For a local instance, choose **Browse folder…** at the bottom of the **Project** menu to pick a folder just for this Todo, even without saved projects. This does not add a project to Codex. Add an optional title or **Note**.
-   Type `$` in the prompt to list enabled skills. Keep typing to filter, then click a skill or use the arrow keys and Enter or Tab. Escape dismisses the list. Delete the last `$name` mention to detach a skill. You can attach up to 50 skills. Switching projects or instances clears the selection. Local macOS, Windows and Linux profiles use the Codex CLI (the verified bundled CLI when available on macOS and Windows). WSL profiles do not support the picker. JAB rechecks the selected skills before starting or queueing a Todo and sends them separately from the prompt.
+   Type `$` in the prompt to see enabled skills beside the text cursor. The picker follows the cursor as you edit a mention. Keep typing to filter, then click a skill or use the arrow keys and Enter or Tab. Escape dismisses the list. Delete the last `$name` mention to detach a skill. You can attach up to 50 skills. Switching projects or instances clears the selection. Local macOS, Windows and Linux profiles use the Codex CLI (the verified bundled CLI when available on macOS and Windows). WSL profiles do not support the picker. JAB rechecks the selected skills before starting or queueing a Todo and sends them separately from the prompt.
 2. Select **Save Todo** to keep the draft locally. With no title, the card shows up to 60 characters of the prompt. Give sensitive prompts a title to keep that text off the board.
 3. On macOS or Windows, check the destination and select **Start in Codex**. The card stays in Todo while queued. Codex Desktop runs the prompt without an extra Enter press.
 4. Once JAB sees the first message or turn, the task appears in **Open** with its note. A title you entered takes precedence. For an untitled Todo, JAB names the chat **JAB Todo** to keep the empty chat available for queueing without copying your prompt into the title. JAB links by instance and chat ID, so identical prompts can start separate tasks.
@@ -29,6 +29,8 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** to keep only its count visible. Search, project and instance filters apply to drafts. Switch back to Board view and clear task status, attention, origin or tag filters if the column is hidden.
 
 ![Saving a Todo with an instance and project selected](images/todo-editor.png)
+
+[Skill picker in light mode](images/todo-skills-light.png) · [Skill picker in dark mode](images/todo-skills-dark.png)
 
 ![A folder chosen for a single Todo](images/todo-folder.png)
 
