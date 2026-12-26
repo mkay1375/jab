@@ -8,7 +8,7 @@ Choose x64 or ARM64 for your processor. Download the matching package from [GitH
 
 ## macOS
 
-Download JAB 0.12.1 for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.12.1/JAB_0.12.1_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.12.1/JAB_0.12.1_x86_64.dmg). Requires macOS 13 or later. Skip the 0.2.5 DMGs, which failed bundle signature verification.
+Download JAB 0.13.0 for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.13.0/JAB_0.13.0_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.13.0/JAB_0.13.0_x86_64.dmg). Requires macOS 13 or later. Skip the 0.2.5 DMGs, which failed bundle signature verification.
 
 Quit JAB, open the disk image, drag **JAB** to **Applications** and eject the image. Keep the existing data directory when upgrading.
 
