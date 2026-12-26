@@ -438,8 +438,7 @@ impl Board {
         }
         if window.from < self.since() * 1000 {
             warnings.push(
-                "Some activity may be missing. Load more history on the board and regenerate."
-                    .into(),
+                "Some activity may be missing. Choose “Load previous 7 days” on the board and regenerate.".into(),
             );
         }
         if window.historical {
@@ -579,7 +578,7 @@ mod tests {
             earlier: true,
         };
         let snapshot = b.briefing(&settings, "", &period, &Value::Null)?.finish();
-        assert!(text(&snapshot["warning"]).contains("Load more history"));
+        assert!(text(&snapshot["warning"]).contains("Load previous 7 days"));
         let rows = &snapshot["tasks"];
         assert_eq!(rows.as_array().unwrap().len(), 2);
         assert_eq!(rows[0]["state"], "Marked resolved");

@@ -34,7 +34,7 @@ Every tool is read-only. JAB checks the saved source and project scope even for 
 
 ## Interpreting results
 
-- Queries cover cached tasks, including retained history beyond the current view. Use **Load more history** in JAB for missing dates. Check `coverage` for incomplete sync. Finishing a turn or resolving a card does not establish that a PR merged.
+- Queries cover cached tasks, including retained history beyond the current view. Use **Load previous 7 days** in JAB for missing dates. Check `coverage` for incomplete sync. Finishing a turn or resolving a card does not establish that a PR merged.
 - Use project IDs from `list_projects` and task IDs from results. Board queries default to parent tasks. Use `threads` with `children` or `all` to include attached chats, or `parentId` for one parent. Message search includes children by default.
 - List filters include instance, repository, project, column, tag, status, attention, origin (`generated`), PR state and inclusive Unix seconds (`since`, `until`). Choose `recent`, `oldest` or `title` for sorting. Follow `nextOffset` as `offset` for more results. Pages reflect live state.
 - For transcripts pass `nextCursor` as `before` to read older messages. Long messages can span pages. For message search pass both `nextOffset` as `offset` and any `nextCursor` as `before`. Continue until `nextOffset` is null, even if a page is empty. Restart pagination if activity changes the order.

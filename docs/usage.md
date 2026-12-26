@@ -70,7 +70,7 @@ Select **Daily briefing → New briefing**. **Since last briefing** covers chang
 - Leave **Include earlier requests** on to see decisions still waiting for input. Switch it off to focus on changes in the period.
 - **Regenerate briefing** refreshes the latest regular briefing from its original start through now. Regenerating a recap or older report keeps its period fixed. A successful regeneration replaces only the selected entry. The date control lists saved runs, including multiple briefings from one day.
 
-Use **Load more history** on the board if coverage is incomplete. JAB compares cached task states between regular runs and checks dated activity, including recorded merges, manual resolutions and reopenings. Historical reports cannot reconstruct every earlier state. They omit undated notes and recent chat excerpts when the period ends in the past. A finished turn or closed PR alone does not establish delivery.
+Use **Load previous 7 days** on the board if coverage is incomplete. JAB compares cached task states between regular runs and checks dated activity, including recorded merges, manual resolutions and reopenings. Historical reports cannot reconstruct every earlier state. They omit undated notes and recent chat excerpts when the period ends in the past. A finished turn or closed PR alone does not establish delivery.
 
 ### Read and adjust the report
 
@@ -210,9 +210,13 @@ the last known status change. The last activity timestamp is a fallback when a
 more specific timestamp is unavailable; creation dates are not used. These ages
 also update every second in Board, List, and task details.
 
-**Hide older resolved chats** is on by default. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your Mac’s time zone, including those with an attached chat updated today. Use **Load more** to fetch seven additional days of history and show older chats.
+**Hide older resolved chats** is on by default. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your local time zone, including those with an attached chat updated today.
 
-The first sync loads chats active today, using your Mac’s time zone. **Load more** expands the synced range by seven days, up to 365 days. Older chats added to the board start in **Resolved**. Cards already on the board stay in their columns. The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
+The first sync loads chats active today. At the bottom of Board or List, select **Load previous 7 days** to include the preceding week and turn off **Hide older resolved chats**. Each click extends the range by seven local calendar days, up to 365 days back. Newly loaded older chats start in **Resolved**. Cards already on the board stay in their columns.
+
+![Board with the history button below the columns](images/board-history.png)
+
+The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
 
 The sidebar starts collapsed on desktop; use the menu button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board and List. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
 
