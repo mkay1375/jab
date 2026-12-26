@@ -1,4 +1,5 @@
 import { briefingRequest } from './briefing.mjs';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 import { preferenceKeys } from '../../public/preferences.js';
 
@@ -174,7 +175,7 @@ export async function startFixtureServer(port = 4199) {
           );
         if (data.board) Object.assign(board, data.board);
         if (data.todoPrompt)
-          prompts.set(data.todoPrompt.id, data.todoPrompt.prompt);
+          prompts.set(data.todoPrompt.id, { prompt: data.todoPrompt.prompt });
         if (data.preferences) Object.assign(preferences, data.preferences);
         publish();
         return json(board);
@@ -314,10 +315,32 @@ export async function startFixtureServer(port = 4199) {
         });
       }
       if (req.method === 'POST') {
+        if (url.pathname === '/api/todo/skills') {
+          return json(
+            [
+              {
+                name: 'accessibility',
+                description:
+                  'Check keyboard navigation and screen reader support.',
+              },
+              {
+                name: 'design-review',
+                description: 'Review spacing, typography and color contrast.',
+              },
+              {
+                name: 'write-tests',
+                description: 'Add regression tests for changed behavior.',
+              },
+            ].map((skill) => ({
+              ...skill,
+              path: '/workspace/skills/' + skill.name + '/SKILL.md',
+            })),
+          );
+        }
         if (url.pathname === '/api/todo/detail') {
           if (!prompts.has(data.id))
             return json({ error: 'Todo not found' }, 404);
-          return json({ prompt: prompts.get(data.id) });
+          return json(prompts.get(data.id));
         }
         if (url.pathname === '/api/todo') {
           const { action, id, prompt, title, note, instanceId, cwd } = data;
@@ -343,7 +366,7 @@ export async function startFixtureServer(port = 4199) {
             };
             if (draft) Object.assign(draft, fields);
             else board.drafts.push(fields);
-            prompts.set(id, prompt);
+            prompts.set(id, { prompt, skills: data.skills });
           } else if (action === 'delete' && draft) {
             remove();
           } else if (
@@ -508,7 +531,7 @@ export async function startFixtureServer(port = 4199) {
   return server;
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await startFixtureServer(Number(process.env.JAB_FIXTURE_PORT || 4199));
   console.log('Synthetic board API listening on localhost.');
 }

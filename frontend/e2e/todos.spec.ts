@@ -67,6 +67,25 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   await expect(project.locator('option').last()).toHaveText('Browse folder…');
   await dialog.getByLabel('Title').fill('Review the share command');
   await dialog.getByLabel('Prompt').fill(prompt);
+  await dialog.getByRole('button', { name: 'Choose skills' }).click();
+  const search = dialog.getByRole('searchbox');
+  await search.fill('keyboard');
+  await search.press('Enter');
+  await dialog.getByRole('checkbox', { name: /accessibility/ }).check();
+  await search.clear();
+  await dialog.getByRole('checkbox', { name: /write-tests/ }).check();
+  if (process.env.JAB_CAPTURE_SKILLS) {
+    await page.setViewportSize({ width: 1280, height: 1200 });
+    for (const colorScheme of ['light', 'dark'] as const) {
+      await page.emulateMedia({ colorScheme });
+      await dialog.screenshot({
+        path: 'docs/images/todo-skills-' + colorScheme + '.png',
+        animations: 'disabled',
+      });
+    }
+    await page.emulateMedia({ colorScheme: 'light' });
+  }
+  await dialog.getByRole('button', { name: 'Done choosing' }).click();
   await dialog.getByRole('textbox', { name: 'Note', exact: true }).fill(note);
   await page.keyboard.press('Escape');
   await dialog.getByRole('button', { name: 'Keep editing' }).click();
@@ -94,6 +113,7 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
     note,
     status: 'draft',
   });
+  expect(draft).not.toHaveProperty('skills');
   expect(draft).not.toHaveProperty('prompt');
   expect(draft).not.toHaveProperty('preview');
   expect(saved.board.tasks).toHaveLength(5);
@@ -118,6 +138,10 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   ).toHaveValue(cwd);
   await expect(model).toHaveValue('demo-large');
   await expect(effort).toHaveValue('high');
+  await expect(
+    dialog.getByRole('button', { name: 'Remove accessibility' }),
+  ).toBeVisible();
+  await dialog.getByRole('button', { name: 'Remove write-tests' }).click();
   await dialog.getByLabel('Title').fill('Fix sharing');
   await dialog.getByRole('button', { name: 'Save changes' }).click();
   await expect(lane.getByText('Fix sharing')).toBeVisible();

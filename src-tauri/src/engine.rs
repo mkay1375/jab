@@ -264,9 +264,20 @@ impl Engine {
         let mut reply = None;
         match action {
             "board" => return b.snapshot(),
+            "todo_skills" => {
+                let p = profile(&b.profiles, &v["instanceId"])?.clone();
+                ensure!(p["distro"].is_null(), "Choose a local instance.");
+                let cwd = field(&v["cwd"], 4096)?;
+                let browsed = v["browsed"] == true;
+                if browsed {
+                    todos::check_folder(&b, field(&v["id"], 36)?, &p, cwd)?;
+                }
+                drop(b);
+                return Ok(json!(platform::skills(&p, cwd, browsed)?));
+            }
             "todo_detail" => {
                 let draft = drafts::Draft::find(&b, field(&v["id"], 36)?)?;
-                return Ok(json!({"prompt":draft.prompt(&b)?}));
+                return Ok(json!({"prompt":draft.prompt(&b)?,"skills":draft.skills}));
             }
             "briefing_settings" => crate::briefing::configure(&b, serde_json::from_value(v)?)?,
             "mcp_settings" => crate::mcp::configure(&b, serde_json::from_value(v)?)?,

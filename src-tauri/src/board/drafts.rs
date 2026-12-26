@@ -13,6 +13,13 @@ pub(crate) enum Status {
     Review,
 }
 
+#[derive(Serialize, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Skill {
+    pub name: String,
+    pub path: String,
+}
+
 #[derive(Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Draft {
@@ -27,6 +34,8 @@ pub(crate) struct Draft {
     pub model: String,
     #[serde(default)]
     pub reasoning: String,
+    #[serde(default)]
+    pub skills: Vec<Skill>,
     pub cwd: String,
     pub note: String,
     pub status: Status,
