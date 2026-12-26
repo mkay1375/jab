@@ -190,13 +190,13 @@ Remove individual status selections with the chips below the toolbar, or choose 
 Running tasks show elapsed time for the current turn beside **Codex running**, for example **2m 5s**. It updates every second in Board, List, and task details, and survives page refreshes. A new turn starts a new timer. Elapsed time is shown only when Codex supplies the current turn's start time.
 
 Running cards also have a thin runtime bar attached to their bottom edge. It
-refills every 30 minutes: a pale blue-to-amber gradient for the first pass,
-amber-to-peach for the second, and solid peach for the third. Each gradient
-spans the full card width; elapsed time reveals it without stretching. After
-90 minutes the bar stays full while the timer keeps counting. It measures
-elapsed time, not estimated completion. A new turn resets the bar; completed,
-waiting, and resolved tasks do not show it. Tasks without a reliable turn start
-time omit it.
+fills from left to right with a pale blue-to-amber gradient over the first
+30 minutes. The bar then stays full as each new color covers the previous
+one from left to right. An amber-to-peach gradient starts at 30 minutes
+and solid peach starts at 60 minutes. After 90 minutes the bar stays peach
+while the timer keeps counting. The bar shows elapsed time. A new turn
+resets it. Completed, waiting, and resolved tasks hide the bar, as do
+tasks without a reliable turn start time.
 
 ![Runtime bars on running cards with synthetic tasks](images/runtime-bars-light.jpg)
 
