@@ -101,6 +101,53 @@ afterEach(async () => {
   vi.clearAllMocks();
 });
 
+it('retries skill discovery and clears selections when the destination changes', async () => {
+  const skill = { name: 'review', path: '/workspace/skills/review/SKILL.md' };
+  let attempts = 0;
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init: RequestInit) => {
+      if (url === '/api/todo/detail')
+        return Response.json({ prompt, skills: [skill] });
+      if (url === '/api/todo/skills') {
+        expect(JSON.parse(String(init.body))).toEqual({
+          id: todo.id,
+          instanceId: main.id,
+          cwd: todo.cwd,
+          browsed: false,
+        });
+        if (!attempts++)
+          return Response.json({ error: 'Unavailable' }, { status: 500 });
+        return Response.json([
+          { ...skill, name: 'renamed', description: 'Review changes' },
+        ]);
+      }
+      return Response.json(
+        [todo.cwd, '/workspace/other'].map((path) => ({
+          path,
+          name: path,
+          environmentId: 'local',
+        })),
+      );
+    }),
+  );
+  await render();
+  await click('Edit Todo');
+  await click('Choose skills');
+  await click('Retry');
+  expect(
+    container.querySelector<HTMLInputElement>('.skill-list input')?.checked,
+  ).toBe(false);
+  await act(async () =>
+    container.querySelector<HTMLInputElement>('.skill-list input')!.click(),
+  );
+  expect(button('Remove review')).toBeUndefined();
+  expect(button('Remove renamed')).toBeDefined();
+  await choose('Project', '/workspace/other');
+  expect(button('Remove renamed')).toBeUndefined();
+  expect(container.querySelector('.skill-list')).toBeNull();
+});
+
 it('requires a current project from the selected instance and preserves edits after a failed save', async () => {
   const fetch = vi.fn(async (url: string, _init: RequestInit) => {
     if (url === '/api/todo/detail') return Response.json({ prompt });

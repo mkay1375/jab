@@ -12,6 +12,7 @@ const CWD: &str = if cfg!(windows) {
 };
 
 const FAKE: Handoff = Handoff {
+    skills: |_, _, _| panic!("No skills requested"),
     prepare: |_, p, cwd, browsed| {
         assert!(!browsed);
         assert_eq!(p["id"], "demo");
@@ -39,7 +40,8 @@ const FAKE: Handoff = Handoff {
     queue: |p, cwd, thread, id, prompt, reserve| {
         reserve()?;
         assert_eq!(p["id"], "demo");
-        assert_eq!((cwd, thread, id, prompt), (CWD, THREAD, ID, PROMPT));
+        assert_eq!((cwd, thread, id), (CWD, THREAD, ID));
+        assert_eq!(prompt, vec![json!({"type":"text","text":PROMPT})]);
         Ok(())
     },
     open: |p, thread| {
@@ -89,6 +91,53 @@ fn send(e: &Arc<Engine>, f: &Handoff) -> Result<Value> {
 
 fn queue(e: &Arc<Engine>, f: &Handoff) -> Result<Value> {
     e.todo(TodoChange::Queue { id: ID.into() }, f)
+}
+
+fn skill() -> Value {
+    json!({"name":"demo","path":Path::new(CWD).join("SKILL.md")})
+}
+
+#[test]
+fn skills_survive_restart_and_are_checked_before_chat_creation() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = open(dir.path())?;
+    let saved = request(
+        &e,
+        "todo",
+        json!({"action":"save","id":ID,"instanceId":"demo","cwd":CWD,
+        "title":"Review request","prompt":PROMPT,"skills":[skill()]}),
+    )?;
+    assert!(saved["drafts"][0].get("skills").is_none());
+    drop(e);
+    let e = open(dir.path())?;
+    assert_eq!(
+        request(&e, "todo_detail", json!({"id":ID}))?["skills"],
+        json!([skill()])
+    );
+    let failed = send(
+        &e,
+        &Handoff {
+            skills: |_, _, _| Ok(vec![]),
+            create: |_, _, _, _, _, _| panic!("missing skill"),
+            ..FAKE
+        },
+    )?;
+    assert_eq!(failed["drafts"][0]["status"], "draft");
+    send(
+        &e,
+        &Handoff {
+            skills: |_, _, _| Ok(vec![skill()]),
+            queue: |_, _, _, _, input, reserve| {
+                let mut item = skill();
+                item["type"] = json!("skill");
+                assert_eq!(input, vec![json!({"type":"text","text":PROMPT}), item]);
+                reserve()
+            },
+            ..FAKE
+        },
+    )?;
+    assert!(Draft::find(&e.lock(), ID)?.status == Status::Queued);
+    Ok(())
 }
 
 fn wake(e: &Arc<Engine>) -> Result<Value> {

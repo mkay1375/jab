@@ -20,8 +20,10 @@ impl std::fmt::Display for MissingTodoThread {
 
 impl std::error::Error for MissingTodoThread {}
 
-mod executable;
+pub(crate) mod executable;
+mod helper;
 pub use executable::executable;
+pub use helper::{shutdown as shutdown_helpers, skills};
 #[cfg(target_os = "macos")]
 mod desktop;
 #[cfg(any(target_os = "macos", test))]
@@ -53,7 +55,7 @@ pub mod handoff {
         bail!(UNAVAILABLE)
     }
     pub type Reserve = Box<dyn FnOnce() -> Result<()> + Send>;
-    pub fn queue(_: &Value, _: &str, _: &str, _: &str, _: &str, _: Reserve) -> Result<()> {
+    pub fn queue(_: &Value, _: &str, _: &str, _: &str, _: Vec<Value>, _: Reserve) -> Result<()> {
         bail!(UNAVAILABLE)
     }
     pub fn open(_: &Value, _: &str) -> Result<()> {

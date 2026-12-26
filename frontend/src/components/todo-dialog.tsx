@@ -12,6 +12,7 @@ import {
 } from './model-picker.tsx';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
+import { TodoSkills, type Skill } from './todo-skills.tsx';
 import './todo-dialog.css';
 
 // Project values are absolute paths.
@@ -37,6 +38,7 @@ type Fields = Pick<
   | 'reasoning'
 > & {
   prompt: string;
+  skills?: Skill[];
 };
 
 type Page =
@@ -161,10 +163,10 @@ export function useTodos({
     reasoning,
   }: Todo) {
     return run(async () => {
-      const { prompt } = await request<{ prompt: string }>(
-        '/api/todo/detail',
-        post({ id }),
-      );
+      const { prompt, skills } = await request<{
+        prompt: string;
+        skills?: Skill[];
+      }>('/api/todo/detail', post({ id }));
       setPage({
         kind: status === 'draft' ? 'edit' : 'view',
         fields: {
@@ -174,6 +176,7 @@ export function useTodos({
           instanceId,
           note,
           prompt,
+          skills,
           browsed,
           model,
           reasoning,
@@ -240,6 +243,8 @@ export function useTodos({
             target.value === browseFolder
           )
             return;
+          if (target instanceof HTMLInputElement && target.type === 'search')
+            return;
           dirty.current = true;
         }}
       >
@@ -287,6 +292,9 @@ export function useTodos({
             instances={board.instances}
             busy={busy}
             supported={supported}
+            markDirty={() => {
+              dirty.current = true;
+            }}
             back={close}
             discard={confirmDiscard ? back : undefined}
             browse={(fields, choose) =>
@@ -328,6 +336,7 @@ function TodoEditor({
   browse,
   save,
   back,
+  markDirty,
   discard,
 }: {
   page: Exclude<Page, { kind: 'delete' }>;
@@ -337,6 +346,7 @@ function TodoEditor({
   browse: (fields: Fields, choose: (path: string) => void) => Promise<void>;
   save: (fields: Fields) => Promise<void>;
   back: () => void;
+  markDirty: () => void;
   discard?: () => void;
 }) {
   const [fields, setFields] = useState(page.fields);
@@ -419,6 +429,7 @@ function TodoEditor({
                     setFields({
                       ...fields,
                       instanceId: event.target.value,
+                      skills: undefined,
                       model: undefined,
                       reasoning: undefined,
                       cwd: '',
@@ -462,11 +473,22 @@ function TodoEditor({
                     const cwd = event.target.value;
                     if (cwd === browseFolder) {
                       void browse(fields, (folder) =>
-                        setFields({ ...fields, cwd: folder, browsed: true }),
+                        setFields({
+                          ...fields,
+                          cwd: folder,
+                          skills:
+                            folder === fields.cwd ? fields.skills : undefined,
+                          browsed: true,
+                        }),
                       );
                       return;
                     }
-                    setFields({ ...fields, cwd, browsed: undefined });
+                    setFields({
+                      ...fields,
+                      cwd,
+                      skills: undefined,
+                      browsed: undefined,
+                    });
                   }}
                 >
                   <option value="" disabled>
@@ -547,6 +569,22 @@ function TodoEditor({
             {reason && <p className="form-hint">{reason}</p>}
           </>
         )}
+        {!view || fields.skills?.length ? (
+          <TodoSkills
+            key={JSON.stringify([id, fields.cwd, fields.browsed])}
+            id={fields.id}
+            instanceId={fields.instanceId}
+            cwd={path || ''}
+            browsed={!!fields.browsed}
+            disabled={!id || !path || !!instance?.distro}
+            view={view}
+            selected={fields.skills ?? []}
+            onChange={(skills) => {
+              markDirty();
+              setFields({ ...fields, skills });
+            }}
+          />
+        ) : null}
         <label className="form-field">
           Prompt
           <textarea

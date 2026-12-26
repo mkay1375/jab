@@ -73,6 +73,7 @@ macro_rules! commands {
 commands!(
     board(()) -> board::Snapshot,
     todo(engine::TodoChange) -> board::Snapshot,
+    todo_skills(ipc::TodoSkills) -> Vec<ipc::Fields>,
     todo_detail(ipc::TodoId) -> ipc::TodoPrompt,
     mcp_settings(mcp::Settings) -> board::Snapshot,
     briefing_settings(briefing::Settings) -> board::Snapshot,
@@ -351,11 +352,12 @@ fn main() {
         .build(tauri::generate_context!());
     match result {
         Ok(app) => app.run(|_app, _event| {
+            if matches!(_event, tauri::RunEvent::Exit) {
+                platform::shutdown_helpers();
+            }
             #[cfg(target_os = "macos")]
-            match _event {
-                tauri::RunEvent::Reopen { .. } => show(_app),
-                tauri::RunEvent::Exit => platform::handoff::shutdown(),
-                _ => {}
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                show(_app);
             }
         }),
         Err(error) => {

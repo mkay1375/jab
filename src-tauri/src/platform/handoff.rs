@@ -1,31 +1,15 @@
 //! Only an explicit Todo send may create a thread. Keep this transport separate
 //! from the read-only discovery socket and don't accept arbitrary RPCs or URLs.
+#[cfg(test)]
+use super::helper::STOPPING;
+use super::helper::{check_project, identity, same_project, Helper};
 use super::*;
-use std::{
-    io::{self, BufRead, BufReader, Read, Write},
-    os::unix::{fs::MetadataExt, process::CommandExt},
-    process::{ChildStdin, ChildStdout, Stdio},
-    sync::{mpsc, Arc},
-    time::{Duration, Instant},
-};
-use wait_timeout::ChildExt;
-
-// A helper owns a read guard until its child is reaped. Normal quit waits
-// for the bounded operation to finish and prevents the next helper starting.
-static STOPPING: std::sync::RwLock<bool> = std::sync::RwLock::new(false);
-
-#[cfg(target_os = "macos")]
-pub fn shutdown() {
-    *STOPPING.write().unwrap_or_else(|e| e.into_inner()) = true;
-}
+use std::sync::Arc;
+#[cfg(test)]
+use std::time::Duration;
 
 pub(crate) fn default_profile() -> Option<PathBuf> {
     Some(env::home_dir()?.join("Library/Application Support/Codex"))
-}
-
-fn identity(path: &Path) -> Option<(u64, u64)> {
-    let m = fs::metadata(path).ok()?;
-    m.is_dir().then(|| (m.dev(), m.ino()))
 }
 
 pub(crate) fn desktop_identity(p: &Value, default: Option<&Path>) -> Option<(u64, u64)> {
@@ -70,30 +54,8 @@ fn check_profile_at(profiles: &[Value], profile: &Value, default: &Path) -> Resu
     Ok(())
 }
 
-fn check_project(profile: &Value, cwd: &str, browsed: bool) -> Result<()> {
-    directory(cwd).context("Check the selected project folder.")?;
-    if browsed {
-        return Ok(());
-    }
-    ensure!(
-        projects(profile)
-            .context("Cannot load this instance's Codex projects.")?
-            .as_array()
-            .is_some_and(|rows| rows.iter().any(|row| row["path"] == cwd)),
-        "Select a project saved in this Codex instance."
-    );
-    Ok(())
-}
-
 fn empty_page(page: &Value) -> bool {
     page["data"].as_array().is_some_and(Vec::is_empty) && page["nextCursor"].is_null()
-}
-
-fn same_project(cwd: &str, reported: &Value) -> bool {
-    let Some(path) = reported.as_str().filter(|path| absolute(path)) else {
-        return false;
-    };
-    path == cwd || identity(Path::new(cwd)).is_some_and(|id| identity(Path::new(path)) == Some(id))
 }
 
 fn inactive_thread(info: &Value, id: &str, cwd: &str) -> bool {
@@ -260,11 +222,11 @@ pub fn queue(
     cwd: &str,
     thread: &str,
     message_id: &str,
-    prompt: &str,
+    input: Vec<Value>,
     reserve: Reserve,
 ) -> Result<()> {
     let cli = verified_cli()?;
-    Helper::new(profile, cwd, &cli)?.queue(thread, message_id, prompt, reserve)
+    Helper::new(profile, cwd, &cli)?.queue(thread, message_id, input, reserve)
 }
 
 fn wake_link(thread: &str) -> Result<String> {
@@ -284,40 +246,7 @@ pub fn wake(profile: &Value, thread: &str) -> Result<()> {
     desktop::send_link(verified_target(profile)?, &link)
 }
 
-struct Helper {
-    command: Command,
-    timeout: Duration,
-}
-
 impl Helper {
-    fn new(profile: &Value, cwd: &str, binary: &Path) -> Result<Self> {
-        directory(cwd).context("Check the selected project folder.")?;
-        let mut command = Command::new(binary);
-        command
-            .args(["app-server", "--listen", "stdio://"])
-            .current_dir(cwd)
-            .env(
-                "CODEX_HOME",
-                home(profile).context("Check the selected Codex home.")?,
-            )
-            .env_remove("CODEX_SQLITE_HOME")
-            .env_remove("CODEX_THREAD_ID")
-            .env_remove("CODEX_INTERNAL_ORIGINATOR_OVERRIDE")
-            .env_remove("CODEX_APP_SERVER_USE_LOCAL_DAEMON")
-            .env_remove("CODEX_ELECTRON_USER_DATA_PATH")
-            .env_remove("CODEX_API_KEY")
-            .env_remove("OPENAI_API_KEY")
-            .env_remove("OPENAI_BASE_URL")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .process_group(0);
-        Ok(Self {
-            command,
-            timeout: Duration::from_secs(30),
-        })
-    }
-
     fn create(
         self,
         cwd: &str,
@@ -367,12 +296,18 @@ impl Helper {
         })
     }
 
-    fn queue(self, thread: &str, message_id: &str, prompt: &str, reserve: Reserve) -> Result<()> {
+    fn queue(
+        self,
+        thread: &str,
+        message_id: &str,
+        input: Vec<Value>,
+        reserve: Reserve,
+    ) -> Result<()> {
         // A server that has loaded the thread may drain its own queue and
         // interrupt the turn on exit. This helper never starts or resumes it.
         let params = json!({
             "threadId": thread_id(thread)?, "clientUserMessageId": message_id,
-            "input":[{"type":"text", "text":prompt}]
+            "input":input
         });
         self.run(move |client| {
             // A different client can have pending work before any turn or
@@ -398,123 +333,8 @@ impl Helper {
             Ok(())
         })
     }
-
-    fn run<T: Send + 'static>(
-        mut self,
-        exchange: impl FnOnce(&mut Client) -> Result<T> + Send + 'static,
-    ) -> Result<T> {
-        let stopping = STOPPING.read().unwrap_or_else(|e| e.into_inner());
-        ensure!(
-            !*stopping,
-            "JAB is quitting. Check this Todo after reopening."
-        );
-        let mut child = self
-            .command
-            .spawn()
-            .context("Cannot start the bundled Codex helper.")?;
-        let deadline = Instant::now() + self.timeout;
-        let mut client = Client {
-            input: child.stdin.take().unwrap(),
-            output: BufReader::new(child.stdout.take().unwrap().take(8 * 1024 * 1024)),
-            id: 0,
-        };
-        // One deadline covers blocked writes, notifications and shutdown.
-        // Return only after closing stdin and reaping the previous writer.
-        let (send, receive) = mpsc::channel();
-        std::thread::spawn(move || {
-            let result = client.initialize().and_then(|_| exchange(&mut client));
-            drop(client.input);
-            if result.is_ok() {
-                let _ = io::copy(&mut client.output, &mut io::sink());
-            }
-            let _ = send.send(result);
-        });
-        let result = receive
-            .recv_timeout(self.timeout)
-            .context("Codex timed out or disconnected.")
-            .and_then(|result| result);
-        if result.is_ok() {
-            if let Ok(Some(status)) =
-                child.wait_timeout(deadline.saturating_duration_since(Instant::now()))
-            {
-                ensure!(status.success(), "The Codex helper exited unsuccessfully.");
-                return result;
-            }
-        }
-        // SAFETY: this child leads a private process group and hasn't been
-        // reaped. Stop its children too if they are holding our pipes open.
-        unsafe {
-            libc::kill(-(child.id() as i32), libc::SIGKILL);
-        }
-        let _ = child.wait();
-        result?;
-        bail!("Codex did not exit in time.")
-    }
 }
 
 #[cfg(test)]
 #[path = "handoff/tests.rs"]
 mod tests;
-
-struct Client {
-    input: ChildStdin,
-    output: BufReader<io::Take<ChildStdout>>,
-    id: u64,
-}
-
-impl Client {
-    fn initialize(&mut self) -> Result<()> {
-        self.call(
-            "initialize",
-            json!({
-                "clientInfo":{"name":"jab","version":env!("CARGO_PKG_VERSION")},
-                "capabilities":{"experimentalApi":true}
-            }),
-        )?;
-        writeln!(self.input, "{}", json!({"method":"initialized"}))?;
-        Ok(())
-    }
-
-    fn call(&mut self, method: &str, params: impl serde::Serialize) -> Result<Value> {
-        self.id += 1;
-        let params = serde_json::to_value(params)?;
-        writeln!(
-            self.input,
-            "{}",
-            json!({"method":method, "id":self.id, "params":params})
-        )?;
-        let mut line = String::new();
-        loop {
-            line.clear();
-            self.output
-                .read_line(&mut line)
-                .context("Cannot read the Codex response.")?;
-            ensure!(line.ends_with('\n'), "Missing or oversized Codex response.");
-            let packet: Value = serde_json::from_str(&line).context("Invalid Codex response.")?;
-            if packet.get("method").is_some() {
-                ensure!(
-                    packet.get("id").is_none(),
-                    "Codex requires interaction. Check the selected instance in Desktop."
-                );
-                continue;
-            }
-            // Never propagate RPC diagnostics or stderr. They can contain the prompt.
-            ensure!(packet["id"] == self.id, "Unexpected Codex response.");
-            if method == "thread/queue/list" && packet["error"]["code"] == -32603 {
-                if let Some(id) = params["threadId"].as_str() {
-                    if packet["error"]["message"] == format!("failed to read thread: invalid thread-store request: no rollout found for thread id {id}") {
-                        return Err(MissingTodoThread.into());
-                    }
-                }
-            }
-            ensure!(
-                packet["error"].is_null(),
-                "Codex rejected {method}. Check the Desktop version and sign-in."
-            );
-            return packet
-                .get("result")
-                .cloned()
-                .context("Missing Codex result.");
-        }
-    }
-}

@@ -14,7 +14,13 @@ macro_rules! record {
 }
 record!(Url { url: String });
 record!(TodoId { id: String });
-record!(TodoPrompt { prompt: String });
+record!(TodoPrompt { prompt: String, skills: Vec<crate::board::drafts::Skill> });
+record!(TodoSkills {
+    id: String,
+    instance_id: String,
+    cwd: String,
+    browsed: bool
+});
 record!(Pull {url:Option<String>});
 record!(Note { note: String });
 record!(Title { title: String });

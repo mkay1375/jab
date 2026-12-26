@@ -1,5 +1,7 @@
 use super::Settings;
 use crate::platform;
+#[cfg(test)]
+use crate::platform::executable::npm_command;
 use anyhow::{bail, ensure, Context, Result};
 use serde_json::Value;
 use std::{
@@ -86,26 +88,6 @@ fn banner_model(stderr: &mut fs::File) -> Option<String> {
     valid_model(model).then(|| model.to_owned())
 }
 
-// A global npm install on Windows normally exposes only a .cmd shim.
-// Run its fixed JS entry with Node so no path or argument goes through cmd.exe.
-#[cfg(any(windows, test))]
-fn npm_command(dirs: &[std::path::PathBuf]) -> Option<Command> {
-    let dir = dirs.iter().find(|dir| {
-        dir.is_absolute()
-            && dir.join("codex.cmd").is_file()
-            && dir
-                .join("node_modules/@openai/codex/bin/codex.js")
-                .is_file()
-    })?;
-    let node = std::iter::once(dir)
-        .chain(dirs)
-        .map(|p| p.join("node.exe"))
-        .find(|path| path.is_absolute() && path.is_file())?;
-    let mut command = Command::new(node);
-    command.arg(dir.join("node_modules/@openai/codex/bin/codex.js"));
-    Some(command)
-}
-
 #[derive(Debug)]
 struct LaunchError;
 
@@ -113,15 +95,6 @@ impl std::fmt::Display for LaunchError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Could not start the Codex CLI.")
     }
-}
-
-fn standalone_command() -> Option<Command> {
-    let command = platform::executable("codex").map(Command::new);
-    #[cfg(windows)]
-    let command = command.or_else(|| {
-        npm_command(&std::env::split_paths(&std::env::var_os("PATH")?).collect::<Vec<_>>())
-    });
-    command
 }
 
 // Desktop's cached models can require a newer CLI than the standalone install.
@@ -147,16 +120,20 @@ pub(super) fn run(home: &str, cfg: &Settings, stage: Stage, snapshot: &Value) ->
     let bundled = platform::handoff::verified_cli().ok();
     #[cfg(not(target_os = "macos"))]
     let bundled = None;
-    run_with_fallback(bundled, standalone_command, |command| {
-        execute(
-            command,
-            Path::new(home),
-            cfg,
-            stage,
-            snapshot,
-            Duration::from_secs(180),
-        )
-    })
+    run_with_fallback(
+        bundled,
+        platform::executable::standalone_command,
+        |command| {
+            execute(
+                command,
+                Path::new(home),
+                cfg,
+                stage,
+                snapshot,
+                Duration::from_secs(180),
+            )
+        },
+    )
 }
 
 fn execute(

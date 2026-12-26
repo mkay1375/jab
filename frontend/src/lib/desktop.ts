@@ -5,6 +5,7 @@ export const desktop = isTauri();
 const commands: Record<string, string> = {
   board: 'board',
   todo: 'todo',
+  'todo/skills': 'todo_skills',
   'todo/detail': 'todo_detail',
   columns: 'columns',
   tag: 'tag',
