@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
+import { preferenceStorage } from '../../../public/preferences.js';
 import { post, request } from '../lib/api.ts';
 import { desktop } from '../lib/desktop.ts';
 import { useNativeDialog } from '../lib/native-dialog.ts';
@@ -40,6 +41,39 @@ type Fields = Pick<
   prompt: string;
   skills?: Skill[];
 };
+
+const defaultsKey = 'jab-todo-defaults';
+
+function todoDefaults(
+  instances: Instance[],
+  selected?: Instance,
+  cwd?: string | null,
+) {
+  let saved: Partial<Fields> | undefined;
+  try {
+    saved = JSON.parse(preferenceStorage.getItem(defaultsKey) || 'null');
+  } catch {
+    // Ignore damaged preferences.
+  }
+  const instance =
+    selected ||
+    instances.find((i) => i.enabled && i.id === saved?.instanceId) ||
+    instances.find((i) => i.enabled);
+  const instanceId = instance?.id || '';
+  const project = selected && cwd;
+  if (!saved || !instanceId || instanceId !== saved.instanceId)
+    return { instanceId, cwd: project || '' };
+  return {
+    instanceId,
+    cwd: project || (typeof saved.cwd === 'string' ? saved.cwd : ''),
+    model: typeof saved.model === 'string' ? saved.model : undefined,
+    reasoning:
+      typeof saved.reasoning === 'string' &&
+      Object.hasOwn(reasoningLabels, saved.reasoning)
+        ? saved.reasoning
+        : undefined,
+  };
+}
 
 type Page =
   | { kind: 'new' | 'edit' | 'view'; fields: Fields }
@@ -219,9 +253,7 @@ export function useTodos({
         title: '',
         note: '',
         prompt: '',
-        instanceId:
-          selected?.id || board.instances.find((i) => i.enabled)?.id || '',
-        cwd: selected && cwd ? cwd : '',
+        ...todoDefaults(board.instances, selected, cwd),
       },
     });
   }
@@ -326,6 +358,21 @@ export function useTodos({
                       post({ action: 'save', ...fields }),
                     ),
                   );
+                  if (page.kind === 'new') {
+                    // Folder picker grants belong to one Todo. Restore only catalog paths.
+                    const { instanceId, cwd, model, reasoning } = fields;
+                    try {
+                      preferenceStorage.setItem(
+                        defaultsKey,
+                        JSON.stringify({ instanceId, cwd, model, reasoning }),
+                      );
+                      await preferenceStorage.whenSaved();
+                    } catch {
+                      notify(
+                        'Todo saved, but JAB could not remember your choices.',
+                      );
+                    }
+                  }
                   back();
                 })
               }
