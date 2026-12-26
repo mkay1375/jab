@@ -106,3 +106,74 @@
   color: var(--muted);
   font-weight: 400;
 }
+.todo-skills {
+  margin-bottom: 16px;
+}
+.skill-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.skill-bar .skill-chip,
+.skill-bar span {
+  color: var(--accent);
+  background: var(--tint);
+  border: 0;
+  border-radius: 6px;
+  padding: 5px 9px;
+  white-space: normal;
+  min-width: 0;
+  height: auto;
+  font-size: 13px;
+}
+.skill-panel {
+  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 10px;
+  font-size: 13px;
+}
+.skill-panel input[type='search'] {
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+.skill-panel input:focus-visible {
+  outline: 2px solid var(--accent);
+}
+.skill-list {
+  margin-top: 6px;
+  max-height: min(185px, 28vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.skill-list label {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  cursor: pointer;
+  padding: 7px;
+  border-radius: 6px;
+  line-height: 1.45;
+}
+.skill-list label:hover {
+  background: var(--hover);
+}
+.skill-list label:has(:checked) {
+  background: var(--tint);
+}
+.skill-list input {
+  accent-color: var(--accent);
+  margin: 3px 0;
+  flex-shrink: 0;
+}
+.skill-list small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+}

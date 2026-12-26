@@ -27,6 +27,8 @@ pub(crate) enum TodoChange {
         cwd: String,
         #[serde(default)]
         browsed: bool,
+        #[serde(default)]
+        skills: Vec<drafts::Skill>,
         prompt: String,
         #[serde(default)]
         note: String,
@@ -59,16 +61,18 @@ enum Operation {
 // The only native operations permitted by this flow. In tests these are
 // substituted with deterministic functions that never access live profiles.
 pub(super) struct Handoff {
+    skills: fn(&Value, &str, bool) -> Result<Vec<Value>>,
     prepare: fn(&[Value], &Value, &str, bool) -> Result<()>,
     require_empty: fn(&Value, &str, &str) -> Result<()>,
     prepare_wake: fn(&[Value], &Value) -> Result<()>,
     create: fn(&Value, &str, &str, &str, &str, handoff::Created) -> Result<String>,
-    queue: fn(&Value, &str, &str, &str, &str, handoff::Reserve) -> Result<()>,
+    queue: fn(&Value, &str, &str, &str, Vec<Value>, handoff::Reserve) -> Result<()>,
     wake: fn(&Value, &str) -> Result<()>,
     open: fn(&Value, &str) -> Result<()>,
 }
 
 pub(super) const DESKTOP: Handoff = Handoff {
+    skills: platform::skills,
     prepare: handoff::prepare,
     prepare_wake: handoff::prepare_wake,
     require_empty: handoff::require_empty,
@@ -80,6 +84,24 @@ pub(super) const DESKTOP: Handoff = Handoff {
 
 fn valid(s: &str, max: usize) -> bool {
     !s.contains('\0') && s.encode_utf16().count() <= max
+}
+
+pub(super) fn check_folder(b: &Board, id: &str, p: &Value, cwd: &str) -> Result<()> {
+    let picked = drafts::PickedFolder::new(id, p, cwd);
+    let unchanged = Draft::load(b, id)?.is_some_and(|d| {
+        d.browsed
+            && p["id"] == d.instance_id
+            && d.cwd == cwd
+            && d.target == picked.target
+            && d.project == picked.project
+    });
+    ensure!(
+        p["distro"].is_null()
+            && Path::new(cwd).is_dir()
+            && (unchanged || b.picked_folder.as_ref() == Some(&picked)),
+        "Select this folder again with Browse folder."
+    );
+    Ok(())
 }
 
 impl Engine {
@@ -94,6 +116,7 @@ impl Engine {
                 reasoning,
                 cwd,
                 browsed,
+                skills,
                 prompt,
                 note,
             } => {
@@ -136,21 +159,21 @@ impl Engine {
                 );
                 let picked = drafts::PickedFolder::new(&id, p, &cwd);
                 if browsed {
-                    let unchanged = previous.is_some_and(|d| {
-                        d.browsed
-                            && d.instance_id == instance_id
-                            && d.cwd == cwd
-                            && d.target == picked.target
-                            && d.project == picked.project
-                    });
-                    ensure!(
-                        p["distro"].is_null()
-                            && Path::new(&cwd).is_dir()
-                            && (unchanged || b.picked_folder.as_ref() == Some(&picked)),
-                        "Select this folder again with Browse folder."
-                    );
+                    check_folder(&b, &id, p, &cwd)?;
                 }
+                ensure!(
+                    skills.len() <= 50
+                        && skills.iter().enumerate().all(|(i, s)| {
+                            !s.name.trim().is_empty()
+                                && valid(&s.name, 256)
+                                && valid(&s.path, 4096)
+                                && Path::new(&s.path).is_absolute()
+                                && !skills[..i].iter().any(|other| other.path == s.path)
+                        }),
+                    "Invalid Todo skills."
+                );
                 Draft {
+                    skills,
                     browsed,
                     id,
                     title: title.into(),
@@ -269,6 +292,15 @@ impl Engine {
         let result = (|| -> Result<()> {
             let thread = if let Some(prompt) = prompt {
                 (desktop.prepare)(&profiles, &p, &d.cwd, d.browsed)?;
+                let mut input = vec![json!({"type":"text","text":prompt})];
+                if !d.skills.is_empty() {
+                    let available = (desktop.skills)(&p, &d.cwd, d.browsed)?;
+                    for skill in &d.skills {
+                        ensure!(available.iter().any(|s| s["name"] == skill.name && s["path"] == skill.path),
+                            "A selected skill is no longer available. Restore it or remove it from the draft.");
+                        input.push(json!({"type":"skill","name":skill.name,"path":skill.path}));
+                    }
+                }
                 d.profile(&self.lock())?;
                 let thread = if let Some(thread) = &d.thread_id {
                     thread.clone()
@@ -315,7 +347,7 @@ impl Engine {
                     created.error = None;
                     created.persist(&b)
                 });
-                (desktop.queue)(&p, &d.cwd, &thread, &d.id, &prompt, reserve)?;
+                (desktop.queue)(&p, &d.cwd, &thread, &d.id, input, reserve)?;
                 queued = true;
                 // A restart while waking Desktop must retain the receipt.
                 let b = self.lock();

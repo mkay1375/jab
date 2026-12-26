@@ -73,6 +73,7 @@ macro_rules! commands {
 commands!(
     board(()) -> board::Snapshot,
     todo(engine::TodoChange) -> board::Snapshot,
+    todo_skills(ipc::TodoSkills) -> Vec<ipc::Fields>,
     todo_detail(ipc::TodoId) -> ipc::TodoPrompt,
     mcp_settings(mcp::Settings) -> board::Snapshot,
     briefing_settings(briefing::Settings) -> board::Snapshot,

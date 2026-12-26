@@ -2,6 +2,7 @@
 use std::{
     env,
     path::{Path, PathBuf},
+    process::Command,
 };
 
 #[cfg(windows)]
@@ -94,6 +95,35 @@ pub fn executable(name: &str) -> Option<PathBuf> {
     env::split_paths(&env::var_os("PATH")?)
         .map(|p| p.join(&file))
         .find(|p| usable(p))
+}
+
+// A global npm install on Windows normally exposes only a .cmd shim.
+// Run its fixed JS entry with Node so no path or argument goes through cmd.exe.
+#[cfg(any(windows, test))]
+pub(crate) fn npm_command(dirs: &[std::path::PathBuf]) -> Option<Command> {
+    let dir = dirs.iter().find(|dir| {
+        dir.is_absolute()
+            && dir.join("codex.cmd").is_file()
+            && dir
+                .join("node_modules/@openai/codex/bin/codex.js")
+                .is_file()
+    })?;
+    let node = std::iter::once(dir)
+        .chain(dirs)
+        .map(|p| p.join("node.exe"))
+        .find(|path| path.is_absolute() && path.is_file())?;
+    let mut command = Command::new(node);
+    command.arg(dir.join("node_modules/@openai/codex/bin/codex.js"));
+    Some(command)
+}
+
+pub(crate) fn standalone_command() -> Option<Command> {
+    let command = executable("codex").map(Command::new);
+    #[cfg(windows)]
+    let command = command.or_else(|| {
+        npm_command(&std::env::split_paths(&std::env::var_os("PATH")?).collect::<Vec<_>>())
+    });
+    command
 }
 
 #[cfg(test)]

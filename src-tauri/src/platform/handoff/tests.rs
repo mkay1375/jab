@@ -12,6 +12,43 @@ fn stub(dir: &Path, script: &str) -> Result<PathBuf> {
 }
 
 #[test]
+fn list_enabled_skills_for_selected_project() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let cwd = root.to_str().unwrap();
+    let bin = stub(
+        &root,
+        r#"
+while IFS= read -r msg; do
+    case "$msg" in
+      *'"method":"initialize"'*) echo '{"id":1,"result":{}}';;
+      *'"method":"initialized"'*) ;;
+      *'"method":"skills/list"'*) echo "$RESULT";;
+      *) exit 12;;
+    esac
+done
+"#,
+    )?;
+    let mut helper = Helper::new(&json!({"home":cwd,"enabled":true}), cwd, &bin)?;
+    helper.command.env(
+        "RESULT",
+        json!({"id":2,"result":{"data":[
+            {"cwd":"/other","skills":[]},
+            {"cwd":cwd,"skills":[
+                {"name":"demo","path":"/demo/SKILL.md","enabled":true,"description":"Review"},
+                {"name":"off","path":"/off/SKILL.md","enabled":false}
+            ]}
+        ]}})
+        .to_string(),
+    );
+    assert_eq!(
+        helper.skills(cwd)?,
+        vec![json!({"name":"demo","path":"/demo/SKILL.md","description":"Review"})]
+    );
+    Ok(())
+}
+
+#[test]
 fn separate_helpers_exit_between_creation_queue_and_wake() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let root = dir.path().canonicalize()?;
@@ -68,7 +105,12 @@ echo "$$" >> "$CODEX_HOME/finished"
             )?,
             THREAD
         );
-        Helper::new(&p, cwd, &bin)?.queue(THREAD, "test-id", PROMPT, Box::new(|| Ok(())))?;
+        Helper::new(&p, cwd, &bin)?.queue(
+            THREAD,
+            "test-id",
+            vec![json!({"type":"text","text":PROMPT})],
+            Box::new(|| Ok(())),
+        )?;
         let pids = fs::read_to_string(home.join("pids"))?;
         assert_eq!(pids, fs::read_to_string(home.join("finished"))?);
         assert_eq!(pids.lines().collect::<HashSet<_>>().len(), 2);
@@ -234,7 +276,12 @@ read -r msg
         );
         let bin = stub(dir.path(), &script)?;
         let failure = Helper::new(&p, dir.path().to_str().unwrap(), &bin)?
-            .queue(THREAD, "demo", "private prompt", Box::new(|| Ok(())))
+            .queue(
+                THREAD,
+                "demo",
+                vec![json!({"type":"text","text":"private prompt"})],
+                Box::new(|| Ok(())),
+            )
             .unwrap_err();
         assert!(!failure.to_string().contains("private prompt"));
     }
@@ -253,7 +300,7 @@ fn stalled_helper_is_killed_and_reaped() -> Result<()> {
         .queue(
             THREAD,
             "demo",
-            PROMPT,
+            vec![json!({"type":"text","text":PROMPT})],
             Box::new(|| panic!("no initialization response")),
         )
         .unwrap_err();
@@ -424,7 +471,7 @@ echo '{{"id":2,"result":{response}}}'"#
             .queue(
                 THREAD,
                 "demo",
-                PROMPT,
+                vec![json!({"type":"text","text":PROMPT})],
                 Box::new(move || {
                     flag.store(true, std::sync::atomic::Ordering::SeqCst);
                     Ok(())
@@ -475,7 +522,12 @@ echo '{reply}'"#
             ),
         )?;
         let err = Helper::new(&profile, dir.path().to_str().unwrap(), &bin)?
-            .queue(THREAD, "demo", PROMPT, Box::new(|| panic!("must not send")))
+            .queue(
+                THREAD,
+                "demo",
+                vec![json!({"type":"text","text":PROMPT})],
+                Box::new(|| panic!("must not send")),
+            )
             .unwrap_err();
         assert_eq!(err.is::<MissingTodoThread>(), missing);
         assert!(!err.to_string().contains(id));
