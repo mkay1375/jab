@@ -243,8 +243,6 @@ export function useTodos({
             target.value === browseFolder
           )
             return;
-          if (target instanceof HTMLInputElement && target.type === 'search')
-            return;
           dirty.current = true;
         }}
       >
@@ -569,36 +567,21 @@ function TodoEditor({
             {reason && <p className="form-hint">{reason}</p>}
           </>
         )}
-        {!view || fields.skills?.length ? (
-          <TodoSkills
-            key={JSON.stringify([id, fields.cwd, fields.browsed])}
-            id={fields.id}
-            instanceId={fields.instanceId}
-            cwd={path || ''}
-            browsed={!!fields.browsed}
-            disabled={!id || !path || !!instance?.distro}
-            view={view}
-            selected={fields.skills ?? []}
-            onChange={(skills) => {
-              markDirty();
-              setFields({ ...fields, skills });
-            }}
-          />
-        ) : null}
-        <label className="form-field">
-          Prompt
-          <textarea
-            readOnly={view}
-            rows={5}
-            maxLength={32000}
-            value={fields.prompt}
-            onChange={(event) =>
-              setFields({ ...fields, prompt: event.target.value })
-            }
-            dir="auto"
-            placeholder="Describe the task for Codex…"
-          />
-        </label>
+        <TodoSkills
+          key={JSON.stringify([id, fields.cwd, fields.browsed])}
+          id={fields.id}
+          instanceId={fields.instanceId}
+          cwd={path || ''}
+          browsed={!!fields.browsed}
+          disabled={!id || !path || !!instance?.distro}
+          view={view}
+          selected={fields.skills ?? []}
+          prompt={fields.prompt}
+          onChange={(prompt, skills) => {
+            markDirty();
+            setFields({ ...fields, prompt, skills });
+          }}
+        />
         <label className="form-field">
           Note
           <textarea
