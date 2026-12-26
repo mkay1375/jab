@@ -97,6 +97,7 @@ afterEach(async () => {
   container.remove();
   platform.desktop = false;
   platform.os = 'macos';
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.clearAllMocks();
 });
@@ -222,6 +223,54 @@ it('submits the saved ID once and shows a recoverable launch failure', async () 
     failed.error,
   );
   expect(button('Edit Todo')!.disabled).toBe(false);
+});
+
+it('keeps Starting steady while a newly queued chat joins the board', async () => {
+  vi.useFakeTimers();
+  const queued = {
+    ...todo,
+    status: 'queued' as const,
+    openUrl: 'codex://threads/test',
+  };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => Response.json({ drafts: [queued] })),
+  );
+  await render();
+  await click('Start in Codex');
+  await render(queued);
+  expect(button('Starting…')!.disabled).toBe(true);
+  expect(button('Open in Codex')).toBeUndefined();
+  expect(container.textContent).not.toContain('Queued');
+  act(() => {
+    vi.advanceTimersByTime(2000);
+  });
+  await render({ ...queued });
+  act(() => {
+    vi.advanceTimersByTime(499);
+  });
+  expect(button('Retry wake')).toBeUndefined();
+  act(() => {
+    vi.advanceTimersByTime(1);
+  });
+  expect(button('Retry wake')!.disabled).toBe(false);
+  expect(button('Open in Codex')).toBeDefined();
+  expect(container.textContent).toContain('Queued');
+});
+
+it('shows a wake failure immediately during the queue delay', async () => {
+  const queued = {
+    ...todo,
+    status: 'queued' as const,
+    openUrl: 'codex://threads/test',
+  };
+  await render({ ...todo, status: 'sending' });
+  await render(queued);
+  await render({ ...queued, error: 'Wake failed.' });
+  expect(container.querySelector('[role=alert]')!.textContent).toBe(
+    'Wake failed.',
+  );
+  expect(button('Retry wake')!.disabled).toBe(false);
 });
 
 it('can queue the prompt in a created but unsent chat', async () => {

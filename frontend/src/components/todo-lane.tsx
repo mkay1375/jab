@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { StickyNote, Trash2 } from 'lucide-react';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
@@ -39,7 +40,21 @@ function DraftCard({
   const reason = unavailable(instance, supported);
   const draft = todo.status === 'draft';
   const created = todo.status === 'created';
-  const sending = todo.status === 'sending';
+  const queued = todo.status === 'queued';
+  // Restored queues are actionable immediately. A fresh queue often disappears
+  // on the next board refresh as Codex starts the chat.
+  const [showQueue, setShowQueue] = useState(queued);
+  useEffect(() => {
+    if (!queued || todo.error) {
+      setShowQueue(queued);
+      return;
+    }
+    if (showQueue) return;
+    const timer = window.setTimeout(() => setShowQueue(true), 2500);
+    return () => window.clearTimeout(timer);
+  }, [queued, showQueue, todo.error]);
+  const sending =
+    todo.status === 'sending' || (queued && !showQueue && !todo.error);
   const inspect = draft ? 'Edit Todo' : 'View Todo';
 
   const name = instance ? destination(instance, instances) : 'Removed instance';
@@ -105,7 +120,7 @@ function DraftCard({
             Draft{todo.savedAt ? ' · ' + formatTimeAgo(todo.savedAt, now) : ''}
           </span>
         )}
-        {todo.openUrl && !draft && !reason && (
+        {todo.openUrl && !draft && !sending && !reason && (
           <Button
             disabled={busy}
             onClick={onOpen}
@@ -150,7 +165,7 @@ function DraftCard({
           chat.
         </p>
       )}
-      {todo.status === 'queued' && (
+      {queued && !sending && (
         <p role="status">
           Queued. The chat will appear on the board when Codex starts.
         </p>
