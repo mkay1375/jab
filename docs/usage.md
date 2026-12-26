@@ -2,13 +2,17 @@
 
 JAB keeps the board on this computer. On Mac and Windows, closing hides the window when the tray is available. Use the tray to reopen JAB, quit or enable **Open at Login**. On Linux or without a tray, closing quits. Open **Board settings → Codex instances** to check available integrations.
 
+### Windows desktop links
+
+With the Microsoft Store version of Codex installed, JAB opens chats and projects for the default Windows home (`%USERPROFILE%\.codex`). Restart JAB after installing Codex. Click a linked task to open its chat or select a project to start a new chat in that folder. Windows opens the app in its current account. JAB cannot switch accounts.
+
+For Business, custom homes, WSL and Linux, tasks open in details and projects open in a terminal. WSL requires Windows Terminal.
+
 ### Windows Subsystem for Linux
 
 Select **List WSL distributions** and add a distribution. Leave Linux Codex home blank for the distro user's `~/.codex`, or enter an absolute Linux path. Save to start syncing. This can start a stopped distribution. Set up Codex and optional GitHub CLI credentials inside each distribution. Disable Sync to stop polling. If the cached data is stale, check the distro name, Linux permissions and profile path. Restore the bundled helper by reinstalling the matching package. JAB retries automatically. Keep the original instance to retain its task associations.
 
 ![Synthetic Windows capabilities and WSL selection](images/windows-instances.png)
-
-On Windows and Linux, task clicks open details. Saved projects without a targeted desktop link open in a terminal, with Windows Terminal required for WSL. Project paths are checked against the selected profile before launch. Start chats in Codex itself.
 
 To receive alerts, open **Board settings → General**, turn on **Desktop notifications** and save. Notifications are off by default. They omit conversation titles, paths and messages. If alerts do not appear, check System Settings → Notifications.
 
@@ -83,7 +87,7 @@ Existing reports remain readable without a migration. The latest matching legacy
 
 ## Opening chats and projects
 
-On macOS, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **General → Card and list clicks** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
+On macOS and supported Windows instances, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **General → Card and list clicks** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
 
 The General tab previews appearance changes immediately. Switch tabs to edit more settings before saving. Dots mark tabs with unsaved edits. Cancel restores the saved appearance.
 
