@@ -21,7 +21,27 @@ pub(super) fn eligible(profile: &Value) -> bool {
         })
 }
 
-fn supports_links() -> Result<bool> {
+// Resolve the CLI from the same Store package that receives the wake link.
+// Never let PATH or a project-local executable select the prompt recipient.
+pub(crate) fn verified_cli() -> Result<PathBuf> {
+    use windows::{ApplicationModel::PackageSignatureKind, Management::Deployment::PackageManager};
+    let packages = PackageManager::new()?
+        .FindPackagesByUserSecurityIdPackageFamilyName(&HSTRING::new(), &HSTRING::from(PACKAGE))?;
+    for package in packages {
+        if package.SignatureKind()? == PackageSignatureKind::Store
+            && !package.IsDevelopmentMode()?
+        {
+            let cli = PathBuf::from(package.InstalledPath()?.to_os_string())
+                .join("app/resources/codex.exe");
+            if cli.is_file() {
+                return Ok(cli);
+            }
+        }
+    }
+    bail!("Install or update Codex Desktop from the Microsoft Store and restart JAB.")
+}
+
+pub(super) fn supports_links() -> Result<bool> {
     let uri = Uri::CreateUri(&HSTRING::from("codex://new"))?;
     let status = Launcher::QueryUriSupportWithPackageFamilyNameAsync(
         &uri,

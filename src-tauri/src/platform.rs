@@ -23,6 +23,8 @@ impl std::error::Error for MissingTodoThread {}
 pub(crate) mod executable;
 mod helper;
 pub use executable::executable;
+#[cfg(windows)]
+pub(crate) use helper::identity;
 pub use helper::{shutdown as shutdown_helpers, skills};
 #[cfg(target_os = "macos")]
 mod desktop;
@@ -31,16 +33,16 @@ mod process_args;
 #[cfg(windows)]
 mod windows_links;
 // Linux tests exercise the Unix helper protocol with stub executables.
-// The public handoff API stays unavailable outside macOS.
-#[cfg(any(target_os = "macos", all(test, unix)))]
+#[cfg(any(target_os = "macos", windows, all(test, unix)))]
 #[path = "platform/handoff.rs"]
-pub mod mac_handoff;
-#[cfg(target_os = "macos")]
-pub use mac_handoff as handoff;
-#[cfg(not(target_os = "macos"))]
+pub mod desktop_handoff;
+#[cfg(any(target_os = "macos", windows))]
+pub use desktop_handoff as handoff;
+#[cfg(not(any(target_os = "macos", windows)))]
 pub mod handoff {
     use super::*;
-    const UNAVAILABLE: &str = "Sending Todos requires a local Codex Desktop profile on macOS.";
+    const UNAVAILABLE: &str =
+        "Sending Todos requires a local Codex Desktop profile on macOS or Windows.";
     pub fn prepare(_: &[Value], _: &Value, _: &str, _: bool) -> Result<()> {
         bail!(UNAVAILABLE)
     }
@@ -262,7 +264,25 @@ pub fn validate_profiles(previous: &[Value], input: &Value) -> Result<Value> {
 }
 
 pub fn public_profiles(profiles: &[Value]) -> Value {
-    Value::Array(profiles.iter().map(|p|json!({"id":p["id"],"name":p["name"],"enabled":p["enabled"],"home":p["home"],"distro":p["distro"],"profile":p["profile"],"socket":p["socket"],"custom":p["custom"]==true})).collect())
+    Value::Array(
+        profiles
+            .iter()
+            .map(|p| {
+                let public = json!({
+                    "id":p["id"], "name":p["name"], "enabled":p["enabled"],
+                    "home":p["home"], "distro":p["distro"], "profile":p["profile"],
+                    "socket":p["socket"], "custom":p["custom"]==true
+                });
+                #[cfg(windows)]
+                let public = {
+                    let mut row = public;
+                    row["todoEligible"] = json!(windows_links::eligible(p));
+                    row
+                };
+                public
+            })
+            .collect(),
+    )
 }
 
 fn base(p: &Value) -> Option<String> {
@@ -434,7 +454,11 @@ pub fn capabilities() -> Value {
         desktop::bundle().is_ok(),
     );
     #[cfg(not(target_os = "macos"))]
-    let (terminal, desktop) = (terminal_program(executable).map(|t| t.0), false);
+    let terminal = terminal_program(executable).map(|t| t.0);
+    #[cfg(not(any(windows, target_os = "macos")))]
+    let desktop = false;
+    #[cfg(windows)]
+    let desktop = windows_links::available() && windows_links::verified_cli().is_ok();
     json!({"terminal":terminal,"desktop":desktop,"notifications":crate::notifications::available(),"wsl":cfg!(windows) && executable("wsl").is_some(),"wslTerminal":cfg!(windows) && executable("wt").is_some(),"os":env::consts::OS,"socket":cfg!(unix)})
 }
 

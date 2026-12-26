@@ -12,6 +12,7 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
   snapshot.todos = [
     { id: 'legacy', title: 'Private draft', status: 'uncertain' },
   ];
+  snapshot.instances[0].todoEligible = true;
   snapshot.drafts = [
     {
       id: '00000000-0000-4000-8000-000000000001',
@@ -108,7 +109,7 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
   await expect(todos).toContainText('Update the shortcuts');
   await expect(todos).not.toContainText('Private draft');
   await expect(
-    todos.getByText(/requires Codex Desktop on macOS/),
+    todos.getByText(/Install or update Codex Desktop from the Microsoft Store/),
   ).toBeVisible();
   await expect(
     todos.getByRole('button', { name: 'Start in Codex' }),

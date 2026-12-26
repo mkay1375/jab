@@ -292,6 +292,10 @@ fn windows_links_only_target_the_default_native_home() {
     for key in ["personal", "local"] {
         let p = json!({"id":key,"enabled":true,"home":home});
         assert!(windows_links::eligible(&p));
+        assert_eq!(
+            public_profiles(std::slice::from_ref(&p))[0]["todoEligible"],
+            true
+        );
         let profiles = std::slice::from_ref(&p);
         let chat = desktop_chat_link(&p, id);
         let project = desktop_project_link(&p, folder.to_str().unwrap());
@@ -320,9 +324,58 @@ fn windows_links_only_target_the_default_native_home() {
             let mut other = p.clone();
             other[field] = value;
             assert!(!windows_links::eligible(&other));
+            assert_eq!(
+                public_profiles(std::slice::from_ref(&other))[0]["todoEligible"],
+                false
+            );
+            assert!(handoff::prepare_wake(std::slice::from_ref(&other), &other).is_err());
             assert!(chat_link(&other, id).is_null());
             assert!(project_link(&other, folder.to_str().unwrap()).is_null());
             assert!(open(&[other], chat.as_str().unwrap()).is_err());
         }
     }
+}
+
+#[cfg(windows)]
+#[test]
+#[ignore = "requires Store Codex Desktop, creates a temporary offline chat without waking it"]
+fn windows_bundled_todo() -> Result<()> {
+    ensure!(
+        windows_links::supports_links()?,
+        "Missing packaged link handler"
+    );
+    let home = tempfile::tempdir()?;
+    let project = tempfile::tempdir()?;
+    let cwd = project.path().to_str().unwrap();
+    let profile = json!({"id":"demo","home":home.path(),"enabled":true});
+    skills(&profile, cwd, true)?;
+    let id = handoff::create(
+        &profile,
+        cwd,
+        "Synthetic Todo",
+        "",
+        "",
+        std::sync::Arc::new(|_| Ok(())),
+    )?;
+    handoff::require_empty(&profile, cwd, &id)?;
+    let input = vec![json!({"type":"text","text":"Synthetic prompt"})];
+    handoff::queue(
+        &profile,
+        cwd,
+        &id,
+        &Uuid::new_v4().to_string(),
+        input.clone(),
+        Box::new(|| Ok(())),
+    )?;
+    let duplicate = handoff::queue(
+        &profile,
+        cwd,
+        &id,
+        &Uuid::new_v4().to_string(),
+        input,
+        Box::new(|| panic!("must not queue twice")),
+    )
+    .unwrap_err();
+    assert!(duplicate.to_string().contains("empty queue"));
+    Ok(())
 }
