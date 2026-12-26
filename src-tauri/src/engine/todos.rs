@@ -58,11 +58,24 @@ enum Operation {
     Open,
 }
 
+fn initial_title(prompt: &str) -> String {
+    let words = prompt
+        .split_whitespace()
+        .take(7)
+        .collect::<Vec<_>>()
+        .join(" ");
+    use unicode_segmentation::UnicodeSegmentation;
+    let title = words.graphemes(true).take(60).collect::<String>();
+    // A single grapheme can exceed the normal title limit.
+    title.chars().take(120).collect()
+}
+
 type Queue = fn(&Value, &str, &str, &str, Vec<Value>, handoff::Reserve) -> Result<()>;
 
 // The only native operations permitted by this flow. In tests these are
 // substituted with deterministic functions that never access live profiles.
 pub(super) struct Handoff {
+    improve_title: fn(Arc<Engine>, Draft, String, String, String),
     skills: fn(&Value, &str, bool) -> Result<Vec<Value>>,
     prepare: fn(&[Value], &Value, &str, bool) -> Result<()>,
     require_empty: fn(&Value, &str, &str) -> Result<()>,
@@ -74,6 +87,10 @@ pub(super) struct Handoff {
 }
 
 pub(super) const DESKTOP: Handoff = Handoff {
+    #[cfg(any(target_os = "macos", windows))]
+    improve_title,
+    #[cfg(not(any(target_os = "macos", windows)))]
+    improve_title: |_, _, _, _, _| {},
     skills: platform::skills,
     prepare: handoff::prepare,
     prepare_wake: handoff::prepare_wake,
@@ -291,6 +308,7 @@ impl Engine {
         self.publish(&mut b);
         drop(b);
         let mut queued = false;
+        let mut suggestion = None;
         let result = (|| -> Result<()> {
             let thread = if let Some(prompt) = prompt {
                 (desktop.prepare)(&profiles, &p, &d.cwd, d.browsed)?;
@@ -304,6 +322,11 @@ impl Engine {
                     }
                 }
                 d.profile(&self.lock())?;
+                let title = if d.title.is_empty() {
+                    initial_title(&prompt)
+                } else {
+                    d.title.clone()
+                };
                 let thread = if let Some(thread) = &d.thread_id {
                     thread.clone()
                 } else {
@@ -312,7 +335,7 @@ impl Engine {
                     (desktop.create)(
                         &p,
                         &d.cwd,
-                        &d.title,
+                        &title,
                         &d.model,
                         &d.reasoning,
                         Arc::new(move |thread| engine.record_thread(&key, attempt, thread)),
@@ -356,6 +379,9 @@ impl Engine {
                 let mut delivered = Draft::find(&b, id)?;
                 delivered.status = Status::Queued;
                 delivered.persist(&b)?;
+                if d.title.is_empty() {
+                    suggestion = Some((thread.clone(), title, prompt.chars().take(1200).collect()));
+                }
                 thread
             } else {
                 (desktop.prepare_wake)(&profiles, &p)?;
@@ -400,8 +426,56 @@ impl Engine {
         self.publish(&mut b);
         self.refresh();
         saved?;
-        b.snapshot()
+        let snapshot = b.snapshot();
+        drop(b);
+        if let Some((thread, title, prompt)) = suggestion {
+            (desktop.improve_title)(self.clone(), d, thread, title, prompt);
+        }
+        snapshot
     }
+}
+
+#[cfg(any(target_os = "macos", windows))]
+fn improve_title(
+    engine: Arc<Engine>,
+    draft: Draft,
+    thread: String,
+    initial: String,
+    prompt: String,
+) {
+    // Naming is best effort. Never retry a submission or delay Desktop wake.
+    let _ = thread::Builder::new()
+        .name("todo-title".into())
+        .spawn(move || {
+            let current = || -> Result<Value> {
+                let b = engine.lock();
+                let profile = draft.profile(&b)?;
+                if let Some(row) = b.store.row(&draft.id)? {
+                    ensure!(
+                        row["threadId"] == thread
+                            && row["instanceId"] == draft.instance_id
+                            && row["customTitle"].is_null(),
+                        "Task changed"
+                    );
+                } else {
+                    let pending = Draft::find(&b, &draft.id)?;
+                    ensure!(
+                        pending.thread_id.as_ref() == Some(&thread)
+                            && pending.status == Status::Queued,
+                        "Todo changed"
+                    );
+                }
+                Ok(profile.clone())
+            };
+            let Ok(cli) = handoff::verified_cli() else {
+                return;
+            };
+            if handoff::titles::improve(&cli, &draft.cwd, &thread, &initial, &prompt, current)
+                .is_ok()
+            {
+                engine.refresh();
+            }
+        });
 }
 
 #[cfg(test)]

@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
-mod codex;
+pub(crate) mod codex;
 mod history;
 mod models;
 mod period;

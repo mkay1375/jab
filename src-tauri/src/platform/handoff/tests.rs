@@ -166,12 +166,12 @@ echo "$$" >> "$CODEX_HOME/finished"
             json!({"id":2,"result":{"thread":{"id":THREAD,"cwd":alias}}}).to_string(),
         );
         assert_eq!(
-            untitled.create(cwd, "", "", "", Arc::new(|_| Ok(())))?,
+            untitled.create(cwd, "Fix theme reset", "", "", Arc::new(|_| Ok(())))?,
             THREAD
         );
         let messages = fs::read_to_string(home.join("messages"))?;
         assert!(messages.contains("thread/name/set"));
-        assert!(messages.contains("JAB Todo"));
+        assert!(messages.contains("Fix theme reset"));
         assert!(!messages.contains("thread/settings/update"));
         assert!(!messages.contains("model_reasoning_effort"));
         assert!(!messages.contains("\"model\""));
@@ -532,5 +532,68 @@ echo '{reply}'"#
         assert_eq!(err.is::<MissingTodoThread>(), missing);
         assert!(!err.to_string().contains(id));
     }
+    Ok(())
+}
+
+#[test]
+fn title_uses_selected_cli_retries_and_respects_renames() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let root = dir.path().canonicalize()?;
+    let cwd = root.to_str().unwrap();
+    let bin = stub(
+        &root,
+        r#"
+if [ "$1" = exec ]; then
+    case "$*" in *--ephemeral*--sandbox*read-only*--model*low*) ;; *) exit 12;; esac
+    cat > "$CODEX_HOME/input"
+    while [ "$1" != --model ]; do shift; done
+    echo "$2" >> "$CODEX_HOME/attempts"
+    [ "$2" = old-mini ] || exit 1
+    [ ! -f "$CODEX_HOME/fail" ] || exit 1
+    while [ "$1" != --output-last-message ]; do shift; done
+    echo '{"title":"Fix theme reset"}' > "$2"
+    exit 0
+fi
+while IFS= read -r msg; do
+    case "$msg" in
+      *'"method":"initialize"'*) echo '{"id":1,"result":{}}';;
+      *'"method":"initialized"'*) ;;
+      *'"method":"model/list"'*) echo '{"id":2,"result":{"data":[{"model":"new-mini","hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"low"}]},{"model":"old-mini","hidden":false,"supportedReasoningEfforts":[{"reasoningEffort":"low"}]}]}}';;
+      *'"method":"thread/read"'*) cat "$CODEX_HOME/read";;
+      *'"method":"thread/name/set"'*) echo "$msg" >> "$CODEX_HOME/names"; echo '{"id":3,"result":{}}';;
+      *) exit 12;;
+    esac
+done
+"#,
+    )?;
+    let run = |name: &str| {
+        fs::write(
+            root.join("read"),
+            format!(
+                "{}\n",
+                json!({"id":2,"result":{"thread":{"name":name,"id":THREAD,"cwd":cwd}}})
+            ),
+        )?;
+        titles::improve(&bin, cwd, THREAD, "Initial", PROMPT, || {
+            Ok(json!({"home":cwd,"enabled":true}))
+        })
+    };
+    fs::write(root.join("fail"), "")?;
+    assert!(run("Initial").is_err());
+    assert!(!root.join("names").exists());
+    fs::remove_file(root.join("fail"))?;
+    assert!(run("User rename").is_err());
+    assert!(!root.join("names").exists());
+    run("Initial")?;
+    assert_eq!(
+        fs::read_to_string(root.join("attempts"))?,
+        "new-mini\nold-mini\n".repeat(3)
+    );
+    let request: Value = serde_json::from_slice(&fs::read(root.join("names"))?)?;
+    assert_eq!(
+        request["params"],
+        json!({"threadId":THREAD,"name":"Fix theme reset"})
+    );
+    assert!(fs::read_to_string(root.join("input"))?.contains("雪"));
     Ok(())
 }
