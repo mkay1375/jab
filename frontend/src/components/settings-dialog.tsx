@@ -14,9 +14,7 @@ import type {
   AutoResolveSettings,
   BoardSnapshot,
   BriefingSettings,
-  CardClickPreference,
   Instance,
-  ThemePreference,
 } from '../lib/types.ts';
 
 import {
@@ -38,15 +36,12 @@ import {
 import { McpPanel, mcpDraft } from './mcp-panel.tsx';
 import '../settings.css';
 
-interface SettingsDialogProps {
+interface SettingsDialogProps extends BrowserPreferences {
   board: BoardSnapshot | undefined;
   open: boolean;
   initialTab?: Tab;
   onClose: () => void;
   onSaved: () => void | Promise<void>;
-  cardClick: CardClickPreference;
-  theme: ThemePreference;
-  soundEnabled: boolean;
   onPreferencesChange: (preferences: BrowserPreferences) => void;
   notify: (message: string) => void;
 }
@@ -83,6 +78,7 @@ export function SettingsDialog({
   cardClick,
   theme,
   soundEnabled,
+  runtimeIndicator,
   onPreferencesChange,
   notify,
 }: SettingsDialogProps) {
@@ -98,6 +94,7 @@ export function SettingsDialog({
   const [notifications, setNotifications] = useState<boolean | null>(null);
   const initialNotifications = useRef<boolean | null>(null);
   const [sound, setSound] = useState(soundEnabled);
+  const [indicator, setIndicator] = useState(runtimeIndicator);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('general');
@@ -106,6 +103,7 @@ export function SettingsDialog({
     cardClick,
     theme,
     soundEnabled,
+    runtimeIndicator,
     mcp: mcpDraft(board),
     briefing: board?.briefing || briefingOff,
     auto: { ...defaults, ...board?.autoResolve },
@@ -113,8 +111,14 @@ export function SettingsDialog({
   });
   const [retry, setRetry] = useState(false);
   const savingRef = useRef(false);
-  const latest = useRef({ board, cardClick, theme, soundEnabled });
-  latest.current = { board, cardClick, theme, soundEnabled };
+  const latest = useRef({
+    board,
+    cardClick,
+    theme,
+    soundEnabled,
+    runtimeIndicator,
+  });
+  latest.current = { board, cardClick, theme, soundEnabled, runtimeIndicator };
   const dialog = useNativeDialog(open, onClose, !saving);
   const nextInstance = useRef(0);
   useLayoutEffect(() => {
@@ -124,6 +128,7 @@ export function SettingsDialog({
       cardClick: current.cardClick,
       theme: current.theme,
       soundEnabled: current.soundEnabled,
+      runtimeIndicator: current.runtimeIndicator,
       mcp: mcpDraft(current.board),
       briefing: current.board?.briefing || briefingOff,
       auto: { ...defaults, ...current.board?.autoResolve },
@@ -146,6 +151,7 @@ export function SettingsDialog({
     setClick(current.cardClick);
     setAppearance(current.theme);
     setSound(current.soundEnabled);
+    setIndicator(current.runtimeIndicator);
     setError('');
     if (!desktop) return;
     let cancelled = false;
@@ -230,6 +236,7 @@ export function SettingsDialog({
       click !== initial.cardClick,
       appearance !== initial.theme,
       sound !== initial.soundEnabled,
+      indicator !== initial.runtimeIndicator,
       notifications !== initialNotifications.current,
       auto.showGenerated !== initial.auto.showGenerated,
     ].filter(Boolean).length,
@@ -323,6 +330,7 @@ export function SettingsDialog({
       cardClick: click,
       theme: appearance,
       soundEnabled: sound,
+      runtimeIndicator: indicator,
     };
     try {
       await request(
@@ -358,7 +366,7 @@ export function SettingsDialog({
       if (changed.briefing) {
         await request('/api/briefing/settings', post(effectiveBriefing));
       }
-      await savePreferences({ cardClick, theme, soundEnabled }, preferences);
+      await savePreferences(initial, preferences);
       if (
         notifications !== null &&
         notifications !== initialNotifications.current
@@ -528,6 +536,8 @@ export function SettingsDialog({
             {...{
               appearance,
               setAppearance,
+              indicator,
+              setIndicator,
               click,
               setClick,
               sound,

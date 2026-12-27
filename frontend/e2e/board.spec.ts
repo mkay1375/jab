@@ -261,6 +261,8 @@ test('saves board preferences only after saving settings', async ({
   request,
 }) => {
   await openBoard(page);
+  const card = taskCard(page, 'demo-running');
+  await expect(card.locator('.task-runtime-bar')).toBeVisible();
   await page.locator('#settings').click();
   await page.locator('label:has(#theme-dark)').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -268,13 +270,14 @@ test('saves board preferences only after saving settings', async ({
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'system');
   await page.locator('#settings').click();
   await page.locator('label:has(#card-click-details)').click();
+  await page.getByRole('radio', { name: 'Bottom edge' }).check();
   await page.locator('label:has(#theme-dark)').click();
   await page
     .getByRole('button', { name: 'Save settings', exact: true })
     .click();
   await expect(page.locator('#settings-dialog')).not.toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
-  const card = taskCard(page, 'demo-running');
+  await expect(card.locator('.task-runtime-edge')).toBeVisible();
   await expect(card.locator('.card-actions .open-details-button')).toHaveCount(
     0,
   );
@@ -285,6 +288,7 @@ test('saves board preferences only after saving settings', async ({
   expect(state.preferences).toMatchObject({
     'jab-theme': 'dark',
     'jab-card-click': 'details',
+    'jab-runtime-indicator': 'edge',
   });
   expect(
     await page.evaluate(() => ({
@@ -295,6 +299,7 @@ test('saves board preferences only after saving settings', async ({
   await taskCard(page, 'demo-running').locator('.task-title-open').click();
   await expect(page.locator('#detail-dialog')).toBeVisible();
   await page.reload();
+  await expect(card.locator('.task-runtime-edge')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(card.locator('.card-actions .open-codex-link')).toBeVisible();
   await expect(card.locator('.card-actions .open-details-button')).toHaveCount(

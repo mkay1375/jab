@@ -495,6 +495,31 @@ it('omits task-default reset on cards while retaining it in details and list con
   }
 });
 
+it('updates the runtime style on a memoized card without restarting its timer', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(1_000_000);
+  const item = entry();
+  item.task.turn = { id: 'turn', startedAt: 100_000 };
+  const props = {
+    entry: item,
+    board: snapshot(),
+    cardClick: 'codex' as const,
+    actions: actions(),
+    onOpenDetails: vi.fn(),
+  };
+  await act(() => root.render(<TaskCard {...props} />));
+  const timer = container.querySelector('[data-running-start]')!;
+  expect(container.querySelector('.task-runtime-bar')).not.toBeNull();
+  await act(() => root.render(<TaskCard {...props} runtimeIndicator="edge" />));
+  expect(container.querySelector('.task-runtime-edge')).not.toBeNull();
+  expect(container.querySelector('.task-runtime-fill')).toBeNull();
+  await act(() => root.render(<TaskCard {...props} runtimeIndicator="off" />));
+  await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(container.querySelector('.task-runtime')).toBeNull();
+  expect(container.querySelector('[data-running-start]')).toBe(timer);
+  expect(timer.textContent).toContain('15m 1s');
+});
+
 it('retains connected running indicators through metadata, title, note, and footer control updates', async () => {
   vi.useFakeTimers();
   vi.setSystemTime(2_799_000);

@@ -76,6 +76,7 @@ function Harness({ snapshot }: { snapshot: BoardSnapshot }) {
         cardClick={preferences.cardClick}
         theme={preferences.theme}
         soundEnabled={preferences.soundEnabled}
+        runtimeIndicator={preferences.runtimeIndicator}
         onPreferencesChange={preferences.onSaved}
         notify={() => {}}
       />
@@ -139,6 +140,7 @@ it('keeps unsaved controls through background snapshots and discards them on can
   await act(() => root.render(<Harness snapshot={snapshot} />));
   await click('card-click-details');
   await click('theme-dark');
+  await click('runtime-off');
   await act(() =>
     root.render(
       <Harness snapshot={{ ...snapshot, lastSync: '2026-12-09T12:00:00Z' }} />,
@@ -146,12 +148,14 @@ it('keeps unsaved controls through background snapshots and discards them on can
   );
   expect(el<HTMLInputElement>('card-click-details').checked).toBe(true);
   expect(el<HTMLInputElement>('theme-dark').checked).toBe(true);
+  expect(el<HTMLInputElement>('runtime-off').checked).toBe(true);
   expect(document.documentElement.dataset.theme).toBe('dark');
   await click('cancel-settings');
   expect(document.documentElement.dataset.theme).toBe('system');
   await click('reopen');
   expect(el<HTMLInputElement>('card-click-codex').checked).toBe(true);
   expect(el<HTMLInputElement>('theme-system').checked).toBe(true);
+  expect(el<HTMLInputElement>('runtime-bar').checked).toBe(true);
   expect(saved).not.toHaveBeenCalled();
 });
 
@@ -264,9 +268,11 @@ it('retains the preference draft after a durable save failure and requeues the s
     'jab-card-click',
     'jab-theme',
     'jab-sound',
+    'jab-runtime-indicator',
     'jab-card-click',
     'jab-theme',
     'jab-sound',
+    'jab-runtime-indicator',
   ]);
   expect(el<HTMLDialogElement>('settings-dialog').open).toBe(false);
   expect(document.documentElement.dataset.theme).toBe('dark');

@@ -1,11 +1,16 @@
 import { useCallback, useLayoutEffect, useState } from 'react';
-import type { CardClickPreference, ThemePreference } from './types.ts';
+import type {
+  CardClickPreference,
+  RuntimeIndicatorPreference,
+  ThemePreference,
+} from './types.ts';
 import { preferenceStorage } from '../../../public/preferences.js';
 
 export interface BrowserPreferences {
   cardClick: CardClickPreference;
   theme: ThemePreference;
   soundEnabled: boolean;
+  runtimeIndicator: RuntimeIndicatorPreference;
 }
 
 export function readPreferences(): BrowserPreferences {
@@ -23,7 +28,12 @@ export function readPreferences(): BrowserPreferences {
   try {
     soundEnabled = preferenceStorage.getItem('jab-sound') !== 'false';
   } catch {}
-  return { cardClick, theme, soundEnabled };
+  let runtimeIndicator: RuntimeIndicatorPreference = 'bar';
+  try {
+    const saved = preferenceStorage.getItem('jab-runtime-indicator');
+    if (saved === 'edge' || saved === 'off') runtimeIndicator = saved;
+  } catch {}
+  return { cardClick, theme, soundEnabled, runtimeIndicator };
 }
 
 export async function savePreferences(
@@ -35,6 +45,7 @@ export async function savePreferences(
     preferenceStorage.setItem('jab-card-click', next.cardClick);
     preferenceStorage.setItem('jab-theme', next.theme);
     preferenceStorage.setItem('jab-sound', String(next.soundEnabled));
+    preferenceStorage.setItem('jab-runtime-indicator', next.runtimeIndicator);
     await preferenceStorage.whenSaved();
   } catch {
     throw new Error(

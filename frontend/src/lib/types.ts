@@ -5,6 +5,7 @@ export interface BoardColumn {
   color?: string;
 }
 export type ThemePreference = 'system' | 'light' | 'dark';
+export type RuntimeIndicatorPreference = 'bar' | 'edge' | 'off';
 export type CardClickPreference = 'codex' | 'details';
 
 export interface Instance {

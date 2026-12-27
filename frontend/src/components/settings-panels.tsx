@@ -19,10 +19,12 @@ import type {
   Instance,
   CardClickPreference,
   ThemePreference,
+  RuntimeIndicatorPreference,
 } from '../lib/types.ts';
 import { Icon } from './icon.tsx';
 import { BriefingModel } from './briefing-model.tsx';
 import { ThemeOptions } from './theme-options.tsx';
+import { RuntimeOptions } from './runtime-options.tsx';
 
 export function SettingSwitch({
   id,
@@ -68,6 +70,8 @@ export function SettingSwitch({
 export function GeneralPanel({
   appearance,
   setAppearance,
+  indicator,
+  setIndicator,
   click,
   setClick,
   sound,
@@ -82,6 +86,8 @@ export function GeneralPanel({
 }: {
   appearance: ThemePreference;
   setAppearance: (v: ThemePreference) => void;
+  indicator: RuntimeIndicatorPreference;
+  setIndicator: (v: RuntimeIndicatorPreference) => void;
   click: CardClickPreference;
   setClick: (v: CardClickPreference) => void;
   sound: boolean;
@@ -99,6 +105,11 @@ export function GeneralPanel({
       <ThemeOptions
         value={appearance}
         onChange={setAppearance}
+        disabled={saving}
+      />
+      <RuntimeOptions
+        value={indicator}
+        onChange={setIndicator}
         disabled={saving}
       />
       <div className="row opening">
