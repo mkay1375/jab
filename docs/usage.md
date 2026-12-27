@@ -191,18 +191,19 @@ Remove individual status selections with the chips below the toolbar, or choose 
 
 Running tasks show elapsed time for the current turn beside **Codex running**, for example **2m 5s**. It updates every second in Board, List, and task details, and survives page refreshes. A new turn starts a new timer. Elapsed time is shown only when Codex supplies the current turn's start time.
 
-Running cards also have a thin runtime bar attached to their bottom edge. It
-fills from left to right with a pale blue-to-amber gradient over the first
-30 minutes. The bar then stays full as each new color covers the previous
-one from left to right. An amber-to-peach gradient starts at 30 minutes
-and solid peach starts at 60 minutes. After 90 minutes the bar stays peach
-while the timer keeps counting. The bar shows elapsed time. A new turn
-resets it. Completed, waiting, and resolved tasks hide the bar, as do
-tasks without a reliable turn start time.
+Choose **Board settings → General → Task runtime indicator**, then select **Save settings**.
 
-![Runtime bars on running cards with synthetic tasks](images/runtime-bars-light.jpg)
+- **Progress bar** is the default. Blue fills the bottom of the card over the first 30 minutes. Amber covers the blue over the next 30 minutes, then peach covers the amber. After 90 minutes the bar stays peach.
+- **Bottom edge** adds a subtle glow along the bottom of the card. It changes from blue through turquoise, yellow and orange to red over 90 minutes.
+- **Off** hides the visual indicator and keeps the elapsed time beside **Codex running**.
 
-[View runtime bars in dark appearance](images/runtime-bars-dark.jpg).
+The indicator resets for each new turn. It disappears when the task stops running or is resolved. Tasks without a reliable start time have no indicator.
+
+![Task runtime choices in Board settings](images/runtime-settings.png)
+
+![Progress bars at 15, 45, 75 and 90 minutes](images/runtime-bars-light.jpg)
+
+[Progress bars in dark appearance](images/runtime-bars-dark.jpg) · [Bottom edge in dark appearance](images/runtime-edge-dark.jpg)
 
 Other statuses show **Now** for ages under a minute, then **x ago** in that same
 position, for example **3m ago**, **2h ago**, or **1d ago**. Completed turns use their recorded finish

@@ -24,6 +24,7 @@ import { projectLabel } from '../../../public/board-model.js';
 import type {
   BoardSnapshot,
   CardClickPreference,
+  RuntimeIndicatorPreference,
   TaskEntry,
 } from '../lib/types.ts';
 import { type EditField, type TaskActions } from '../lib/task-actions.ts';
@@ -39,7 +40,7 @@ import {
   instanceName,
   PendingFeedback,
   ProjectLinks,
-  RuntimeBar,
+  TaskRuntime,
   StatusView,
   TaskMarkdown,
   TaskMoveError,
@@ -53,6 +54,7 @@ export interface TaskSurfaceProps {
   entry: TaskEntry;
   board: BoardSnapshot;
   cardClick: CardClickPreference;
+  runtimeIndicator?: RuntimeIndicatorPreference;
   actions: TaskActions;
   onOpenDetails: (entry: TaskEntry) => void;
   onEditingChange?: (active: boolean) => void;
@@ -159,6 +161,7 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
   const right = b.actions;
   return (
     a.cardClick === b.cardClick &&
+    a.runtimeIndicator === b.runtimeIndicator &&
     a.highlight === b.highlight &&
     a.onOpenDetails === b.onOpenDetails &&
     a.onEditingChange === b.onEditingChange &&
@@ -181,6 +184,7 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
 }
 
 export const TaskCard = memo(function TaskCard({
+  runtimeIndicator = 'bar',
   entry,
   board,
   cardClick,
@@ -460,7 +464,9 @@ export const TaskCard = memo(function TaskCard({
         />
         <TaskMoveError task={task} actions={actions} />
         <PendingFeedback pending={pending} rail />
-        <RuntimeBar task={task} board={board} />
+        {runtimeIndicator !== 'off' && (
+          <TaskRuntime task={task} board={board} mode={runtimeIndicator} />
+        )}
       </>
     </li>
   );

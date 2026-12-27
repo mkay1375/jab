@@ -779,6 +779,7 @@ export function BoardApp() {
       entry={entry}
       board={shownBoard}
       cardClick={shown.cardClick}
+      runtimeIndicator={preferences.runtimeIndicator}
       actions={actions}
       onOpenDetails={openDetails}
       onEditingChange={editingHandler(entryKey(entry))}
@@ -1741,6 +1742,7 @@ export function BoardApp() {
         cardClick={preferences.cardClick}
         theme={preferences.theme}
         soundEnabled={preferences.soundEnabled}
+        runtimeIndicator={preferences.runtimeIndicator}
         onPreferencesChange={preferences.onSaved}
         notify={notify}
       />

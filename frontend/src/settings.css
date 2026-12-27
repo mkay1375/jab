@@ -307,6 +307,82 @@ html[data-theme='dark'] #settings-dialog {
   height: 12px;
   stroke-width: 3;
 }
+#settings-form .runtime-options {
+  border-top: 1px solid var(--line);
+}
+#settings-form .runtime-options .preview {
+  height: 104px;
+  padding: 11px;
+  background: var(--bg);
+}
+.runtime-sample {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: left;
+  font-size: 10px;
+  font-weight: 400;
+}
+.runtime-sample strong {
+  font-size: 12px;
+  letter-spacing: -0.1px;
+}
+.sample-status {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--blue);
+  white-space: nowrap;
+}
+.runtime-sample .task-runtime-bar {
+  position: absolute;
+  inset: auto 0 0;
+}
+#settings-form #runtime-help {
+  margin-top: 12px;
+}
+@media (max-width: 620px) {
+  #settings-form .runtime-options .themes {
+    grid-template-columns: 1fr;
+  }
+  #settings-form .runtime-options .theme {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    text-align: left;
+  }
+  #settings-form .runtime-options .preview {
+    width: 53%;
+    height: 71px;
+    padding: 6px;
+  }
+  .runtime-sample {
+    padding: 0 7px;
+    gap: 3px;
+  }
+  .runtime-sample strong {
+    font-size: 11px;
+  }
+  .runtime-sample .muted {
+    display: none;
+  }
+}
+@media (max-width: 395px) {
+  .sample-status span:last-child {
+    display: none;
+  }
+}
 #settings-form .row {
   display: flex;
   align-items: center;

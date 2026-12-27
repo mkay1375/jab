@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   type AnchorHTMLAttributes,
-  type CSSProperties,
   type ReactNode,
   type RefObject,
   type SyntheticEvent,
@@ -21,7 +20,6 @@ import {
   formatTimeAgo,
   isDone,
   projectTarget,
-  runningProgress,
   runningStartedAt,
   taskAutoResolveDefault,
   taskAutoResolveEnabled,
@@ -36,10 +34,12 @@ import {
 import type {
   BoardSnapshot,
   PendingTaskAction,
+  RuntimeIndicatorPreference,
   Task,
   TaskEntry,
 } from '../lib/types.ts';
 import { Icon } from './icon.tsx';
+import { RuntimeIndicator } from './runtime-indicator.tsx';
 import { Button } from './ui/button.tsx';
 
 export const entryKey = (entry: TaskEntry) => entry.kind + ':' + entry.task.id;
@@ -345,28 +345,25 @@ export function StatusView({
     </span>
   );
 }
-export function RuntimeBar({
+export function TaskRuntime({
   task,
   board,
+  mode,
 }: {
   task: Task;
   board: BoardSnapshot;
+  mode: RuntimeIndicatorPreference;
 }) {
   const startedAt = runningStartedAt(task) as number | null;
   const now = useServerNow(board, Boolean(startedAt));
   if (!startedAt) return null;
-  const { phase, percent } = runningProgress(startedAt, now);
   return (
-    <div
+    <RuntimeIndicator
       key={startedAt}
-      className="task-runtime"
-      data-runtime-start={startedAt}
-      data-runtime-phase={phase}
-      style={{ '--runtime-progress': percent + '%' } as CSSProperties}
-      aria-hidden="true"
-    >
-      <div className="task-runtime-fill" />
-    </div>
+      mode={mode}
+      startedAt={startedAt}
+      now={now}
+    />
   );
 }
 export function AutoResolvePanel({

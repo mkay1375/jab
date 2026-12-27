@@ -544,10 +544,11 @@ impl Store {
     }
 
     pub fn update_preferences(&self, body: &Value) -> Result<Value> {
-        const KEYS: [&str; 11] = [
+        const KEYS: [&str; 12] = [
             "jab-theme",
             "jab-sound",
             "jab-card-click",
+            "jab-runtime-indicator",
             "jab-sort",
             "jab-sidebar",
             "jab-sidebar-width",
@@ -848,9 +849,12 @@ mod tests {
     }
 
     #[test]
-    fn todo_defaults_survive_reopening_the_board() -> Result<()> {
+    fn task_preferences_survive_reopening_the_board() -> Result<()> {
         let dir = tempdir()?;
-        let defaults = json!({"jab-todo-defaults": r#"{"instanceId":"work","cwd":"/workspace/demo","model":"demo-large","reasoning":"high"}"#});
+        let defaults = json!({
+            "jab-runtime-indicator": "edge",
+            "jab-todo-defaults": r#"{"instanceId":"work","cwd":"/workspace/demo","model":"demo-large","reasoning":"high"}"#
+        });
         Store::open(dir.path(), None)?.update_preferences(&json!({"changes":defaults}))?;
         assert_eq!(Store::open(dir.path(), None)?.preferences()?, defaults);
         Ok(())

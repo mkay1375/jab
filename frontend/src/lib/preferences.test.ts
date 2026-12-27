@@ -18,6 +18,7 @@ it('defaults to Codex and System when saved board preferences are absent or unav
     cardClick: 'codex',
     theme: 'system',
     soundEnabled: true,
+    runtimeIndicator: 'bar',
   });
   vi.spyOn(preferenceStorage, 'getItem').mockImplementation(() => {
     throw new Error('Unavailable');
@@ -26,7 +27,14 @@ it('defaults to Codex and System when saved board preferences are absent or unav
     cardClick: 'codex',
     theme: 'system',
     soundEnabled: true,
+    runtimeIndicator: 'bar',
   });
+});
+it('keeps Off and falls back to the progress bar for unknown runtime styles', () => {
+  preferenceStorage.setItem('jab-runtime-indicator', 'off');
+  expect(readPreferences().runtimeIndicator).toBe('off');
+  preferenceStorage.setItem('jab-runtime-indicator', 'unknown');
+  expect(readPreferences().runtimeIndicator).toBe('bar');
 });
 it('reads canonical board preferences rather than stale browser import values', () => {
   localStorage.setItem('jab-theme', 'light');
@@ -34,10 +42,12 @@ it('reads canonical board preferences rather than stale browser import values', 
   preferenceStorage.setItem('jab-theme', 'dark');
   preferenceStorage.setItem('jab-card-click', 'details');
   preferenceStorage.setItem('jab-sound', 'false');
+  preferenceStorage.setItem('jab-runtime-indicator', 'edge');
   expect(readPreferences()).toEqual({
     cardClick: 'details',
     theme: 'dark',
     soundEnabled: false,
+    runtimeIndicator: 'edge',
   });
 });
 it('waits for durable acknowledgement and never writes browser storage', async () => {
@@ -48,8 +58,18 @@ it('waits for durable acknowledgement and never writes browser storage', async (
   vi.spyOn(preferenceStorage, 'whenSaved').mockReturnValue(pending);
   const browserWrite = vi.spyOn(Storage.prototype, 'setItem');
   const saving = savePreferences(
-    { cardClick: 'codex', theme: 'system', soundEnabled: true },
-    { cardClick: 'details', theme: 'dark', soundEnabled: false },
+    {
+      cardClick: 'codex',
+      theme: 'system',
+      soundEnabled: true,
+      runtimeIndicator: 'bar',
+    },
+    {
+      cardClick: 'details',
+      theme: 'dark',
+      soundEnabled: false,
+      runtimeIndicator: 'edge',
+    },
   );
   let saved = false;
   void saving.then(() => {
@@ -64,6 +84,7 @@ it('waits for durable acknowledgement and never writes browser storage', async (
     cardClick: 'details',
     theme: 'dark',
     soundEnabled: false,
+    runtimeIndicator: 'edge',
   });
 });
 it('requeues unchanged selections after failure and awaits their retry', async () => {
@@ -71,6 +92,7 @@ it('requeues unchanged selections after failure and awaits their retry', async (
     cardClick: 'details',
     theme: 'dark',
     soundEnabled: false,
+    runtimeIndicator: 'edge',
   } as const;
   const whenSaved = vi
     .spyOn(preferenceStorage, 'whenSaved')
@@ -85,6 +107,7 @@ it('requeues unchanged selections after failure and awaits their retry', async (
     ['jab-card-click', 'details'],
     ['jab-theme', 'dark'],
     ['jab-sound', 'false'],
+    ['jab-runtime-indicator', 'edge'],
   ]);
   expect(whenSaved).toHaveBeenCalledTimes(2);
 });
