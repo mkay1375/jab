@@ -69,6 +69,39 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
 }
 
 #[test]
+fn resumed_history_reopens_without_overriding_a_concurrent_resolution() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true,"name":"Demo"});
+    b.profiles = vec![p.clone()];
+    let today = b.since();
+    let chat = |at, turn: &str| {
+        json!({"threadId":"old","updatedAt":at,"turn":{"id":turn},
+            "codexStatus":"Last turn completed"})
+    };
+    b.merge(&p, vec![chat(today - 1, "first")], &HashMap::new())?;
+    let mut task = b.find("demo-old")?;
+    crate::columns::place(&mut task, "resolved");
+    task["revision"] = json!(1);
+    b.store.put(&task)?;
+
+    let before = index(b.visible()?);
+    assert!(before.is_empty());
+    b.merge(&p, vec![chat(today, "second")], &before)?;
+    let mut resumed = b.find("demo-old")?;
+    assert_eq!(b.task_column(&resumed), "open");
+    assert_eq!(resumed["id"], task["id"]);
+
+    let stale = index(b.visible()?);
+    crate::columns::place(&mut resumed, "resolved");
+    resumed["revision"] = json!(2);
+    b.store.put(&resumed)?;
+    b.merge(&p, vec![chat(today, "third")], &stale)?;
+    assert_eq!(b.task_column(&b.find("demo-old")?), "resolved");
+    Ok(())
+}
+
+#[test]
 fn legacy_short_answer_examples() -> Result<()> {
     let cases: Vec<Value> = serde_json::from_str(include_str!(
         "../../../frontend/e2e/contracts/auto-resolve.json"

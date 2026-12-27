@@ -375,6 +375,7 @@ impl Board {
             .collect();
         let tx = self.store.db.unchecked_transaction()?;
         let today = Self::day_start(Local::now().date_naive()) / 1000;
+        let since = self.since() as f64;
         let mut ids = HashMap::new();
         for row in &incoming {
             let thread = text(&row["threadId"]);
@@ -539,7 +540,16 @@ impl Board {
                 t["briefingSource"] = source;
             }
             extend(&mut t, patch);
-            if unchanged || old["codexGenerated"] != t["codexGenerated"] && !old.is_null() {
+            // The pre-sync snapshot omits older cards, even when they have a
+            // saved edit revision. Compare their incoming turn with the stored
+            // one on the first scan back, before that evidence is overwritten.
+            let back_in_history = previous.is_null()
+                && crate::storage::visible_at(&old).is_some_and(|at| at < since)
+                && crate::storage::visible_at(&t).is_some_and(|at| at >= since);
+            if unchanged
+                || back_in_history
+                || old["codexGenerated"] != t["codexGenerated"] && !old.is_null()
+            {
                 reconcile(&mut t, &old, &self.settings, now())
             }
             if old.is_null()
