@@ -25,6 +25,7 @@ import {
   graphPage,
   graphPath,
   locateTask,
+  overviewPageSize,
   projectOverview,
   refreshSelection,
   type TaskGraphModel,
@@ -177,7 +178,11 @@ function Node({
               title={'Created by ' + incoming.task.title}
             >
               <ArrowLeft size={12} aria-hidden="true" />
-              <bdi>{projectLabel(incoming.task)}</bdi>
+              <bdi>
+                {projectKey(incoming.task) === projectKey(task)
+                  ? incoming.task.title
+                  : projectLabel(incoming.task)}
+              </bdi>
             </span>
           )}
           {otherProject && (
@@ -340,31 +345,20 @@ function overviewLayout(
   graph: TaskGraphModel,
   w: number,
   h: number,
-  mobile: boolean,
+  page: number,
   compact: boolean,
 ) {
-  const projects = projectOverview(graph);
-  if (projects.length < 2) return null;
+  if (graph.matching.size === 1) return null;
+  const projects = projectOverview(graph, page);
   const horizontal = columns(w, compact);
   const pitch = horizontal.cardHeight + (compact ? 12 : 16);
   const space = compact ? 16 : 26;
   const gaps = (projects.length - 1) * space;
-  // Leave room for headings and controls, then give every project one
-  // row before using spare height for a second branch.
-  const available = mobile ? 0 : Math.floor((h - 130 - gaps) / pitch);
-  let extra = Math.max(0, available - projects.length);
-  const previews = projects.map((project) => {
-    if (extra && project.rows.length > 1) {
-      extra--;
-      return project;
-    }
-    return { ...project, rows: project.rows.slice(0, 1) };
-  });
-  const count = previews.reduce((n, project) => n + project.rows.length, 0);
+  const count = projects.reduce((n, project) => n + project.rows.length, 0);
   const contentHeight = count * pitch + gaps;
   const height = Math.max(h, contentHeight + 124);
   let y = (height - contentHeight + pitch) / 2;
-  const positions = previews.map((project) => {
+  const positions = projects.map((project) => {
     const rows = project.rows.map((row) => {
       const top = y;
       y += pitch;
@@ -374,15 +368,16 @@ function overviewLayout(
     return {
       project,
       rows,
-      center: (rows[0].top + rows[rows.length - 1].top) / 2,
+      center: rows[0].top + Math.min(2, (rows.length - 1) / 2) * pitch,
     };
   });
 
-  return { ...horizontal, height, positions };
+  return { ...horizontal, height, positions, page };
 }
 
 function AllProjects({
   overview,
+  onPage,
   graph,
   board,
   onDetails,
@@ -393,6 +388,7 @@ function AllProjects({
   w,
   mapOpen,
 }: Pick<GraphProps, 'board' | 'onDetails' | 'onProject'> & {
+  onPage: (page: number) => void;
   overview: NonNullable<ReturnType<typeof overviewLayout>>;
   graph: TaskGraphModel;
   onBranch: (id: string) => void;
@@ -421,10 +417,7 @@ function AllProjects({
   ) {
     const id = entry.task.id;
     const creator = graph.parent.get(id);
-    const incoming =
-      !child && creator && projectKey(creator.task) !== project
-        ? creator
-        : undefined;
+    const incoming = !child && creator ? creator : undefined;
     const inspect = () => onDetails(entry);
     return (
       <Node
@@ -454,6 +447,16 @@ function AllProjects({
     );
   }
 
+  const pager = (
+    <Pager
+      name="Tasks"
+      icon={Rows3}
+      length={graph.matching.size}
+      page={overview.page}
+      size={overviewPageSize}
+      onPage={onPage}
+    />
+  );
   const title = (
     <div className="level">
       <Folder size={15} aria-hidden="true" />
@@ -465,6 +468,7 @@ function AllProjects({
     return (
       <div className="mobile-tree">
         {title}
+        {pager}
         {positions.map(({ project, rows }) => (
           <div className="project-tree" key={project.key}>
             {projectCard(project, onProject)}
@@ -483,11 +487,19 @@ function AllProjects({
       </div>
     );
 
+  const junction = middle - gap / 2;
   const links = positions.map(({ project, center, rows }) => (
-    <g key={project.key}>
+    <g key={project.key} className="on">
+      {rows.length > 5 && (
+        <path
+          d={`M${left + rootWidth} ${center} H${junction} M${junction} ${rows[0].top} V${rows[rows.length - 1].top}`}
+        />
+      )}
       {rows.map(({ entry, child, top }) => (
         <Fragment key={entry.task.id}>
-          {edge(left + rootWidth, center, middle, top, true, 'project')}
+          {rows.length > 5
+            ? edge(junction, top, middle, top, true, 'project')
+            : edge(left + rootWidth, center, middle, top, true, 'project')}
           {child && edge(middle + taskWidth, top, right, top, true, 'child')}
         </Fragment>
       ))}
@@ -512,10 +524,7 @@ function AllProjects({
           }}
         >
           {title}
-          <div className="level">
-            <Rows3 size={15} aria-hidden="true" />
-            <h2>Tasks</h2>
-          </div>
+          {pager}
           <div className="level">
             <GitFork size={15} aria-hidden="true" />
             <h2>Created tasks</h2>
@@ -614,9 +623,16 @@ function GraphCanvas({
 }: GraphProps & { graph: TaskGraphModel }) {
   const { frame, w, h, mobile, compact } = useGraphSize();
   const backToAll = !!project || !!located || branch;
+  const [requestedPage, setPage] = useState(0);
+  const overviewPage = Math.min(
+    requestedPage,
+    Math.floor((graph.matching.size - 1) / overviewPageSize),
+  );
+  if (overviewPage !== requestedPage) setPage(overviewPage);
   const overview = useMemo(
-    () => (backToAll ? null : overviewLayout(graph, w, h, mobile, compact)),
-    [backToAll, graph, w, h, mobile, compact],
+    () =>
+      backToAll ? null : overviewLayout(graph, w, h, overviewPage, compact),
+    [backToAll, graph, w, h, overviewPage, compact],
   );
   const [selection, setSelection] = useState(() => locateTask(graph, located));
   const current = refreshSelection(graph, selection);
@@ -657,7 +673,7 @@ function GraphCanvas({
     mobile,
     group: overview ? null : key,
     focus: active,
-    page: overview ? 0 : kidPage,
+    page: overview ? overviewPage : kidPage,
     full,
     setFull,
     wheel,
@@ -871,6 +887,7 @@ function GraphCanvas({
       {overview ? (
         <AllProjects
           overview={overview}
+          onPage={setPage}
           graph={graph}
           board={board}
           onDetails={onDetails}

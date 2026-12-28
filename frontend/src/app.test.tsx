@@ -823,7 +823,10 @@ it('keeps Graph usable without links and scopes the linked filter to Graph', asy
     ],
   };
   await render();
-  expect(el('.node.child').textContent).toContain('Review settings');
+  expect(container.querySelectorAll('.node[data-id="second"]')).toHaveLength(1);
+  expect(
+    el('.node[data-id="second"] .other-project').getAttribute('title'),
+  ).toBe('Created by Review navigation');
   expect(el('#task-total').textContent).toMatch(/^3 tasks/);
   expect(container.querySelectorAll('.root-card')).toHaveLength(2);
   const linked = [...container.querySelectorAll('label')].find(

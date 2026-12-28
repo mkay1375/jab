@@ -116,54 +116,61 @@ export function buildTaskGraph(
 
 export type TaskGraphModel = ReturnType<typeof buildTaskGraph>;
 
-// Group by the task's own project, including work created in a different
-// project. Context-only ancestors must not introduce unrelated projects.
-export function projectOverview(graph: TaskGraphModel) {
+export const overviewPageSize = 1000;
+
+export function projectOverview(graph: TaskGraphModel, page = 0) {
+  // Page in board order before grouping so a large project can span pages.
+  const start = page * overviewPageSize;
+  const ids = new Set(
+    [...graph.matching].slice(start, start + overviewPageSize),
+  );
   const projects = new Map<
     string,
-    { key: string; name: string; count: number; roots: TaskEntry[] }
+    {
+      key: string;
+      name: string;
+      count: number;
+      creators: number;
+      rows: { entry: TaskEntry; child?: TaskEntry }[];
+    }
   >();
-  for (const id of graph.matching) {
+  // Pair a creator with one local leaf. Further siblings and nested
+  // creators get their own rows, even when their parent is on another page.
+  const paired = new Map<string, TaskEntry>();
+  for (const id of ids) {
+    const creator = graph.parent.get(id)?.task;
+    if (
+      !creator ||
+      !ids.has(creator.id) ||
+      paired.has(creator.id) ||
+      graph.branches.has(id)
+    )
+      continue;
+    const entry = graph.nodes.get(id)!;
+    if (projectKey(entry.task) === projectKey(creator))
+      paired.set(creator.id, entry);
+  }
+  const leaves = new Set(paired.values());
+  for (const id of ids) {
     const entry = graph.nodes.get(id)!;
     const key = projectKey(entry.task);
     let group = projects.get(key);
     if (!group) {
-      group = { key, name: projectLabel(entry.task), count: 0, roots: [] };
+      group = {
+        key,
+        name: projectLabel(entry.task),
+        count: 0,
+        creators: 0,
+        rows: [],
+      };
       projects.set(key, group);
     }
     group.count++;
-    const creator = graph.parent.get(id);
-    if (
-      !creator ||
-      !graph.matching.has(creator.task.id) ||
-      projectKey(creator.task) !== key
-    )
-      group.roots.push(entry);
+    if (leaves.has(entry)) continue;
+    if (graph.branches.has(id)) group.creators++;
+    group.rows.push({ entry, child: paired.get(id) });
   }
-
-  // Keep the overview bounded by project count, even for long histories.
-  // Show active branches first, preserving board order within each category.
-  const hasChildren = (entry: TaskEntry) => graph.branches.has(entry.task.id);
-  return [...projects.values()]
-    .map(({ roots, ...project }) => {
-      const creators = roots.filter(hasChildren);
-      const preview = creators
-        .concat(roots.filter((entry) => !hasChildren(entry)))
-        .slice(0, 2);
-      return {
-        ...project,
-        creators: creators.length,
-        rows: preview.map((entry) => {
-          const children = graph.branches.get(entry.task.id) ?? [];
-          // Prefer a local example when a foreign child already has a project row.
-          const child =
-            children.find(({ task }) => projectKey(task) === project.key) ??
-            children[0];
-          return { entry, child };
-        }),
-      };
-    })
-    .sort((a, b) => b.creators - a.creators);
+  return [...projects.values()].sort((a, b) => b.creators - a.creators);
 }
 
 export interface GraphSelection {
