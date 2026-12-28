@@ -4,10 +4,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 app=${1:?provide a path to the packaged .app}
 exe="$app/Contents/MacOS/$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")"
-if pgrep -x "$(basename "$exe")" >/dev/null; then
+# The read-only stdio bridge can outlive the board. It never starts a WebView.
+for pid in $(pgrep -x "$(basename "$exe")" || true); do
+  command_line=$(ps -ww -p "$pid" -o args= || true)
+  case "$command_line" in
+    "/Applications/JAB.app/Contents/MacOS/jab mcp"|"$HOME/Applications/JAB.app/Contents/MacOS/jab mcp") continue ;;
+  esac
   echo 'A board process already exists. Use a clean test account.' >&2
   exit 1
-fi
+done
 python3 - "$exe" <<'PY'
 import os, pathlib, sqlite3, subprocess, sys, tempfile, time
 with tempfile.TemporaryDirectory(prefix='board-smoke-') as home:
