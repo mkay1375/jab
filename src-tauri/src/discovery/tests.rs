@@ -447,3 +447,81 @@ fn task_creation_reads_only_verified_results_and_observes_wal_updates() -> Resul
     assert!(exact_threads(&profile, &["creator"])?[0]["createdThreadIds"].is_null());
     Ok(())
 }
+
+#[test]
+fn stored_helper_requires_matching_push_creation_and_answer() -> Result<()> {
+    let cmd = r#"await eval(load("w"))(`git push -u origin topic && gh pr create --repo acme/widget --head topic --base main --title 'Change widget' --body-file /tmp/body.md`,{...load("e"),justification:"Push and open PR?",yield_time_ms:25000})"#;
+    let output = format!("remote: https://github.com/acme/widget/pull/new/topic\nTo https://github.com/acme/widget.git\n * [new branch]      topic -> topic\nbranch 'topic' set up to track 'origin/topic'.\nok topic\n{URL}\n");
+    let answer = format!("[PR #42]({URL})");
+    let tmp = tempfile::tempdir()?;
+    let profile = json!({"id":"personal","home":tmp.path()});
+    let state = Connection::open(tmp.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id,created_at,updated_at,source,archived,thread_source,git_origin_url,rollout_path);
+         INSERT INTO threads VALUES ('a',1,2,'cli',0,'user','git@github.com:acme/widget.git',NULL),
+                                     ('b',1,1,'cli',0,'user','git@github.com:other/widget.git',NULL);"
+    )?;
+    let scan = |input: &str, body: &str, id: &str, reply: &str, later: bool| -> Result<Value> {
+        let mut file = tempfile::NamedTempFile::new_in(tmp.path())?;
+        let call = json!({"type":"custom_tool_call","name":"exec","call_id":"a","input":input});
+        let result = json!({"type":"custom_tool_call_output","call_id":id,"output":[{"text":"Script completed\nWall time 1.2 seconds\nOutput:\n"},{"text":body}]});
+        for item in [call, result] {
+            writeln!(file, "{}", json!({"type":"response_item","payload":item}))?;
+        }
+        if later {
+            writeln!(
+                file,
+                "{}",
+                json!({"type":"event_msg","payload":{"type":"task_started"}})
+            )?;
+        }
+        writeln!(
+            file,
+            "{}",
+            json!({"type":"event_msg","payload":{"type":"task_complete","last_agent_message":reply}})
+        )?;
+        state.execute(
+            "UPDATE threads SET rollout_path=?1",
+            [file.path().to_str().unwrap()],
+        )?;
+        let (tasks, _) = discover(&profile, 1, &[])?;
+        assert!(tasks[1]["pull"].is_null());
+        Ok(tasks[0]["pull"].clone())
+    };
+    assert_eq!(
+        scan(cmd, &output, "a", &answer, false)?,
+        parse_pull(URL).unwrap()
+    );
+    let ssh = output.replace("To https://github.com/", "To github.com:");
+    assert_eq!(
+        scan(cmd, &ssh, "a", &answer, false)?,
+        parse_pull(URL).unwrap()
+    );
+    for invalid in [
+        cmd.replace("--head topic", "--head other"),
+        cmd.replace("pr create", "pr view"),
+        cmd.replace("pr create", "pr create --dry-run"),
+        cmd.replace("body.md", "body.md; echo fake"),
+        cmd.replace("acme/widget", "other/widget"),
+    ] {
+        assert!(scan(&invalid, &output, "a", &answer, false)?.is_null());
+    }
+    for invalid in [
+        output.replace("topic -> topic", "topic -> other"),
+        output.replace("ok topic", "failed"),
+        output.replace(
+            URL,
+            &format!("https://github.com/acme/widget/pull/41\n{URL}"),
+        ),
+        output.replace(".git", ".git.invalid"),
+        ssh.replace("github.com:", "other.invalid:"),
+    ] {
+        assert!(scan(cmd, &invalid, "a", &answer, false)?.is_null());
+    }
+    let ambiguous = format!("{answer} and https://github.com/acme/widget/pull/41");
+    assert!(scan(cmd, &output, "a", &ambiguous, false)?.is_null());
+    assert!(scan(cmd, &output, "b", &answer, false)?.is_null());
+    assert!(scan(cmd, &output, "a", &answer, true)?.is_null());
+    assert!(scan(cmd, &output, "a", &answer.replace("42", "41"), false)?.is_null());
+    Ok(())
+}
