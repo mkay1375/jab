@@ -81,7 +81,8 @@ kbd{font-size:13px;border:1px solid var(--line);border-radius:4px;padding:0 4px;
 .online{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block}
 .instances-mini .row span:last-child{margin-left:auto}
 .content{grid-column:2;min-width:0;display:flex;flex-direction:column;min-height:100dvh}
-.topbar{height:68px;border-bottom:1px solid var(--line);background:var(--rail);display:flex;align-items:center;justify-content:space-between;padding:0 30px}
+:root:has(.topbar){--topbar-height:68px;scroll-padding-top:var(--topbar-height)}
+.topbar{position:sticky;top:0;z-index:5;height:var(--topbar-height);border-bottom:1px solid var(--line);background:var(--rail);display:flex;align-items:center;justify-content:space-between;padding:0 30px}
 .crumb{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
 .crumb strong{font-weight:500;color:var(--ink)}
 .crumb .separator{color:var(--line)}
@@ -379,7 +380,8 @@ dialog[open]::backdrop{opacity:1}
 .brand{font-size:16px}
 .rail .brand .logo{width:29px;height:29px}
 .content{width:100%}
-.topbar{height:55px;padding:0 16px}
+:root:has(.topbar){--topbar-height:55px}
+.topbar{padding:0 16px}
 .mobile-menu{display:inline-flex;margin-left:-5px}
 .crumb{gap:8px;font-size:13px}
 .crumb .workspace-crumb,.crumb .separator{display:none}
