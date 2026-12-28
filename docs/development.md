@@ -32,6 +32,12 @@ Run `npm test` for the frontend build, Rust, pure browser helpers and Vitest. Ru
 
 See the [contract checklist](native-parity.md), [storage](storage-parity.md), [readers](discovery-parity.md) and [platform actions](platform-parity.md).
 
+### Benchmark the board
+
+Run `npx playwright install webkit chromium`, `npm run build` and `node frontend/e2e/benchmark-board.mjs` from the repository root. To compare a second production build with the same fixture, pass its dist directory as the last argument. Run both on the same machine with similar background load.
+
+The benchmark loads 1,000 synthetic cards in one open project at 1440 × 900. It counts mounted board cards and measures five timestamp updates followed by five visible title changes. Each frame result is the median of the longest gaps between animation callbacks per update, including 12 frames after delivery. Chromium also reports median main-thread task time over the sampling window. These measurements include browser and fixture overhead and exclude native discovery. They are diagnostic, with no CI timing threshold.
+
 ## Windows, Linux and WSL
 
 Use the [native build matrix and manual checklist](release.md#windows-and-linux-packages). Run the app suite on each host and `cargo test --locked --manifest-path src-tauri/wsl-helper/Cargo.toml` on Unix. Use synthetic fixtures only. Windows needs the matching Linux helper for WSL actions. No distro is required for native monitoring.

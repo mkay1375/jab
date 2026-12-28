@@ -1,6 +1,10 @@
-import { QueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryObserver } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { boardQueryKey, createBoardTransport } from './board-query.ts';
+import {
+  boardQueryKey,
+  createBoardSelector,
+  createBoardTransport,
+} from './board-query.ts';
 import type { BoardSnapshot } from './types.ts';
 
 function snapshot(title = 'Example task'): BoardSnapshot {
@@ -56,6 +60,87 @@ function deferred<T>() {
 afterEach(() => vi.useRealTimers());
 
 describe('board query transport', () => {
+  it('keeps revision and sync time current without notifying the board about metadata alone', async () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    const onSync = vi.fn();
+    const transport = createBoardTransport({
+      client,
+      onSync,
+      EventSource,
+      fetchBoard: () => new Promise<BoardSnapshot>(() => {}),
+    });
+    const observer = new QueryObserver(client, {
+      queryKey: boardQueryKey,
+      enabled: false,
+      select: createBoardSelector(),
+      notifyOnChangeProps: ['data'],
+    });
+    const changed = vi.fn();
+    const unsubscribe = observer.subscribe(changed);
+    transport.start();
+    const first = {
+      ...snapshot(),
+      revision: 1,
+      serverNow: Date.now(),
+      lastSync: new Date().toISOString(),
+    };
+    Source.current.push(first);
+    Source.current.push(first);
+    expect(client.getQueryState(boardQueryKey)?.dataUpdateCount).toBe(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    const next = {
+      ...first,
+      revision: 3,
+      serverNow: Date.now(),
+      lastSync: new Date().toISOString(),
+    };
+    Source.current.push(next);
+    Source.current.push({ ...snapshot('Out of date'), revision: 2 });
+    expect(client.getQueryData(boardQueryKey)).toEqual(next);
+    expect(changed).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(55000);
+    expect(onSync).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(onSync.mock.lastCall?.[0].text).toMatch(/^Synced at /);
+    Source.current.push({
+      ...next,
+      serverNow: Date.now(),
+      historyStatus: 'failed',
+    });
+    expect(changed).toHaveBeenCalledTimes(2);
+    Source.current.push({
+      ...next,
+      serverNow: Date.now(),
+      historyStatus: 'failed',
+      tasks: snapshot('Renamed').tasks,
+    });
+    expect(changed).toHaveBeenCalledTimes(3);
+    expect(observer.getCurrentResult().data?.serverNow).toBe(first.serverNow);
+    unsubscribe();
+    transport.close();
+  });
+
+  it('resynchronizes clock drift and publishes edits on unversioned snapshots', () => {
+    vi.useFakeTimers();
+    const client = new QueryClient();
+    const transport = createBoardTransport({ client, EventSource });
+    transport.start();
+    const select = createBoardSelector();
+    function push(title: string, drift = 0) {
+      Source.current.push({
+        ...snapshot(title),
+        serverNow: Date.now() + drift,
+      });
+      return select(client.getQueryData<BoardSnapshot>(boardQueryKey)!);
+    }
+    const first = push('First');
+    expect(push('First', 50)).toBe(first);
+    expect(push('First', 3000)).not.toBe(first);
+    expect(push('Second', 3000).tasks[0].title).toBe('Second');
+    transport.close();
+  });
+
   it('keeps a pushed snapshot when an older HTTP read finishes afterward', async () => {
     const client = new QueryClient();
     const pending = deferred<BoardSnapshot>();

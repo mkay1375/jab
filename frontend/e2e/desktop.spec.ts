@@ -32,7 +32,8 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
     let revision = 1;
     let notifications = false;
     let deny = true;
-    const board = () => ({ ...snapshot, revision });
+    // IPC serializes each response. A native edit cannot mutate a cached task.
+    const board = () => structuredClone({ ...snapshot, revision });
     Object.assign(window, {
       isTauri: true,
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },

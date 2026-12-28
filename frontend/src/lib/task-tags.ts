@@ -1,11 +1,17 @@
-import { createContext, useContext, useState, useMemo, useEffect } from 'react';
+import {
+  useCallback,
+  createContext,
+  useContext,
+  useState,
+  useMemo,
+  useEffect,
+} from 'react';
 import { request, post } from './api.ts';
-import type { BoardSnapshot, TaskEntry, TaskTag, TagChange } from './types.ts';
+import type { BoardSnapshot, TaskTag, TagChange } from './types.ts';
 
 type Match = 'any' | 'all';
 interface TagControls {
   tags: TaskTag[];
-  tagEntries: TaskEntry[];
   tagIds: string[];
   match: Match;
   pinned: string | null;
@@ -19,7 +25,6 @@ interface TagControls {
 
 export const TagContext = createContext<TagControls>({
   tags: [],
-  tagEntries: [],
   tagIds: [],
   match: 'any',
   pinned: null,
@@ -51,11 +56,11 @@ export function useTagControls(
   useEffect(() => {
     if (board && tagIds.length !== selected.length) select(tagIds);
   }, [board, tagIds, selected]);
+  const clearTags = useCallback(() => {
+    select([]);
+    setMatch('any');
+  }, []);
   return useMemo(() => {
-    function clearTags() {
-      select([]);
-      setMatch('any');
-    }
     function chooseTag(id: string) {
       if (id === 'none') {
         setMatch('any');
@@ -95,5 +100,5 @@ export function useTagControls(
       setMatch,
       mutate,
     };
-  }, [tags, tagIds, match, pinned, applyBoard]);
+  }, [tags, tagIds, match, pinned, applyBoard, clearTags]);
 }

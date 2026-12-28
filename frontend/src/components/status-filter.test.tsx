@@ -42,9 +42,11 @@ const entries: TaskEntry[] = [
 function Harness({
   initial = null,
   snapshot = entries,
+  tagEntries = snapshot,
 }: {
   initial?: string[] | null;
   snapshot?: TaskEntry[];
+  tagEntries?: TaskEntry[];
 }) {
   const dates = useDateFilter(
     0,
@@ -65,6 +67,7 @@ function Harness({
       <StatusFilter
         dates={dates}
         dateEntries={snapshot}
+        tagEntries={tagEntries}
         entries={snapshot}
         visibleCount={visibleCount}
         statuses={statuses}
@@ -289,12 +292,11 @@ it.each([false, true])(
           value={{
             ...defaults,
             tags,
-            tagEntries,
             tagIds,
             chooseTag: (id) => setTags(tagIds.filter((value) => value !== id)),
           }}
         >
-          <Harness />
+          <Harness tagEntries={tagEntries} />
         </TagContext.Provider>
       );
     }

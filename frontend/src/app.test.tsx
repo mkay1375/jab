@@ -1,3 +1,5 @@
+import * as cardMotion from './lib/card-motion.ts';
+import markdown from 'react-markdown';
 import { reportPreferenceStatus } from './lib/preference-errors.ts';
 import { preferenceStorage } from '../../public/preferences.js';
 import { resetTestPreferences } from './test/preference-storage.ts';
@@ -10,8 +12,10 @@ import { boardEntries } from '../../public/board-model.js';
 import type { BoardSnapshot, TaskEntry } from './lib/types.ts';
 import type { TaskSurfaceProps } from './components/task-card.tsx';
 
+vi.mock('react-markdown', { spy: true });
 const data = vi.hoisted(() => ({
   board: undefined as BoardSnapshot | undefined,
+  realCards: false,
   sync: { text: 'Connecting…', busy: false },
   load: vi.fn(async () => {}),
   refresh: vi.fn(async () => {}),
@@ -21,7 +25,9 @@ vi.mock('./lib/board-query.ts', () => ({ useBoard: () => data }));
 vi.mock('./components/recent-projects.tsx', () => ({
   RecentProjects: () => null,
 }));
-vi.mock('./components/task-card.tsx', () => {
+vi.mock('./components/task-card.tsx', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('./components/task-card.tsx')>();
   function TaskCard({ entry, onEditingChange }: TaskSurfaceProps) {
     const [editing, setEditing] = useState(false);
     useEffect(() => {
@@ -49,7 +55,8 @@ vi.mock('./components/task-card.tsx', () => {
     );
   }
   return {
-    TaskCard,
+    TaskCard: (props: TaskSurfaceProps) =>
+      data.realCards ? <actual.TaskCard {...props} /> : <TaskCard {...props} />,
     TaskListEntry: ({ entry }: TaskSurfaceProps) => (
       <div className="list-entry">{entry.task.title}</div>
     ),
@@ -151,6 +158,7 @@ const el = <T extends HTMLElement>(selector: string) =>
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   resetTestPreferences();
+  data.realCards = false;
   data.board = undefined;
   reportPreferenceStatus(null, '');
   data.load.mockClear();
@@ -312,6 +320,31 @@ it('restores a confirmed day once when the history window advances overnight', a
   data.board = { ...data.board, revision: 3 };
   await render();
   expect(fetch).toHaveBeenCalledTimes(1);
+});
+
+it('renders only the changed card and reuses unchanged Markdown on board updates', async () => {
+  data.realCards = true;
+  data.board = snapshot();
+  const renders = vi.spyOn(cardMotion, 'useTaskTextMotion');
+  const parses = vi.mocked(markdown);
+  await render();
+  expect(renders).toHaveBeenCalled();
+  expect(parses).toHaveBeenCalled();
+  renders.mockClear();
+  parses.mockClear();
+
+  const [first, second] = data.board.tasks;
+  data.board = {
+    ...data.board,
+    revision: 2,
+    serverNow: Date.now() + 10,
+    tasks: [{ ...first, note: 'New **note**' }, second],
+  };
+  await render();
+  expect(el('.task-card .task-note strong').textContent).toBe('note');
+  expect(renders).toHaveBeenCalledTimes(1);
+  expect(parses).toHaveBeenCalledTimes(1);
+  expect(parses.mock.calls[0][0].children).toBe('New **note**');
 });
 
 it('keeps task grouping stable during editing and applies live changes after editing ends', async () => {
