@@ -383,7 +383,7 @@ function TagDialog({
           <header className="status-panel-head">
             <div className="picker-heading">
               <h2>Task tags</h2>
-              <p>{task.title}</p>
+              <p dir="auto">{task.title}</p>
             </div>
             <Close close={close} />
           </header>

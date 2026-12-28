@@ -1244,6 +1244,7 @@ export function BoardApp() {
                     <input
                       ref={searchInput}
                       id="search"
+                      dir="auto"
                       type="search"
                       aria-label="Search tasks"
                       placeholder={

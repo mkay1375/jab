@@ -236,7 +236,7 @@ function TaskDetailContent({
               detail
             />
           ) : (
-            <h2 id="detail-title" className="task-markdown">
+            <h2 id="detail-title" dir="auto" className="task-markdown">
               <TaskMarkdown
                 text={task.title}
                 title
@@ -692,7 +692,9 @@ function PullLinkDialog({
         <h2 id="dialog-title">
           {entry.task.pull ? 'Change pull request' : 'Link a pull request'}
         </h2>
-        <p id="dialog-task">{entry.task.title}</p>
+        <p id="dialog-task" dir="auto">
+          {entry.task.title}
+        </p>
         <label htmlFor="pull-url">Pull request URL</label>
         <input
           ref={input}

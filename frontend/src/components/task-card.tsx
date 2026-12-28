@@ -306,7 +306,7 @@ export const TaskCard = memo(function TaskCard({
             onFinish={finishEdit}
           />
         ) : (
-          <h3 id={'card-title-' + encodeURIComponent(key)}>
+          <h3 dir="auto" id={'card-title-' + encodeURIComponent(key)}>
             <TaskOpen
               entry={entry}
               action={primary}
@@ -542,7 +542,7 @@ export const TaskListEntry = memo(function TaskListEntry({
                 }
               />
               <span>
-                <strong className="task-markdown">
+                <strong className="task-markdown" dir="auto">
                   <TaskMarkdown
                     text={task.title}
                     title
