@@ -492,6 +492,11 @@ fn stored_helper_requires_matching_push_creation_and_answer() -> Result<()> {
         scan(cmd, &output, "a", &answer, false)?,
         parse_pull(URL).unwrap()
     );
+    let ssh = output.replace("To https://github.com/", "To github.com:");
+    assert_eq!(
+        scan(cmd, &ssh, "a", &answer, false)?,
+        parse_pull(URL).unwrap()
+    );
     for invalid in [
         cmd.replace("--head topic", "--head other"),
         cmd.replace("pr create", "pr view"),
@@ -509,6 +514,7 @@ fn stored_helper_requires_matching_push_creation_and_answer() -> Result<()> {
             &format!("https://github.com/acme/widget/pull/41\n{URL}"),
         ),
         output.replace(".git", ".git.invalid"),
+        ssh.replace("github.com:", "other.invalid:"),
     ] {
         assert!(scan(cmd, &invalid, "a", &answer, false)?.is_null());
     }

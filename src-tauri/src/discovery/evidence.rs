@@ -401,7 +401,12 @@ impl Helper {
                 return;
             };
             let Some(pull) = parse_pull(url) else { return };
-            let destination = format!("To https://github.com/{repo}.git");
+            let destinations = [
+                format!("https://github.com/{repo}"),
+                format!("github.com:{repo}"),
+                format!("git@github.com:{repo}"),
+                format!("ssh://git@github.com/{repo}"),
+            ];
             let mapping = format!("{branch} -> {branch}");
             let tracking = format!("branch '{branch}' set up to track 'origin/{branch}'.");
             let ok = format!("ok {branch}");
@@ -409,7 +414,14 @@ impl Helper {
             if s(&header["text"]).starts_with("Script completed\n")
                 && pull_url(&pull) == url
                 && repo_key(&pull) == format!("github.com/{repo}").to_ascii_lowercase()
-                && lines.next() == Some(destination.as_str())
+                && lines
+                    .next()
+                    .and_then(|line| line.strip_prefix("To "))
+                    .is_some_and(|dest| {
+                        destinations.iter().any(|expected| {
+                            dest == expected || dest.strip_suffix(".git") == Some(expected)
+                        })
+                    })
                 && lines
                     .next()
                     .and_then(|line| line.trim_start().strip_prefix("* [new branch]"))
