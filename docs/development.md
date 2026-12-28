@@ -30,14 +30,13 @@ The packaged executable embeds frontend/dist. Tauri uses the system WebView. The
 
 Run `npm test` for the frontend build, Rust, pure browser helpers and Vitest. Run `npm run test:e2e` and `npm run format:check` separately. Playwright starts isolated loopback fixtures. Its desktop test injects the Tauri bridge and shares a serialized note example with Rust. The auto-resolution fixture records 60 synthetic outputs of the former Node implementation at 8cd85c4.
 
+See the [contract checklist](native-parity.md), [storage](storage-parity.md), [readers](discovery-parity.md) and [platform actions](platform-parity.md).
+
 ### Benchmark the board
 
 Run `npx playwright install webkit chromium`, `npm run build` and `node frontend/e2e/benchmark-board.mjs` from the repository root. To compare a second production build with the same fixture, pass its dist directory as the last argument. Run both on the same machine with similar background load.
 
 The benchmark loads 1,000 synthetic cards in one open project at 1440 × 900. It counts mounted board cards and measures five timestamp updates followed by five visible title changes. Each frame result is the median of the longest gaps between animation callbacks per update, including 12 frames after delivery. Chromium also reports median main-thread task time over the sampling window. These measurements include browser and fixture overhead and exclude native discovery. They are diagnostic, with no CI timing threshold.
-
-
-See the [contract checklist](native-parity.md), [storage](storage-parity.md), [readers](discovery-parity.md) and [platform actions](platform-parity.md).
 
 ## Windows, Linux and WSL
 
