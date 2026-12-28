@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub(super) enum Range {
     #[default]
+    #[serde(rename = "yesterdayToNow")]
+    YesterdayToNow,
     Since,
     Day,
     Week,
@@ -61,6 +63,7 @@ impl Generation {
             )
         } else {
             let (start, end) = match self.range {
+                Range::YesterdayToNow => (Board::day_start(today - Days::new(1)), at),
                 // Both snapshot bounds are inclusive. Start immediately after
                 // the last completed snapshot, even after several missed days.
                 Range::Since => (
@@ -98,7 +101,12 @@ impl Generation {
                     )
                 }
             };
-            (self.range, self.range == Range::Since, start, end)
+            (
+                self.range,
+                matches!(self.range, Range::Since | Range::YesterdayToNow),
+                start,
+                end,
+            )
         };
         ensure!(
             from > 0 && from <= to && to <= at,
@@ -113,7 +121,9 @@ impl Generation {
                 to,
                 earlier: self.earlier,
                 historical: to < at,
-                compare: advance,
+                // A fresh daily view always includes the full calendar window,
+                // even if an earlier run already observed those changes.
+                compare: advance && range == Range::Since,
             },
         })
     }

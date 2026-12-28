@@ -910,6 +910,34 @@ mod mcp {
         );
         Ok(())
     }
+    #[test]
+    fn project_context_reports_require_conversation_permission() -> Result<()> {
+        let (_dir, e) = fixture()?;
+        {
+            let b = e.lock();
+            let source = crate::briefing::Settings {
+                instance_id: "work".into(),
+                context: true,
+                ..Default::default()
+            };
+            crate::briefing::configure(&b, source.clone())?;
+            let scope = crate::briefing::binding(&b, &source);
+            b.store.save_setting(
+                "briefing-history",
+                &json!([{"scope":scope,"project":"","report":{"narrative":true,"groups":[]}}]),
+            )?;
+        }
+        let mut cfg = grant();
+        cfg["briefings"] = json!(true);
+        cfg["projects"] = json!([]);
+        cfg["excerpts"] = json!(true);
+        request(&e, "mcp_settings", "", cfg.clone())?;
+        assert_eq!(call(&e, "get_daily_briefing", json!({})), "denied");
+        cfg["chats"] = json!(true);
+        request(&e, "mcp_settings", "", cfg)?;
+        assert_eq!(call(&e, "get_daily_briefing", json!({}))["narrative"], true);
+        Ok(())
+    }
 }
 
 #[test]
