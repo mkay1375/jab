@@ -42,6 +42,78 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     let last = conversation(&profile, "a", Some("2"))?;
     assert_eq!(last["messages"][0]["text"], format!("1 {URL}"));
     assert!(last["nextCursor"].is_null());
+    let mut offline = profile.clone();
+    offline["socket"] = json!(tmp.path().join("unavailable.sock"));
+    // Interactive history can fall back. The briefing must preserve positions.
+    assert!(conversation(&offline, "a", None).is_ok());
+    assert!(project_conversation(&offline, "a", None).is_err());
+    assert!(current_project_reply(&history, "a", "turn")?);
+    history.execute(
+        "INSERT INTO thread_turns VALUES ('a','completed',1,'prior',10,19,1000)",
+        [],
+    )?;
+    assert!(!current_project_reply(&history, "a", "turn")?);
+    history.execute(
+        "UPDATE thread_turns SET final_agent_item_id=50 WHERE turn_id='prior'",
+        [],
+    )?;
+    assert!(current_project_reply(&history, "a", "turn")?);
+    assert!(!current_project_reply(&history, "a", "newer-turn")?);
+    assert!(!current_project_reply(&history, "a", "")?);
+    assert!(project_history(&profile, "a", "turn", |_, _| panic!("unverified rollout")).is_err());
+    let rollout = tmp.path().join("a.jsonl");
+    fs::write(
+        &rollout,
+        concat!(
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\"}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"turn\"}}\n",
+    ),
+    )?;
+    state.execute_batch("ALTER TABLE threads ADD COLUMN rollout_path TEXT")?;
+    state.execute(
+        "UPDATE threads SET rollout_path=?1 WHERE id='a'",
+        [rollout.to_str().unwrap()],
+    )?;
+    for kind in ["", " ", "commandExecution"] {
+        history.execute(
+            "UPDATE thread_items SET item_type=?1 WHERE thread_id='a' AND item_id=50",
+            [kind],
+        )?;
+        assert!(
+            project_history(&profile, "a", "turn", |_, _| panic!("invalid positions")).is_err()
+        );
+    }
+    history.execute(
+        "UPDATE thread_items SET item_type='agentMessage' WHERE thread_id='a' AND item_id=50",
+        [],
+    )?;
+    let (complete, verified) = project_history(&profile, "a", "turn", |read, _| {
+        // A concurrent WAL commit must not replace the replies just verified.
+        history
+            .execute(
+                "DELETE FROM thread_items WHERE thread_id='a' AND item_id=51",
+                [],
+            )
+            .unwrap();
+        let page = read(None).unwrap();
+        assert_eq!(page["messages"][49]["text"], format!("51 {URL}"));
+        true
+    })?;
+    assert!(complete && verified);
+    assert!(!current_project_reply(&history, "a", "turn")?);
+    history.execute_batch("INSERT INTO thread_items VALUES
+        ('b',1,1,'userMessage','{}'),
+        ('b',2,2,'userMessage','{\"type\":\"userMessage\",\"content\":[{\"type\":\"text\",\"text\":\"middle\"}]}'),
+        ('b',3,3,'agentMessage','{\"type\":\"agentMessage\"}')")?;
+    let malformed = conversation(&profile, "b", None)?;
+    assert_eq!(
+        malformed["messages"],
+        json!([
+            {"role":"You","text":""},
+            {"role":"You","text":"middle"},
+            {"role":"Codex","text":""}
+        ])
+    );
     Ok(())
 }
 

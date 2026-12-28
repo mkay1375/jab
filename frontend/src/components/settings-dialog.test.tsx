@@ -310,11 +310,14 @@ it('limits briefing generation to saved local instances and clears sharing on a 
   expect(radios[0].checked).toBe(true);
   expect(el<HTMLInputElement>('briefing-other').disabled).toBe(true);
   await act(() => radios[1].click());
+  expect(el<HTMLInputElement>('briefing-context').checked).toBe(false);
+  await click('briefing-context');
   await click('briefing-chats');
   await click('briefing-other');
   await act(() => radios[2].click());
   expect(el<HTMLInputElement>('briefing-other').checked).toBe(false);
   expect(el<HTMLInputElement>('briefing-chats').checked).toBe(false);
+  expect(el<HTMLInputElement>('briefing-context').checked).toBe(false);
   await click('briefing-notes');
   await submit();
   expect(fetch).toHaveBeenCalledWith(
@@ -493,6 +496,7 @@ it('loads the selected instance catalog and saves model, grouping and display op
   expect(el<HTMLSelectElement>('briefing-reasoning').value).toBe('');
   await change('briefing-reasoning', 'high');
   await change('briefing-style', 'detailed');
+  await click('briefing-context');
   await click('briefing-group');
   await click('briefing-quiet');
   await submit();
@@ -502,6 +506,7 @@ it('loads the selected instance catalog and saves model, grouping and display op
   expect(JSON.parse(String(call?.[1]?.body))).toEqual({
     ...snapshot.briefing,
     model: 'test-model',
+    context: true,
     reasoning: 'high',
     style: 'detailed',
     group: false,

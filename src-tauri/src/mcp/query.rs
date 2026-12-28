@@ -221,7 +221,10 @@ fn report(b: &Board, cfg: &Settings, rows: &[Row], a: &Value) -> Result<Value> {
                     .filter(|p| p["enabled"] == true)
                     .all(|p| cfg.allows(p)))
             && (!source.notes || cfg.notes)
-            && (!source.chats || cfg.excerpts || cfg.chats),
+            && (!source.chats || cfg.excerpts || cfg.chats)
+            // Project context can include more than the single latest reply
+            // granted by get_task_context.
+            && (!source.context || cfg.chats),
         DENIED
     );
     let key = if a["project"].is_string() {

@@ -139,6 +139,22 @@ fn chat(item: &Value) -> Option<Value> {
     }
 }
 
+// A malformed message must still occupy its position. An empty placeholder
+// cannot be quoted or cause an adjacent message to take its place.
+fn conversation_message(item: &Value, kind: &str) -> Option<Value> {
+    let role = match kind {
+        "userMessage" => "You",
+        "agentMessage" => "Codex",
+        _ => return None,
+    };
+    if item["type"] == kind {
+        if let Some(message) = chat(item) {
+            return Some(message);
+        }
+    }
+    Some(json!({"role":role,"text":""}))
+}
+
 pub fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<Value> {
     if profile["socket"].is_string() {
         match socket::conversation(profile, thread, cursor) {
@@ -147,14 +163,100 @@ pub fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Resu
             Err(_) => {}
         }
     }
+    let Some(history) = db(profile, "thread_history_")? else {
+        return Ok(json!({"messages":[],"nextCursor":null}));
+    };
+    history_page(&history, thread, cursor)
+}
+
+// Excerpts depend on exact message positions. A local index can lag
+// behind the socket, even when it reports the end of the conversation.
+pub(crate) fn project_conversation(
+    profile: &Value,
+    thread: &str,
+    cursor: Option<&str>,
+) -> Result<Value> {
+    socket::conversation(profile, thread, cursor)
+}
+
+// Read the completion marker and all pages on the same SQLite snapshot.
+// The index may be advancing concurrently with a project briefing.
+pub(crate) fn project_history(
+    profile: &Value,
+    thread: &str,
+    turn: &str,
+    consume: impl FnOnce(&mut dyn FnMut(Option<&str>) -> Result<Value>, u64) -> bool,
+) -> Result<(bool, bool)> {
+    let history = db(profile, "thread_history_")?.context("Conversation history unavailable.")?;
+    let transaction = history.unchecked_transaction()?;
+    // Validate the unfiltered index before using item_type to page through
+    // messages. Otherwise, a corrupt index entry could silently move an older
+    // message into a permitted position. Ambiguous ordering is unsafe too.
+    let (consistent, requests): (bool, u64) = transaction.query_row(
+        "SELECT COUNT(*) = COUNT(DISTINCT rollout_ordinal)
+           AND COUNT(*) = COUNT(CASE WHEN
+               typeof(rollout_ordinal)='integer' AND rollout_ordinal BETWEEN 0 AND 9007199254740990
+               AND typeof(item_type)='text' AND length(item_type)>0
+               AND item_type NOT GLOB '*[^a-zA-Z0-9_]*'
+               AND json_extract(item_json, '$.type')=item_type
+             THEN 1 END), COUNT(CASE WHEN item_type='userMessage' THEN 1 END)
+         FROM thread_items WHERE thread_id=?1",
+        [thread],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    anyhow::ensure!(consistent, "Inconsistent conversation index.");
+    // Both discovery and the SQLite index can lag a newly appended request.
+    // Check the current rollout against this read snapshot before using it.
+    let state = db(profile, "state_")?.context("Conversation state unavailable.")?;
+    let path: String = state.query_row(
+        "SELECT rollout_path FROM threads WHERE id=?1 AND archived=0",
+        [thread],
+        |row| row.get(0),
+    )?;
+    let scan = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path))
+        .filter(|scan| {
+            !scan.incomplete && scan.session_id.as_deref() == Some(thread) && scan.count == requests
+        })
+        .context("Conversation counts unavailable or out of date.")?;
+    let verified = scan.turn_id.as_deref() == Some(turn)
+        && current_project_reply(&transaction, thread, turn).unwrap_or(false);
+    let complete = consume(
+        &mut |cursor| history_page(&transaction, thread, cursor),
+        scan.replies,
+    );
+    transaction.commit()?;
+    Ok((complete, verified))
+}
+
+fn current_project_reply(history: &Connection, thread: &str, turn: &str) -> Result<bool> {
+    if turn.is_empty() {
+        return Ok(false);
+    }
+    Ok(history.query_row(
+        "SELECT EXISTS(SELECT 1 FROM
+            (SELECT turn_id,status,final_agent_item_id FROM thread_turns
+             WHERE thread_id=?1 ORDER BY rollout_ordinal DESC LIMIT 1)
+         WHERE turn_id=?2 AND status='completed' AND final_agent_item_id =
+            (SELECT item_id FROM thread_items WHERE thread_id=?1 AND item_type='agentMessage'
+             ORDER BY rollout_ordinal DESC LIMIT 1))
+         AND NOT EXISTS (
+            SELECT 1 FROM thread_turns t
+            WHERE t.thread_id=?1 AND (t.status='completed' OR t.final_agent_item_id IS NOT NULL)
+              AND NOT EXISTS (
+                SELECT 1 FROM thread_items i WHERE i.thread_id=t.thread_id
+                  AND i.item_id=t.final_agent_item_id AND i.item_type='agentMessage'
+              ))",
+        (thread, turn),
+        |row| row.get(0),
+    )?)
+}
+
+fn history_page(history: &Connection, thread: &str, cursor: Option<&str>) -> Result<Value> {
     let empty = json!({"messages":[],"nextCursor":null});
     let Ok(before) = cursor.unwrap_or("9007199254740991").parse::<i64>() else {
         return Ok(empty);
     };
-    let Some(history) = db(profile, "thread_history_")? else {
-        return Ok(empty);
-    };
-    let mut query=history.prepare("SELECT rollout_ordinal,item_json FROM thread_items WHERE thread_id=?1 AND rollout_ordinal<?2 AND item_type IN ('userMessage','agentMessage') ORDER BY rollout_ordinal DESC LIMIT 51")?;
+    let mut query=history.prepare("SELECT rollout_ordinal,item_json,item_type FROM thread_items WHERE thread_id=?1 AND rollout_ordinal<?2 AND item_type IN ('userMessage','agentMessage') ORDER BY rollout_ordinal DESC LIMIT 51")?;
     let mut rows = query.query((thread, before))?;
     let mut messages = Vec::new();
     let mut next = None;
@@ -166,9 +268,11 @@ pub fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Resu
             break;
         }
         last = Some(row.get::<_, i64>(0)?.to_string());
-        if let Some(m) = chat(&serde_json::from_str(row.get_ref(1)?.as_str()?)?) {
-            messages.push(m)
-        }
+        let item = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
+        messages.push(
+            conversation_message(&item, row.get_ref(2)?.as_str()?)
+                .context("Unknown conversation message type.")?,
+        );
     }
     messages.reverse();
     Ok(json!({"messages":messages,"nextCursor":next}))
