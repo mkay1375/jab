@@ -1,4 +1,4 @@
-import { CircleHelp, Monitor, Moon, Network, Sun, X } from 'lucide-react';
+import { CircleHelp, Monitor, Moon, Sun, X } from 'lucide-react';
 import { useState } from 'react';
 import { projectKey } from '../../../public/board-model.js';
 import { preferenceStorage } from '../../../public/preferences.js';
@@ -7,30 +7,6 @@ import type { usePreferences } from '../lib/preferences.ts';
 import type { graphRelations } from '../lib/task-graph.ts';
 import type { TaskEntry } from '../lib/types.ts';
 import './graph-navigation.css';
-
-export function ShowInGraph({
-  entry,
-  onShowGraph,
-  disabled,
-}: {
-  entry: TaskEntry;
-  onShowGraph?: (entry: TaskEntry) => void;
-  disabled: boolean;
-}) {
-  if (!onShowGraph) return null;
-  return (
-    <button
-      type="button"
-      className="icon-btn show-in-graph"
-      aria-label={'Show in graph: ' + entry.task.title}
-      title="Show in graph"
-      disabled={disabled}
-      onClick={() => onShowGraph(entry)}
-    >
-      <Network size={15} className="graph-icon" aria-hidden="true" />
-    </button>
-  );
-}
 
 export function GraphDisplay({
   time,

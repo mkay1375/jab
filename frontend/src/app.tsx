@@ -919,7 +919,6 @@ export function BoardApp() {
       runtimeIndicator={preferences.runtimeIndicator}
       actions={actions}
       onOpenDetails={openDetails}
-      onShowGraph={showInGraph}
       onEditingChange={editingHandler(entryKey(entry))}
       highlight={displayedHighlights.current.get(entryKey(entry))}
     />
@@ -1909,7 +1908,6 @@ export function BoardApp() {
                       cardClick={shown.cardClick}
                       actions={actions}
                       onOpenDetails={openDetails}
-                      onShowGraph={showInGraph}
                       highlight={displayedHighlights.current.get(
                         entryKey(entry),
                       )}
