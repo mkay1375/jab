@@ -251,9 +251,9 @@ the last known status change. The last activity timestamp is a fallback when a
 more specific timestamp is unavailable; creation dates are not used. These ages
 also update every second in Board, List, and task details.
 
-**Hide older resolved chats** is on by default in Board and List. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your local time zone, including those with an attached chat updated today.
+**Hide older resolved chats** is on by default in Board and List. Saved tasks in Open, On Hold, and custom columns stay visible across midnight and app restarts, regardless of age. In Resolved, it shows only chats updated today in your local time zone, including those with an attached chat updated today.
 
-The first sync loads chats active today. At the bottom of any task view, select **Load previous 7 days** to include the preceding week and turn off **Hide older resolved chats**. Each click extends the range by seven local calendar days, up to 365 days back. Newly loaded older chats start in **Resolved**. Cards already on the board stay in their columns.
+The first sync loads chats active today. At the bottom of any task view, select **Load previous 7 days** to include the preceding week and turn off **Hide older resolved chats**. Each click extends the range by seven local calendar days, up to 365 days back. Older chats that JAB discovers for the first time through history start in **Resolved**. Cards already on the board stay in their columns.
 
 ![Board with the history button below the columns](images/board-history.png)
 

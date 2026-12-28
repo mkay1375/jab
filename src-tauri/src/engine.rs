@@ -123,7 +123,9 @@ impl Engine {
     }
     fn due(&self) -> Result<bool> {
         let b = self.lock();
-        b.store.due(b.since(), now())
+        Ok(b.store.due(now())?.iter().any(|task| {
+            b.settings.visible(task) && profile(&b.profiles, &task["instanceId"]).is_ok()
+        }))
     }
     fn sync(&self) -> Result<()> {
         let (profiles, since, before, drafts) = {

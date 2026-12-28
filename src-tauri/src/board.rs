@@ -72,7 +72,6 @@ pub struct Board {
     pub revision: u64,
     pub days: u64,
     history: History,
-    earliest_since: i64,
     pub last_sync: Value,
     // Process-local evidence only. A cached task can outlive its thread.
     pub(crate) scanned_running: HashMap<String, HashSet<String>>,
@@ -176,7 +175,6 @@ impl Board {
             revision: 0,
             days: 0,
             history: History::Queued,
-            earliest_since: Self::day_start(Local::now().date_naive()) / 1000,
             last_sync: Value::Null,
             scanned_running: HashMap::new(),
             sources: json!({}),
@@ -223,33 +221,8 @@ impl Board {
         } else {
             (self.days + 7).min(MAX_HISTORY_DAYS)
         };
-        if days <= self.days {
-            // Retry discovery for a partial read without moving any cards.
-            self.queue_history();
-            return Ok(());
-        }
-        // The rolling cutoff advances at midnight. Restoring days that were
-        // already loaded this session must preserve their Open cards, even
-        // if a single request also brings in genuinely older history.
-        let previous = self
-            .earliest_since
-            .min(Self::day_start(today - Days::new(self.days)) / 1000);
-        let since = Self::day_start(today - Days::new(days)) / 1000;
-        if since < previous {
-            let tx = self.store.db.unchecked_transaction()?;
-            for mut task in self.visible_since(since)? {
-                if crate::storage::visible_at(&task).is_some_and(|at| at < previous as f64)
-                    && self.task_column(&task) == "open"
-                {
-                    // Initial placement of cached history isn't a completion today.
-                    crate::columns::place(&mut task, "resolved");
-                    self.store.put(&task)?;
-                }
-            }
-            tx.commit()?;
-        }
-        self.earliest_since = previous.min(since);
-        self.days = days;
+        // Expanding or retrying discovery must never change a cached card's column.
+        self.days = self.days.max(days);
         self.queue_history();
         Ok(())
     }
@@ -264,15 +237,15 @@ impl Board {
             .unwrap_or_default()
     }
     pub fn visible(&self) -> Result<Vec<Value>> {
-        self.visible_since(self.since())
-    }
-    fn visible_since(&self, since: i64) -> Result<Vec<Value>> {
+        let since = self.since();
         Ok(self
             .store
-            .recent(since)?
+            .board_candidates(since)?
             .into_iter()
             .filter(|t| {
-                self.settings.visible(t)
+                (self.task_column(t) != "resolved"
+                    || crate::storage::visible_at(t).is_some_and(|at| at >= since as f64))
+                    && self.settings.visible(t)
                     && (t["instanceId"].is_null()
                         || profile(&self.profiles, &t["instanceId"]).is_ok())
             })
@@ -691,7 +664,7 @@ impl Board {
                 t["briefingSource"] = source;
             }
             extend(&mut t, patch);
-            // The pre-sync snapshot omits older cards, even when they have a
+            // The pre-sync snapshot omits older resolved cards, even when they have a
             // saved edit revision. Compare their incoming turn with the stored
             // one on the first scan back, before that evidence is overwritten.
             let back_in_history = previous.is_null()
@@ -713,6 +686,25 @@ impl Board {
 
             if self.write(&old, t)? {
                 result.checks.push(id.clone());
+            }
+        }
+        // Discovery skips older cards. After a successful profile scan, advance
+        // their timers only if no fresh activity or concurrent edit superseded them.
+        let at = now();
+        for (id, old) in before {
+            if old["instanceId"] == p["id"]
+                && old["autoResolve"]["state"] == "pending"
+                && old["autoResolve"]["deadline"]
+                    .as_i64()
+                    .is_some_and(|d| d <= at)
+                && crate::storage::visible_at(old).is_some_and(|time| time < since)
+                && self.store.row(id)?.as_ref() == Some(old)
+            {
+                let mut task = old.clone();
+                reconcile(&mut task, old, &self.settings, at);
+                if self.write(old, task)? {
+                    result.checks.push(id.clone());
+                }
             }
         }
         tx.commit()?;
