@@ -1328,7 +1328,7 @@ export function BoardApp() {
                 aria-controls="rail"
                 onClick={navigation.toggle}
               >
-                <Icon name="menu" />
+                <Icon name={navigation.mobile ? 'menu' : 'sidebar'} />
               </button>
               <span className="workspace-crumb">Workspace</span>
               <span className="separator">/</span>
