@@ -66,7 +66,7 @@ test('preserves search when clearing a project and switching to List', async ({
   await expect(page.locator('#list-view .list-entry')).toHaveCount(1);
 });
 
-test('aligns Persian text and keeps English runs in reading order', async ({
+test('keeps mixed Persian and English text left aligned in RTL reading order', async ({
   page,
   request,
 }) => {
@@ -90,10 +90,16 @@ test('aligns Persian text and keeps English runs in reading order', async ({
       heading.querySelector('.task-title-open')!.firstChild!,
     );
     return {
+      headingLeft: heading.getBoundingClientRect().left,
+      englishLeft: heading.querySelector('strong')!.getBoundingClientRect()
+        .left,
       persian: range.getBoundingClientRect().left,
       english: heading.querySelector('strong')!.getBoundingClientRect().right,
     };
   });
+  expect(Math.abs(positions.englishLeft - positions.headingLeft)).toBeLessThan(
+    2,
+  );
   expect(positions.english).toBeLessThanOrEqual(positions.persian + 1);
   const lines = await card.locator('.task-note p').evaluate((paragraph) => {
     const range = document.createRange();
@@ -103,7 +109,7 @@ test('aligns Persian text and keeps English runs in reading order', async ({
     const last = range.getBoundingClientRect();
     return { firstLeft: first.left, lastLeft: last.left };
   });
-  expect(lines.firstLeft).toBeGreaterThan(lines.lastLeft);
+  expect(Math.abs(lines.firstLeft - lines.lastLeft)).toBeLessThan(2);
   await cardAction(page, 'demo-running', 'Edit note');
   const editor = card.getByRole('textbox', { name: 'Task note' });
   await expect(editor).toHaveCSS('direction', 'rtl');

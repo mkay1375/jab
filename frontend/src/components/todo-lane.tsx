@@ -93,10 +93,11 @@ function DraftCard({
         </button>
       </div>
       <div className="card-title-row">
-        <h3 dir="auto">
+        <h3>
           <button
             type="button"
             className="task-title-open"
+            dir="auto"
             disabled={busy}
             onClick={edit}
           >
