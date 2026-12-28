@@ -2,7 +2,8 @@ import type { WheelMode } from './lib/graph-camera.ts';
 import { TaskGraph } from './components/task-graph.tsx';
 import { GraphDisplay, GraphInfo } from './components/graph-navigation.tsx';
 import { graphRelations } from './lib/task-graph.ts';
-import { LayoutGrid, Network, Sunrise, X } from 'lucide-react';
+import { LayoutGrid, PanelLeft, Network, Sunrise, X } from 'lucide-react';
+import { ProjectChooser, SyncRow } from './components/board-header.tsx';
 import { BriefingView } from './components/briefing.tsx';
 import { ManageButton, TagManager } from './components/tag-manager.tsx';
 import { ColumnMarker } from './components/task-column.tsx';
@@ -318,7 +319,14 @@ function useDay() {
 }
 
 export function BoardApp() {
-  const { board, sync, load, refresh, applyBoard } = useBoard();
+  const {
+    board,
+    sync,
+    error: syncError,
+    load,
+    refresh,
+    applyBoard,
+  } = useBoard();
   const preferences = usePreferences();
   const preferenceError = usePreferenceError();
   const root = useRef<HTMLDivElement>(null);
@@ -653,6 +661,7 @@ export function BoardApp() {
       navigation.close();
     });
   const resetTaskFilters = () => {
+    setAttentionOnly(false);
     if (graphActive) {
       setGraphToday(false);
       setLinkedOnly(false);
@@ -669,7 +678,6 @@ export function BoardApp() {
     changeFilters(() => {
       setSelectedProject('');
       setSearch('');
-      setAttentionOnly(false);
       resetTaskFilters();
       searchInput.current?.focus();
     });
@@ -692,7 +700,7 @@ export function BoardApp() {
     setManagerOpen(false);
     requestAnimationFrame(() => {
       document
-        .querySelector('.board-controls')
+        .querySelector('.filter-summary')
         ?.scrollIntoView?.({ block: 'nearest' });
       document
         .querySelector<HTMLElement>('.active-filters .remove-tag')
@@ -1112,7 +1120,11 @@ export function BoardApp() {
     : navigation.open
       ? 'Collapse sidebar'
       : 'Expand sidebar';
-  const error = preferenceError || actions.error || history.error;
+  const error =
+    preferenceError ||
+    actions.error ||
+    history.error ||
+    (syncError && sync.text);
   const issues = Object.values(board?.sources || {})
     .filter(Boolean)
     .join(' ');
@@ -1317,175 +1329,87 @@ export function BoardApp() {
           }}
         />
         <div className="content" ref={content}>
-          <header className="topbar">
-            <div className="crumb">
-              <button
-                className="icon-btn mobile-menu"
-                id="mobile-menu"
-                aria-label={navLabel}
-                title={navLabel}
-                aria-expanded={navigation.open}
-                aria-controls="rail"
-                onClick={navigation.toggle}
-              >
-                <Icon name="menu" />
-              </button>
-              <span className="workspace-crumb">Workspace</span>
-              <span className="separator">/</span>
-              <strong id="breadcrumb">
-                {currentProject?.name ||
-                  (briefing
-                    ? 'All projects'
-                    : shown.filters.attention
-                      ? 'Needs attention'
-                      : 'All tasks')}
-              </strong>
-            </div>
-            <div className="sync-controls">
-              <span>
-                <i className="online" />{' '}
-                <span id="sync-status" role="status">
-                  {sync.text}
-                </span>
-              </span>
-              <button
-                className="icon-btn"
-                id="refresh"
-                aria-label="Sync now"
-                title="Sync now"
-                disabled={sync.busy}
-                aria-busy={sync.busy}
-                onClick={() => void refresh()}
-              >
-                <Icon
-                  name="refresh"
-                  className={sync.busy ? 'spin' : undefined}
+          <header className="topbar board-controls" aria-label="Workspace">
+            <div className="board-controls-row">
+              <div className="compact-heading">
+                <button
+                  className="icon-btn mobile-menu"
+                  id="mobile-menu"
+                  aria-label={navLabel}
+                  title={navLabel}
+                  aria-expanded={navigation.open}
+                  aria-controls="rail"
+                  onClick={navigation.toggle}
+                >
+                  <PanelLeft size={18} strokeWidth={1.7} aria-hidden="true" />
+                </button>
+
+                <ProjectChooser
+                  groups={groups}
+                  current={currentProject}
+                  pick={(key) => chooseProject(key, false)}
                 />
-              </button>
-            </div>
-          </header>
-          {briefing &&
-            (board ? (
-              <BriefingView
-                key={JSON.stringify([
-                  selectedProject,
-                  board.briefing?.instanceId,
-                  board.briefing?.notes,
-                  board.briefing?.chats,
-                  board.briefing?.context ?? false,
-                  board.briefing?.other,
-                  board.instances,
-                ])}
-                day={day}
-                settings={board.briefing}
-                instances={board.instances}
-                project={selectedProject}
-                projectName={currentProject?.name}
-                openSettings={() => {
-                  setBriefingSettings(true);
-                  setSettingsOpen(true);
-                }}
-                entries={liveEntries}
-                actions={actions}
-                cardClick={preferences.cardClick}
-                openDetails={openDetails}
-                notify={notify}
-              />
-            ) : (
-              <p role="status">{sync.text}</p>
-            ))}
-          <main
-            className="main board-main"
-            hidden={briefing}
-            data-graph={graphActive ? (full ? 'full' : 'active') : undefined}
-          >
-            <section className="board-controls" aria-label="Board controls">
-              <div className="board-controls-row">
-                <div className="compact-heading">
-                  <div className="compact-title">
-                    <h1 id="page-title">
-                      {currentProject ? (
-                        <ProjectLinks
-                          entries={currentProject.entries}
-                          name={currentProject.name}
-                          board={shownBoard}
-                          notify={notify}
-                        />
-                      ) : (
-                        'Task board'
-                      )}
-                    </h1>
-                    <p
-                      id="project-folder"
-                      hidden={!shown.filters.project || !folder}
-                      title={folder || ''}
-                    >
-                      {folder || ''}
-                    </p>
-                  </div>
-                  <div className="view-tabs" aria-label="View">
-                    <button
-                      className="view-tab"
-                      id="board-view-button"
-                      aria-pressed={shown.view === 'board'}
-                      onClick={() => changeFilters(() => setView('board'))}
-                    >
-                      <Icon name="board" />
-                      Board
-                    </button>
-                    <button
-                      className="view-tab"
-                      id="list-view-button"
-                      aria-pressed={shown.view === 'list'}
-                      onClick={() => changeFilters(() => setView('list'))}
-                    >
-                      <Icon name="list" />
-                      List
-                    </button>
-                    <button
-                      className="view-tab"
-                      id="graph-view-button"
-                      aria-pressed={shown.view === 'graph'}
-                      onClick={() => changeFilters(() => setView('graph'))}
-                    >
-                      <Network aria-hidden="true" className="graph-icon" />{' '}
-                      Graph
-                    </button>
-                  </div>
-                  <div className="compact-attention">
-                    <button
-                      className="attention-btn"
-                      id="attention-filter"
-                      aria-pressed={shown.filters.attention}
-                      hidden={
-                        !shown.filters.attention && !result.attention.length
-                      }
-                      onClick={() =>
-                        changeFilters(() => setAttentionOnly((value) => !value))
-                      }
-                    >
-                      <Icon name="attention" />
-                      <span>
-                        <strong id="attention-count">
-                          {result.attention.length}{' '}
-                          {result.attention.length === 1 ? 'task' : 'tasks'}
-                        </strong>
-                        {result.attention.length === 1
-                          ? ' needs your attention'
-                          : ' need your attention'}
-                      </span>
-                      <Icon name="chevron" />
-                    </button>
-                  </div>
+                <div
+                  className="view-tabs"
+                  aria-label="View"
+                  role="group"
+                  hidden={briefing}
+                >
+                  <button
+                    className="view-tab"
+                    id="board-view-button"
+                    title="Board"
+                    aria-label="Board"
+                    aria-pressed={shown.view === 'board'}
+                    onClick={() => changeFilters(() => setView('board'))}
+                  >
+                    <Icon name="board" />
+                    Board
+                  </button>
+                  <button
+                    className="view-tab"
+                    id="list-view-button"
+                    title="List"
+                    aria-label="List"
+                    aria-pressed={shown.view === 'list'}
+                    onClick={() => changeFilters(() => setView('list'))}
+                  >
+                    <Icon name="list" />
+                    List
+                  </button>
+                  <button
+                    className="view-tab"
+                    id="graph-view-button"
+                    title="Graph"
+                    aria-label="Graph"
+                    aria-pressed={shown.view === 'graph'}
+                    onClick={() => changeFilters(() => setView('graph'))}
+                  >
+                    <Network aria-hidden="true" className="graph-icon" /> Graph
+                  </button>
                 </div>
+              </div>
+              {briefing ? (
+                <SyncRow
+                  failed={Boolean(syncError || issues)}
+                  sync={sync}
+                  refresh={refresh}
+                />
+              ) : (
                 <div className="compact-toolbar">
-                  <label className="search">
+                  <label className="search" title="Search tasks (/)">
                     <Icon name="search" />
                     <input
                       ref={searchInput}
                       id="search"
                       dir="auto"
                       type="search"
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          changeFilters(() => setSearch(''));
+                          event.currentTarget.blur();
+                        }
+                      }}
                       aria-label="Search tasks"
                       placeholder={
                         navigation.mobile
@@ -1502,6 +1426,14 @@ export function BoardApp() {
                     <kbd aria-hidden="true">/</kbd>
                   </label>
                   <StatusFilter
+                    attention={{
+                      active: shown.filters.attention,
+                      count: result.attention.length,
+                      toggle: () =>
+                        changeFilters(() =>
+                          setAttentionOnly((value) => !value),
+                        ),
+                    }}
                     dates={dates}
                     dateEntries={dateEntries}
                     tagEntries={result.tagEntries}
@@ -1553,9 +1485,9 @@ export function BoardApp() {
                     id="display-settings"
                     ref={display}
                   >
-                    <summary>
+                    <summary aria-label="Display" title="Display">
                       <Icon name="theme" />
-                      Display
+                      <span>Display</span>
                       <Icon name="chevron" className="display-chevron" />
                     </summary>
                     <div className="display-panel">
@@ -1711,10 +1643,53 @@ export function BoardApp() {
                           ))}
                         </select>
                       </div>
+                      <SyncRow
+                        failed={Boolean(syncError || issues)}
+                        sync={sync}
+                        refresh={refresh}
+                      />
                     </div>
                   </details>
                 </div>
-              </div>
+              )}
+            </div>
+          </header>
+          {briefing &&
+            (board ? (
+              <BriefingView
+                key={JSON.stringify([
+                  selectedProject,
+                  board.briefing?.instanceId,
+                  board.briefing?.notes,
+                  board.briefing?.chats,
+                  board.briefing?.context ?? false,
+                  board.briefing?.other,
+                  board.instances,
+                ])}
+                day={day}
+                settings={board.briefing}
+                instances={board.instances}
+                project={selectedProject}
+                projectName={currentProject?.name}
+                openSettings={() => {
+                  setBriefingSettings(true);
+                  setSettingsOpen(true);
+                }}
+                entries={liveEntries}
+                actions={actions}
+                cardClick={preferences.cardClick}
+                openDetails={openDetails}
+                notify={notify}
+              />
+            ) : (
+              <p role="status">{sync.text}</p>
+            ))}
+          <main
+            className="main board-main"
+            hidden={briefing}
+            data-graph={graphActive ? (full ? 'full' : 'active') : undefined}
+          >
+            <section className="filter-summary" aria-label="Active filters">
               <StatusFilterChips
                 dates={dates}
                 statuses={shown.filters.statuses}

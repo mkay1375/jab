@@ -133,7 +133,7 @@ In **Task details**, choose **Copy Codex link** on either tab to copy the chat�
 ![Copy Codex link in the task details header](images/copy-codex-link.png)
 ![Link copied confirmation](images/codex-link-copied.png)
 
-Select **All projects** at the top of the project list to clear the project selection. Its count includes tasks across projects that match your other board filters.
+Choose a project from the header or the expanded sidebar. Select **All projects** in either place to clear the project selection. The sidebar hides its project list when collapsed. The sidebar count includes tasks across projects that match your other board filters.
 
 ![All projects in the expanded sidebar](images/all-projects.png)
 
@@ -153,7 +153,7 @@ You can also [start a saved Todo](#todos) on macOS or Windows. Respond to approv
 
 **Open Terminal** on a task card, list row, or in task details opens macOS Terminal in that task’s saved working directory, including its worktree. The folder must still exist on the Mac.
 
-Click a project name in a board lane, the selected project heading, or task details to start a new Codex chat in that project's folder. Links use the same profile-specific launcher as task links. Projects shared by multiple instances show a separate link for each destination. Sidebar project buttons continue to filter the board.
+Use the Codex icon beside a project in a board lane or the expanded sidebar to start a new Codex chat in that project's folder. Links use the same profile-specific launcher as task links. Projects shared by multiple instances show a separate link for each destination. Sidebar project buttons continue to filter the board.
 
 ## Pull request matching
 
@@ -197,7 +197,7 @@ When a visible card moves into a collapsed column, it shrinks toward the task co
 
 ![A task moving from Open toward the collapsed Resolved column](images/collapsed-card-flight.png)
 
-Each lane groups chats by project and sorts projects alphabetically. The project name appears once and opens the main Git checkout, even for chats in linked worktrees. The selected project's folder line also shows only that main folder; each chat's Terminal action still opens its own working folder.
+Each lane groups chats by project and sorts projects alphabetically. The project name appears once and opens the main Git checkout, even for chats in linked worktrees. Each chat’s Terminal action still opens its own working folder.
 
 Attached chats appear in a **Child threads** count badge on the parent card and list row. Open the badge to see child activity and open a child in Codex. A blue dot means a child is running. An amber dot takes priority when a child needs attention. Search includes child titles. Only the parent counts toward lane totals.
 
@@ -209,7 +209,7 @@ Within each project, cards are ordered by latest status change, newest first, wi
 
 ## Filters, views, and history
 
-The board title and Board, List and Graph buttons share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in all three views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Date**, **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
+The sticky header puts the sidebar toggle, project selector, **Board**, **List**, **Graph**, search, **Filters** and **Display** on one line. Narrow windows use icons. Click the magnifying glass or press **/** to expand search. The attention shortcut is in **Filters**. **Display** contains **Sort by** in all three views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Date**, **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
 
 ![Grouped controls and visible card actions with synthetic tasks](images/toolbar-controls-light.jpg)
 
@@ -261,7 +261,7 @@ The first sync loads chats active today. At the bottom of any task view, select 
 
 The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
 
-The sidebar starts collapsed on desktop; use the menu button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board, List and Graph. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
+The sidebar starts collapsed on desktop; use the sidebar button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board, List and Graph. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
 
 Select fields and their open menus follow the active theme in browsers that support customizable selects. Selected options have a checkmark; keyboard focus stays visible. Other browsers keep their native picker.
 
@@ -324,11 +324,11 @@ Tasks taking at least the configured short-task limit, unfinished/failed/interru
 
 ## Synchronization
 
-The workspace header stays visible as you scroll. Select **Sync now** at the top right to refresh the board.
+Open **Display** to check sync status or select **Sync now** to refresh the board.
 
-![Workspace header above the last tasks in List view](images/workspace-header.png)
+![Sync controls in Display](images/workspace-header.png)
 
-The header shows **Synced now** for the first minute after a successful sync, then **Synced at** with its time. Errors and active syncs keep their own status messages.
+The sync status shows **Synced now** for the first minute after a successful sync, then **Synced at** with its time. Errors and active syncs keep their own status messages.
 
 The desktop app watches enabled Codex homes for local database and session changes. It checks file timestamps every second and periodically rescans for missed updates. The window refreshes from committed revisions and rechecks when it regains focus. GitHub checks run on a separate worker.
 

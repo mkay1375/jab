@@ -100,7 +100,7 @@
 }
 .app:has([data-graph='full']) .rail,
 .content:has([data-graph='full']) .topbar,
-.board-main[data-graph='full'] > :is(.board-controls, .board-footer) {
+.board-main[data-graph='full'] > :is(.filter-summary, .board-footer) {
   display: none;
 }
 .board-main[data-graph='full'] {
@@ -169,12 +169,6 @@ button.saved-project {
   opacity: 0.55;
 }
 @media (max-width: 760px) {
-  .compact-heading .view-tab {
-    padding-inline: 7px;
-  }
-  .compact-title #project-folder {
-    max-width: 100%;
-  }
   .graph-help span {
     display: none;
   }
@@ -185,14 +179,5 @@ button.saved-project {
   .board-main[data-graph] .board-footer {
     gap: 6px;
     font-size: 11px;
-  }
-}
-@media (max-width: 440px) {
-  .compact-heading .view-tab svg {
-    display: none;
-  }
-  .compact-title h1 {
-    font-size: 18px;
-    line-height: 1.25;
   }
 }

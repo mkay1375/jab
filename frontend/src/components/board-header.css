@@ -1,0 +1,458 @@
+/* The header responds to the remaining space beside the resizable sidebar. */
+.topbar.board-controls {
+  flex: none;
+  margin: 0;
+  z-index: 8;
+  container: toolbar / inline-size;
+}
+.board-controls-row,
+.compact-heading,
+.compact-toolbar {
+  display: flex;
+  align-items: center;
+}
+.filter-panel-body .attention-btn {
+  margin: 0 0 10px;
+}
+.topbar .board-controls-row {
+  width: 100%;
+  flex-wrap: nowrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+}
+.topbar .compact-heading {
+  min-width: 0;
+  width: auto;
+  flex: 0 1 auto;
+  flex-wrap: nowrap;
+  gap: 12px;
+}
+.topbar .mobile-menu {
+  flex: none;
+  margin-left: -6px;
+  width: 32px;
+  height: 34px;
+}
+.topbar .view-tabs {
+  flex-shrink: 0;
+  margin-left: 6px;
+  align-self: center;
+  border-radius: 8px;
+}
+.topbar .view-tab {
+  font-size: 12px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  min-height: 29px;
+  line-height: 18px;
+  font-weight: 500;
+}
+.topbar .view-tab:hover {
+  color: var(--ink);
+}
+.topbar .view-tab[aria-pressed='true'] {
+  box-shadow:
+    0 1px 3px #0000000e,
+    0 0 0 1px #00000005;
+}
+.topbar .project-scope {
+  min-width: 0;
+  position: relative;
+  max-width: min(28cqi, 350px);
+}
+#page-title {
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.25;
+}
+#project-trigger {
+  max-width: calc(100% + 12px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  letter-spacing: -0.5px;
+  padding: 5px 6px;
+  margin: 0 -6px;
+  border-radius: 6px;
+  white-space: nowrap;
+}
+#project-trigger span {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#project-trigger > svg {
+  flex: none;
+  color: var(--muted);
+}
+#project-trigger:hover,
+#project-trigger[aria-expanded='true'] {
+  background: var(--hover);
+}
+#project-trigger[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.project-positioner {
+  z-index: 50;
+}
+.project-choices {
+  outline: none;
+  width: min(266px, var(--available-width));
+  max-height: min(440px, var(--available-height));
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+}
+.project-choice {
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  display: flex;
+  align-items: center;
+  text-align: left;
+  gap: 10px;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  padding: 8px 10px;
+  min-height: 35px;
+  border-radius: 6px;
+}
+.project-choice svg {
+  flex: none;
+  color: var(--muted);
+}
+.project-choice span {
+  flex: 1;
+}
+.project-choice[aria-current] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.project-choice[aria-current] svg {
+  color: inherit;
+}
+.project-choice[data-highlighted] {
+  background: var(--hover);
+}
+.project-choice:focus-visible {
+  outline-offset: -2px;
+}
+.topbar .compact-toolbar {
+  flex: 1 1 370px;
+  min-width: 345px;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.topbar .compact-toolbar > .search {
+  min-width: 100px;
+  max-width: 260px;
+  width: auto;
+  flex: 1 1 180px;
+}
+.topbar .search input {
+  min-width: 0;
+  height: 36px;
+  text-overflow: ellipsis;
+}
+.topbar .search :is(kbd, svg) {
+  pointer-events: none;
+}
+.topbar .search:focus-within kbd,
+.topbar .search:has(input:not(:placeholder-shown)) kbd {
+  display: none;
+}
+.topbar .search:focus-within input,
+.topbar .search input:not(:placeholder-shown) {
+  padding-right: 10px;
+}
+.topbar .display-panel {
+  width: min(286px, calc(100vw - 32px));
+  max-height: calc(100dvh - var(--topbar-height) - 12px);
+  overscroll-behavior: contain;
+}
+.sync-row,
+.sync-row #sync-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sync-row {
+  justify-content: space-between;
+}
+.display-panel .sync-row {
+  margin: 16px -16px -16px;
+  padding: 12px 16px;
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--rail) 60%, var(--surface));
+}
+.sync-row .btn {
+  min-height: 31px;
+  padding: 5px 9px;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--ink);
+  font-weight: 550;
+}
+.sync-row .btn svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+}
+.sync-row .sync-error {
+  background: var(--amber);
+}
+.sync-row .btn:hover svg {
+  color: var(--accent);
+}
+.sync-row:has(:disabled) .online {
+  background: var(--blue);
+}
+.main.board-main:not([data-graph='full']) {
+  padding-top: 20px;
+}
+.filter-summary:has(> :not([hidden])) {
+  margin-bottom: 16px;
+}
+.filter-summary > :first-child {
+  margin-top: 0;
+}
+
+@container toolbar (max-width: 900px) {
+  .topbar .board-controls-row {
+    gap: 14px;
+  }
+  .topbar .compact-heading {
+    gap: 9px;
+  }
+  #page-title {
+    font-size: 17px;
+  }
+  .topbar .view-tab {
+    padding-inline: 8px;
+  }
+  .topbar .compact-toolbar {
+    flex: 1 1 300px;
+  }
+  .topbar .compact-toolbar > .search {
+    max-width: 238px;
+  }
+}
+@container toolbar (max-width: 850px) {
+  .topbar .search kbd {
+    display: none;
+  }
+  .topbar .search input {
+    padding-right: 9px;
+  }
+}
+@container toolbar (min-width: 681px) and (max-width: 790px) {
+  .topbar .compact-toolbar {
+    flex: 1 1 270px;
+    min-width: 312px;
+    gap: 6px;
+  }
+  .topbar .status-trigger,
+  .topbar .display-settings summary {
+    padding-inline: 8px;
+    gap: 4px;
+  }
+  .topbar .view-tab {
+    padding-inline: 7px;
+  }
+}
+@container toolbar (max-width: 680px) {
+  .topbar .compact-toolbar {
+    flex: 1 1 222px;
+    min-width: 213px;
+    gap: 6px;
+  }
+  .topbar .status-trigger,
+  .topbar .display-settings summary {
+    height: 36px;
+    min-width: 36px;
+    padding: 0 8px;
+    gap: 4px;
+  }
+  .topbar .display-settings summary span,
+  .topbar .display-chevron,
+  .topbar .status-trigger span:first-of-type,
+  .topbar .trigger-chevron {
+    display: none;
+  }
+  .topbar .display-settings summary > .icon,
+  .topbar .status-trigger > .icon {
+    width: 16px;
+    height: 16px;
+  }
+}
+@container toolbar (max-width: 630px) {
+  .topbar .view-tab {
+    font-size: 0;
+    gap: 0;
+    padding: 0;
+    width: 31px;
+    height: 29px;
+  }
+  .topbar .view-tab svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+  }
+  .topbar .compact-toolbar {
+    min-width: 194px;
+    flex-basis: 210px;
+  }
+  .topbar .compact-toolbar > .search {
+    min-width: 86px;
+  }
+  .topbar .compact-heading {
+    gap: 7px;
+  }
+  #page-title {
+    font-size: 16px;
+  }
+  #project-trigger {
+    gap: 5px;
+  }
+}
+@media (max-width: 760px) {
+  .topbar.board-controls {
+    padding-inline: 12px;
+  }
+  .main.board-main:not([data-graph='full']) {
+    padding-top: 14px;
+  }
+}
+@container toolbar (max-width: 455px) {
+  .topbar .board-controls-row {
+    gap: 6px;
+  }
+  .topbar .compact-heading {
+    flex: 1;
+    gap: 5px;
+  }
+  .topbar .project-scope {
+    max-width: none;
+    flex: 1;
+  }
+  .topbar .view-tabs {
+    margin: 0;
+    gap: 1px;
+  }
+  .topbar .view-tab {
+    width: 30px;
+  }
+  .topbar .compact-toolbar {
+    flex: none;
+    min-width: 0;
+    gap: 4px;
+  }
+  .topbar .compact-toolbar > .search {
+    min-width: 0;
+    width: 33px;
+    flex: none;
+  }
+  .topbar .status-trigger,
+  .topbar .display-settings summary,
+  .topbar .compact-toolbar > .search input {
+    min-height: 34px;
+    min-width: 0;
+    height: 34px;
+    width: 33px;
+    padding: 0;
+  }
+  .topbar .search > .icon {
+    left: 9px;
+    width: 15px;
+    height: 15px;
+  }
+  .topbar .search:not(:focus-within) input {
+    cursor: pointer;
+    color: transparent;
+    padding-left: 31px;
+  }
+  .topbar .search:not(:focus-within) input::placeholder {
+    color: transparent;
+  }
+  .topbar .search:not(:focus-within) input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .topbar .search:not(:focus-within) input:not(:placeholder-shown) {
+    background: var(--tint);
+    border-color: var(--accent);
+  }
+  .topbar .search:has(input:not(:placeholder-shown)) svg {
+    color: var(--accent);
+  }
+  .topbar .board-controls-row:has(.search:focus-within) .compact-heading {
+    display: none;
+  }
+  .topbar .compact-toolbar:has(.search:focus-within),
+  .topbar .compact-toolbar > .search:focus-within {
+    flex: 1;
+  }
+  .topbar .compact-toolbar > .search:focus-within input {
+    width: 100%;
+    padding-inline: 31px 9px;
+  }
+  .topbar .status-trigger {
+    position: relative;
+  }
+  .topbar .selection-count {
+    position: absolute;
+    top: -5px;
+    right: -4px;
+    min-width: 14px;
+    height: 14px;
+    padding: 0 3px;
+    font-size: 10px;
+  }
+  #page-title {
+    font-size: 15px;
+  }
+  #project-trigger {
+    max-width: calc(100% + 4px);
+    gap: 3px;
+    padding-inline: 2px;
+    margin-inline: -2px;
+  }
+}
+@container toolbar (max-width: 350px) {
+  .topbar .view-tab {
+    width: 26px;
+  }
+  .topbar .mobile-menu {
+    width: 28px;
+  }
+  .topbar .compact-toolbar {
+    gap: 3px;
+  }
+  #page-title {
+    font-size: 14px;
+  }
+  #project-trigger {
+    gap: 2px;
+  }
+  .topbar .compact-heading {
+    gap: 3px;
+  }
+}
+
+@container toolbar (max-width: 320px) {
+  #project-trigger > svg {
+    display: none;
+  }
+  .topbar .board-controls-row {
+    gap: 4px;
+  }
+  .topbar .view-tabs {
+    padding-inline: 2px;
+  }
+}

@@ -49,6 +49,7 @@ interface StatusFilterProps extends SelectionProps {
     openOnly: boolean;
     changeOpen: (value: boolean) => void;
   };
+  attention?: { active: boolean; count: number; toggle: () => void };
   today: boolean;
   onTodayChange: (today: boolean) => void;
   onReset: () => void;
@@ -210,6 +211,7 @@ export function StatusFilter({
   onInstanceChange,
   chatOrigin,
   graphFilters,
+  attention,
   today,
   onTodayChange,
   showOrphans,
@@ -230,6 +232,7 @@ export function StatusFilter({
   const active = selected.length !== ids.length;
   const filterCount =
     Number(active) +
+    Number(!!attention?.active) +
     Number(tagIds.length > 0) +
     Number(Boolean(instance)) +
     Number(Boolean(chatOrigin?.value)) +
@@ -407,6 +410,20 @@ export function StatusFilter({
           />
         )}
         <div className="filter-panel-body" hidden={editingDate}>
+          {attention && (
+            <button
+              className="attention-btn"
+              id="attention-filter"
+              aria-pressed={attention.active}
+              hidden={!attention.active && !attention.count}
+              onClick={attention.toggle}
+            >
+              <Icon name="attention" />
+              {attention.count}{' '}
+              {attention.count === 1 ? 'task needs' : 'tasks need'} your
+              attention
+            </button>
+          )}
           <DateRow dates={dates} />
           {open && hasTags && (
             <TagOptions

@@ -37,6 +37,9 @@ test('preserves search when clearing a project and switching to List', async ({
     },
   });
   await openBoard(page);
+  const picker = page.locator('#project-trigger');
+  await expect(page.locator('.project-nav')).toBeHidden();
+  await expect(picker).toHaveText('All projects');
   await page.getByRole('button', { name: 'Expand sidebar' }).click();
   const projects = page.getByRole('navigation', { name: 'Projects' });
   const all = projects.getByRole('button', { name: 'All projects' });
@@ -51,7 +54,13 @@ test('preserves search when clearing a project and switching to List', async ({
   await page.locator('#search').fill('keyboard');
   await expect(page.locator('#task-total')).toHaveText(/^0 tasks/);
   await expect(all.locator('.count')).toHaveText('1');
-  await all.click();
+  await expect(picker).toHaveText('Demo Project');
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click();
+  await expect(page.locator('.project-nav')).toBeHidden();
+  await picker.click();
+  await page.getByRole('menuitem', { name: 'All projects' }).click();
+  await expect(picker).toHaveText('All projects');
+  await page.getByRole('button', { name: 'Expand sidebar' }).click();
   await expect(all).toHaveAttribute('aria-current', 'page');
   await expect(page.locator('#search')).toHaveValue('keyboard');
   await expect(taskCard(page, 'demo-running')).toBeVisible();
@@ -1005,9 +1014,17 @@ test('keeps mobile navigation, filters and card actions reachable on a narrow bo
     .poll(() => page.evaluate(() => window.scrollY))
     .toBeGreaterThan(0);
   await expect(page.locator('#mobile-menu')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#refresh')).toBeHidden();
+  await page.locator('#display-settings summary').click();
   await expect(page.locator('#refresh')).toBeInViewport({ ratio: 1 });
+  const refresh = page.waitForRequest('**/api/refresh');
+  await page.getByRole('button', { name: 'Sync now' }).click();
+  await refresh;
+  await expect(page.locator('#sync-status')).toHaveText('Synced now');
+  await page.keyboard.press('Escape');
   await page.locator('#mobile-menu').click();
   await expect(page.locator('#rail')).toHaveAttribute('aria-modal', 'true');
+  await expect(page.locator('.project-nav')).toBeVisible();
   await expect(page.locator('#go-to-project')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.locator('#mobile-menu')).toBeFocused();
@@ -1205,7 +1222,7 @@ test('windows long columns while retaining an active editor and drag across scro
   await expect(lane.locator('.lane-count')).toHaveText('100');
   await expect(last).toHaveCount(0);
   // Simulate content wrapping above the board without a React update or resize.
-  const controls = page.locator('.board-controls');
+  const controls = page.locator('.filter-summary');
   await controls.evaluate((element) => {
     element.style.minHeight = '2500px';
   });
