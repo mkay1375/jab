@@ -1105,7 +1105,7 @@ export function BoardApp() {
       <VirtualLane
         rows={rows}
         pinned={pinned}
-        collapsed={columns.collapsed.has(lane)}
+        hidden={briefing || columns.collapsed.has(lane)}
       />
     );
   }
