@@ -5,6 +5,7 @@ import {
 import {
   useCallback,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -33,15 +34,15 @@ export function VirtualLane({
     const measure = () =>
       setOffset(element.getBoundingClientRect().top + window.scrollY);
     measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(document.body);
-    return () => observer.disconnect();
-  }, []);
-  const retained = new Set(pinned);
-  if (focused) retained.add(focused);
-  const indices = retained.size
-    ? rows.flatMap((row, i) => (retained.has(row.key) ? [i] : []))
-    : [];
+    window.addEventListener('resize', measure);
+    return () => window.removeEventListener('resize', measure);
+  }, [rows]);
+  const indices = useMemo(() => {
+    if (!pinned.size && !focused) return [];
+    return rows.flatMap((row, i) =>
+      pinned.has(row.key) || row.key === focused ? [i] : [],
+    );
+  }, [rows, pinned, focused]);
   const virtual = useWindowVirtualizer({
     count: rows.length,
     getItemKey: useCallback((index: number) => rows[index].key, [rows]),
