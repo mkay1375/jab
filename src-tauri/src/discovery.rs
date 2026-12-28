@@ -183,28 +183,45 @@ pub(crate) fn project_history(
     profile: &Value,
     thread: &str,
     turn: &str,
-    consume: impl FnOnce(&mut dyn FnMut(Option<&str>) -> Result<Value>) -> bool,
+    consume: impl FnOnce(&mut dyn FnMut(Option<&str>) -> Result<Value>, u64) -> bool,
 ) -> Result<(bool, bool)> {
     let history = db(profile, "thread_history_")?.context("Conversation history unavailable.")?;
     let transaction = history.unchecked_transaction()?;
     // Validate the unfiltered index before using item_type to page through
     // messages. Otherwise, a corrupt index entry could silently move an older
     // message into a permitted position. Ambiguous ordering is unsafe too.
-    let consistent: bool = transaction.query_row(
+    let (consistent, requests): (bool, u64) = transaction.query_row(
         "SELECT COUNT(*) = COUNT(DISTINCT rollout_ordinal)
            AND COUNT(*) = COUNT(CASE WHEN
                typeof(rollout_ordinal)='integer' AND rollout_ordinal BETWEEN 0 AND 9007199254740990
                AND typeof(item_type)='text' AND length(item_type)>0
                AND item_type NOT GLOB '*[^a-zA-Z0-9_]*'
                AND json_extract(item_json, '$.type')=item_type
-             THEN 1 END)
+             THEN 1 END), COUNT(CASE WHEN item_type='userMessage' THEN 1 END)
          FROM thread_items WHERE thread_id=?1",
+        [thread],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    )?;
+    anyhow::ensure!(consistent, "Inconsistent conversation index.");
+    // Both discovery and the SQLite index can lag a newly appended request.
+    // Check the current rollout against this read snapshot before using it.
+    let state = db(profile, "state_")?.context("Conversation state unavailable.")?;
+    let path: String = state.query_row(
+        "SELECT rollout_path FROM threads WHERE id=?1 AND archived=0",
         [thread],
         |row| row.get(0),
     )?;
-    anyhow::ensure!(consistent, "Inconsistent conversation index.");
-    let verified = current_project_reply(&transaction, thread, turn).unwrap_or(false);
-    let complete = consume(&mut |cursor| history_page(&transaction, thread, cursor));
+    let scan = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path))
+        .filter(|scan| {
+            !scan.incomplete && scan.session_id.as_deref() == Some(thread) && scan.count == requests
+        })
+        .context("Conversation counts unavailable or out of date.")?;
+    let verified = scan.turn_id.as_deref() == Some(turn)
+        && current_project_reply(&transaction, thread, turn).unwrap_or(false);
+    let complete = consume(
+        &mut |cursor| history_page(&transaction, thread, cursor),
+        scan.replies,
+    );
     transaction.commit()?;
     Ok((complete, verified))
 }
@@ -587,17 +604,8 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         };
         let mut created = vec![];
         let mut unverified = !activity.status.is_empty() || activity.turn_id.is_some();
-        // A best-effort count is useful on the board, but it does not
-        // establish which requests may be shared as the first and latest.
-        let mut briefing_replies = None;
         if let Some(path) = field("rollout_path") {
             if let Some(scan) = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path)) {
-                if !scan.incomplete
-                    && scan.session_id.as_deref() == Some(id.as_str())
-                    && activity.count == Some(scan.count)
-                {
-                    briefing_replies = Some(scan.replies);
-                }
                 unverified |= scan.incomplete
                     || scan.has_content
                     || scan.session_id.as_deref() != Some(id.as_str());
@@ -635,8 +643,7 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
  "project":project,"projectFolder":cwd,"mainProjectFolder":main,
  "repo":github::remote_repo(&json!(field("git_origin_url")),&origin),"branch":field("git_branch"),
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
- "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count,
- "briefingReplyCount":briefing_replies});
+ "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
         if matches!(scope, Scope::Exact(_)) {
             unverified |= row.get::<_, bool>("has_user_event").unwrap_or(false);
             if let Some(db) = &history_db {

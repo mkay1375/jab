@@ -500,12 +500,7 @@ impl Board {
                 .filter(|_| read_chat)
                 .map(str::to_owned);
             if settings.context && thread.is_some() {
-                if source["socket"].is_string() {
-                    item["expectedRequests"] = task["userMessageCount"].clone();
-                } else if let Some(count) = task["briefingReplyCount"].as_u64() {
-                    item["expectedRequests"] = task["userMessageCount"].clone();
-                    item["expectedReplies"] = json!(count);
-                }
+                item["expectedRequests"] = task["userMessageCount"].clone();
                 if task["turn"]["completedAt"].is_number() {
                     item["expectedTurn"] = task["turn"]["id"].clone();
                 }
@@ -732,7 +727,8 @@ impl BriefingInput {
                     (complete, true)
                 } else {
                     let turn = text(&task["expectedTurn"]).to_owned();
-                    discovery::project_history(&source, &thread, &turn, |pages| {
+                    discovery::project_history(&source, &thread, &turn, |pages, replies| {
+                        task["expectedReplies"] = json!(replies);
                         project_context(task, deadline, pages)
                     })
                     .unwrap_or((false, false))
@@ -1237,7 +1233,6 @@ mod tests {
         let sample = json!({
             "id":"a","instanceId":"work","threadId":"thread","updatedAt":now()/1000,
             "project":"Example","codexStatus":"Codex running","note":"not granted","userMessageCount":2,
-            "briefingReplyCount":52,
             "codexGenerated":true,"autoResolve":{"state":"resolved"}
         });
         b.store.put(&sample)?;
@@ -1261,14 +1256,25 @@ mod tests {
             .is_empty());
         let stale = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         assert_eq!(stale["tasks"][0]["running"], false);
-        let mut incomplete = sample.clone();
-        incomplete["briefingReplyCount"] = Value::Null;
-        b.store.put(&incomplete)?;
         let partial = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         assert!(partial["tasks"][0]["original"].is_null());
         assert!(partial["tasks"][0]["latest"].is_null());
         assert!(partial["tasks"][0]["replies"].is_null());
-        b.store.put(&sample)?;
+        let state = rusqlite::Connection::open(dir.path().join("state_1.sqlite"))?;
+        state.execute_batch("CREATE TABLE threads(id,archived,rollout_path)")?;
+        let path = dir.path().join("thread.jsonl");
+        state.execute(
+            "INSERT INTO threads VALUES ('thread',0,?1)",
+            [path.to_str().unwrap()],
+        )?;
+        let request = "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\"}}\n";
+        let reply = "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\"}}\n";
+        let rollout = [
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"thread\"}}\n",
+            request, &reply.repeat(51), request, reply,
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"final\"}}\n",
+        ].concat();
+        std::fs::write(&path, &rollout)?;
         b.scanned_running
             .entry("work".into())
             .or_default()
@@ -1315,6 +1321,14 @@ mod tests {
         let partial = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         assert_eq!(partial["tasks"][0]["replies"], json!(["گ".repeat(600)]));
         assert!(text(&partial["warning"]).contains("Some chat excerpts were unavailable"));
+        // The next request can arrive before either board discovery or
+        // SQLite catches up. Do not send what is now a middle request.
+        let queued = b.briefing(&settings, "", &live(), &Value::Null)?;
+        std::fs::write(&path, rollout + request)?;
+        let lagged = queued.finish();
+        assert!(lagged["tasks"][0]["original"].is_null());
+        assert!(lagged["tasks"][0]["latest"].is_null());
+        assert!(lagged["tasks"][0]["replies"].is_null());
         let mut held = sample.clone();
         place(&mut held, "later");
         b.store.put(&held)?;

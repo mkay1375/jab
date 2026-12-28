@@ -27,7 +27,6 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     let tasks = discover(&profile, 2, &[])?.0;
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0]["turn"]["completedAt"], 20000);
-    assert!(tasks[0]["briefingReplyCount"].is_null());
     assert_eq!(tasks[0]["repo"]["name"], "widget");
     assert_eq!(tasks[0]["pullSuggestions"], json!([parse_pull(URL)]));
     assert!(tasks[0]["pull"].is_null());
@@ -61,18 +60,34 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     assert!(current_project_reply(&history, "a", "turn")?);
     assert!(!current_project_reply(&history, "a", "newer-turn")?);
     assert!(!current_project_reply(&history, "a", "")?);
+    assert!(project_history(&profile, "a", "turn", |_, _| panic!("unverified rollout")).is_err());
+    let rollout = tmp.path().join("a.jsonl");
+    fs::write(
+        &rollout,
+        concat!(
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\"}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"turn\"}}\n",
+    ),
+    )?;
+    state.execute_batch("ALTER TABLE threads ADD COLUMN rollout_path TEXT")?;
+    state.execute(
+        "UPDATE threads SET rollout_path=?1 WHERE id='a'",
+        [rollout.to_str().unwrap()],
+    )?;
     for kind in ["", " ", "commandExecution"] {
         history.execute(
             "UPDATE thread_items SET item_type=?1 WHERE thread_id='a' AND item_id=50",
             [kind],
         )?;
-        assert!(project_history(&profile, "a", "turn", |_| panic!("invalid positions")).is_err());
+        assert!(
+            project_history(&profile, "a", "turn", |_, _| panic!("invalid positions")).is_err()
+        );
     }
     history.execute(
         "UPDATE thread_items SET item_type='agentMessage' WHERE thread_id='a' AND item_id=50",
         [],
     )?;
-    let (complete, verified) = project_history(&profile, "a", "turn", |read| {
+    let (complete, verified) = project_history(&profile, "a", "turn", |read, _| {
         // A concurrent WAL commit must not replace the replies just verified.
         history
             .execute(
@@ -277,23 +292,6 @@ fn old_handoffs_use_exact_ids_without_widening_discovery() -> Result<()> {
     assert_eq!(tasks[0]["threadId"], "monday");
     assert_eq!(tasks[1]["threadId"], "friday");
     assert_eq!(tasks[1]["userMessageCount"], 1);
-    assert!(tasks[1]["briefingReplyCount"].is_null());
-    let rollout = tmp.path().join("friday.jsonl");
-    fs::write(
-        &rollout,
-        concat!(
-        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"friday\"}}\n",
-        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\"}}\n",
-        "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\"}}\n",
-    ),
-    )?;
-    state.execute_batch("ALTER TABLE threads ADD COLUMN rollout_path TEXT")?;
-    state.execute(
-        "UPDATE threads SET rollout_path=?1 WHERE id='friday'",
-        [rollout.to_str().unwrap()],
-    )?;
-    let (tasks, _) = discover(&profile, 300000, &outstanding)?;
-    assert_eq!(tasks[1]["briefingReplyCount"], 1);
 
     // Keep live socket activity for a thread that is already in the window.
     let live = json!({"threadId":"monday","codexStatus":"Codex running"});
