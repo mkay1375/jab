@@ -512,6 +512,9 @@ test('saves board preferences only after saving settings', async ({
   page,
   request,
 }) => {
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: { task: { id: 'demo-complete', codexGenerated: true } },
+  });
   await openBoard(page);
   const card = taskCard(page, 'demo-running');
   await expect(card.locator('.task-runtime-bar')).toBeVisible();
@@ -525,6 +528,10 @@ test('saves board preferences only after saving settings', async ({
   await expect(actions).toHaveCSS('opacity', '0');
   await expect(prLink).toHaveCSS('opacity', '0');
   await expect(grip).toHaveCSS('opacity', '1');
+  await expect(linkedCard.getByLabel('Codex-generated chat')).toHaveCSS(
+    'opacity',
+    '1',
+  );
   await linkedCard.scrollIntoViewIfNeeded();
   const bounds = await linkedCard.boundingBox();
   await linkedCard.hover();

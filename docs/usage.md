@@ -118,7 +118,7 @@ JAB connects two loaded tasks when Codex records a successful `create_thread` re
 
 On macOS and supported Windows instances, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **General → Card and list clicks** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
 
-Hover over a card or tab into it to reveal its action buttons and PR link. The drag handle stays visible. To keep these controls visible, turn off **Board settings → General → Show card actions on hover** and select **Save settings**. Buttons stay visible on touch screens. With reduced motion enabled, they appear immediately on hover.
+Hover over a card or tab into it to reveal its action buttons and PR link. The drag handle and the sparkle on Codex-generated chats stay visible. To keep the actions and PR link visible, turn off **Board settings → General → Show card actions on hover** and select **Save settings**. Buttons stay visible on touch screens. With reduced motion enabled, they appear immediately on hover.
 
 [Card at rest](images/card-actions-idle.png) · [Card on hover](images/card-actions-hover.png)
 

@@ -21,7 +21,7 @@
   [data-hover-actions='true']
     .task-card
     :is(
-      .card-top-row > :not(.card-open, .card-drag-handle, dialog),
+      .card-top-row > :not(.card-open, .origin-icon, .card-drag-handle, dialog),
       .card-title-row > .icon-btn,
       .card-footer > .pr-number,
       .card-actions,
