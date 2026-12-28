@@ -204,6 +204,113 @@ it('mounts the shell before data and waits for the server layout before seeding'
     el('#rail').parentElement?.classList.contains('sidebar-collapsed'),
   ).toBe(false);
 });
+it('waits for discovery before reporting no matches and retries incomplete dates', async () => {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  data.board = {
+    ...snapshot(),
+    historySince: today.getTime() / 1000,
+    hasMore: true,
+  };
+  const yesterday = new Date(today);
+  yesterday.setDate(yesterday.getDate() - 1);
+  const extended = {
+    ...data.board,
+    historySince: yesterday.getTime() / 1000,
+    historyStatus: 'loading' as const,
+  };
+  const request = vi.mocked(fetch);
+  request.mockRejectedValueOnce(new Error('Offline'));
+  request.mockResolvedValueOnce(Response.json(extended));
+  request.mockResolvedValueOnce(Response.json(extended));
+  await render();
+  await act(() => el('#status-trigger').click());
+  await act(() => el('#date-row').click());
+  await act(() => el('.preset-dates button:nth-child(2)').click());
+  expect(el('#status-result-count').textContent).toContain('0 tasks so far');
+  expect(el('#status-no-results').hidden).toBe(true);
+  expect(fetch).not.toHaveBeenCalled();
+  await act(() => el('#done-status').click());
+  expect(el('.date-coverage').textContent).toContain('Results are incomplete');
+  expect(el('#status-no-results').hidden).toBe(true);
+  await act(() => el('.date-coverage button').click());
+  expect(data.applyBoard).toHaveBeenCalledWith(extended);
+  data.board = extended;
+  await render();
+  expect(el('.date-coverage').textContent).toContain('Loading older tasks');
+  expect(el('#status-no-results').hidden).toBe(true);
+
+  // The window expanded, but a profile failed to finish scanning it.
+  data.board = { ...extended, historyStatus: 'failed' };
+  await render();
+  await act(() => el('.date-coverage button').click());
+  expect(request).toHaveBeenCalledTimes(3);
+  expect(request.mock.calls[2]).toEqual(request.mock.calls[0]);
+  data.board = { ...extended, historyStatus: null };
+  await render();
+  expect(el('.date-coverage')).toBeNull();
+  expect(el('#status-no-results').hidden).toBe(false);
+  await act(() => el('#status-no-results button').click());
+  expect(el('#task-total').textContent).toContain('2 tasks');
+  expect(el<HTMLInputElement>('#today-only').checked).toBe(true);
+});
+
+it('cancels a wider preview without losing the applied date or loading history', async () => {
+  data.board = {
+    ...snapshot(),
+    historySince: Date.now() / 1000,
+    hasMore: true,
+  };
+  await render();
+  await act(() => el('#status-trigger').click());
+  await act(() => el('#date-row').click());
+  await act(() => el('.preset-dates button').click());
+  await act(() => el('#done-status').click());
+  expect(el<HTMLInputElement>('#today-only').disabled).toBe(true);
+  await act(() => el('#edit-dates').click());
+  await act(() => el('.preset-dates button:nth-child(4)').click());
+  await act(() => el('#back-to-filters').click());
+  expect(el('#date-row').textContent).toContain('Last 30 days');
+  await act(() => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  });
+  expect(el('#edit-dates').textContent).toContain('Today');
+  expect(fetch).not.toHaveBeenCalled();
+  await act(() => el('#remove-date').click());
+  expect(el<HTMLInputElement>('#today-only').checked).toBe(true);
+});
+
+it('restores a confirmed day once when the history window advances overnight', async () => {
+  const start = new Date(2026, 2, 8);
+  const next = new Date(2026, 2, 9);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(+start);
+  data.board = { ...snapshot(), historySince: +start / 1000 };
+  await render();
+  await act(() => el('#status-trigger').click());
+  await act(() => el('#date-row').click());
+  await act(() => el('.day-grid [aria-current="date"]').click());
+  await act(() => el('#done-status').click());
+  expect(fetch).not.toHaveBeenCalled();
+
+  // An unconfirmed longer range must not be used by the automatic refill.
+  await act(() => el('#edit-dates').click());
+  await act(() => el('.preset-dates button:nth-child(4)').click());
+  clock.mockReturnValue(+next);
+  data.board = { ...data.board, historySince: +next / 1000 };
+  await render();
+  expect(fetch).not.toHaveBeenCalled();
+  vi.mocked(fetch).mockRejectedValueOnce(new Error('Offline'));
+  await act(() => el('#close-status').click());
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/history/more',
+    expect.objectContaining({ body: JSON.stringify({ since: '2026-03-08' }) }),
+  );
+  expect(el('.date-coverage').textContent).toContain('Retry');
+  data.board = { ...data.board, revision: 3 };
+  await render();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it('keeps task grouping stable during editing and applies live changes after editing ends', async () => {
   data.board = snapshot();
   await render();

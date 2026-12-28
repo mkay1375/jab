@@ -88,7 +88,7 @@ impl Engine {
                         if remote {
                             b.github = false
                         } else {
-                            b.syncing = false
+                            b.finish_sync(false);
                         }
                         b.sources[if remote { "github" } else { "board" }] = json!(match run {
                             Ok(Err(e)) => e.to_string(),
@@ -121,7 +121,7 @@ impl Engine {
     fn sync(&self) -> Result<()> {
         let (profiles, since, before, drafts) = {
             let mut b = self.lock();
-            b.syncing = true;
+            b.begin_sync();
             (
                 b.profiles.clone(),
                 b.since(),
@@ -130,6 +130,9 @@ impl Engine {
             )
         };
         let mut errors = vec![];
+        // A supplemental lookup for pending Todos can warn even when the
+        // main history scan has delivered all chats for the requested dates.
+        let mut history_complete = true;
         let enabled: Vec<_> = profiles.iter().filter(|p| p["enabled"] == true).collect();
         for batch in enabled.chunks(4) {
             thread::scope(|scope| -> Result<()> {
@@ -170,14 +173,17 @@ impl Engine {
                                 (self.notify)()
                             }
                         }
-                        Err(e) => errors.push(format!("{}: {e}", text(&p["name"]))),
+                        Err(e) => {
+                            history_complete = false;
+                            errors.push(format!("{}: {e}", text(&p["name"])));
+                        }
                     }
                 }
                 Ok(())
             })?;
         }
         let mut b = self.lock();
-        b.syncing = false;
+        b.finish_sync(history_complete);
         b.sources["board"] = Value::Null;
         if b.profiles == profiles {
             b.sources["codex"] = if errors.is_empty() {
@@ -334,6 +340,7 @@ impl Engine {
                 let show = b.settings.show_generated;
                 b.configure(&v["autoResolve"])?;
                 if show != b.settings.show_generated {
+                    b.queue_history();
                     self.refresh();
                 }
             }
@@ -346,11 +353,12 @@ impl Engine {
                 let next = platform::profiles(Some(saved.clone()))?;
                 b.store.save_instances(&saved)?;
                 b.profiles = next;
+                b.queue_history();
                 reply = Some(json!({"instances":platform::public_profiles(&b.profiles)}));
                 self.refresh();
             }
             "history_more" => {
-                b.load_more_history()?;
+                b.load_more_history(v.get("since").map(|date| field(date, 10)).transpose()?)?;
                 self.refresh();
             }
             "refresh" => {

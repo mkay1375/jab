@@ -35,7 +35,10 @@ import {
   projectTarget,
 } from '../../public/board-model.js';
 import { useBoard } from './lib/board-query.ts';
-import { post, request } from './lib/api.ts';
+import { DateCoverage } from './components/date-filter.tsx';
+import { useDateFilter } from './lib/date-filter.ts';
+import { eventDay, localDay, type DateRange } from './lib/task-dates.ts';
+import { useBoardHistory } from './lib/board-history.ts';
 import { usePreferences } from './lib/preferences.ts';
 import { useTaskActions, type Notify } from './lib/task-actions.ts';
 import {
@@ -96,6 +99,7 @@ const emptyBoard: BoardSnapshot = {
   },
 };
 interface Filters {
+  range?: DateRange | null;
   tagIds?: string[];
   match?: 'any' | 'all';
   pinned?: string | null;
@@ -136,10 +140,26 @@ export function boardView(
     filters: Filters,
     now: Date,
   ) => TaskEntry[];
+  const { range } = filters;
+  const dated = range
+    ? entries.filter((entry) => {
+        const day = eventDay(entry, range.field);
+        return day !== null && day >= range.start && day <= range.end;
+      })
+    : entries;
   const select = (overrides: Partial<Filters> = {}) =>
-    filter(entries, { ...filters, ...overrides }, now);
+    filter(
+      dated,
+      { ...filters, today: !range && filters.today, ...overrides },
+      now,
+    );
+  const visible = select();
   return {
-    visible: select(),
+    visible,
+    dateEntries: () =>
+      range || filters.today
+        ? filter(entries, { ...filters, today: false }, now)
+        : visible,
     originEntries: filters.origin ? select({ origin: '' }) : undefined,
     tagEntries: select({ tagIds: [] }),
     statusEntries: select({ statuses: null }),
@@ -275,9 +295,12 @@ function ProjectActions({
 }
 
 function useDay() {
-  const [day, setDay] = useState(() => new Date().toDateString());
+  // A board update can deliver the next day's history window before the
+  // minute timer fires. Use the same current day for relative presets.
+  const day = localDay(Date.now());
+  const [, setDay] = useState(day);
   useEffect(() => {
-    const update = () => setDay(new Date().toDateString());
+    const update = () => setDay(localDay(Date.now()));
     const timer = setInterval(update, 60000);
     document.addEventListener('visibilitychange', update);
     return () => {
@@ -362,9 +385,12 @@ export function BoardApp() {
     setBriefing(show);
   }
   const [finderOpen, setFinderOpen] = useState(false);
-  const [historyBusy, setHistoryBusy] = useState(false);
-  const [historyError, setHistoryError] = useState('');
-  const historyPending = useRef(false);
+  const history = useBoardHistory(board, applyBoard, load, () => {
+    setToday(false);
+    setGraphToday(false);
+  });
+  const day = useDay();
+  const dates = useDateFilter(day, board, history);
   const [dragging, setDragging] = useState(false);
   const [editingCount, setEditingCount] = useState(0);
   const editingKeys = useRef(new Set<string>());
@@ -400,6 +426,7 @@ export function BoardApp() {
     announce: setDragAnnouncement,
   });
   const filters: Filters = {
+    range: dates.range,
     project: selectedProject,
     instance,
     origin: board?.autoResolve.showGenerated ? origin : '',
@@ -448,7 +475,6 @@ export function BoardApp() {
     // Desktop revisions can advance while task array references stay stable.
     [tasks, taskTags, taskColumns, shownBoard.revision],
   );
-  const day = useDay();
   const filtered = useMemo(
     () => boardView(entries, shown.filters),
     [
@@ -457,6 +483,7 @@ export function BoardApp() {
       shown.filters.instance,
       shown.filters.origin,
       shown.filters.today,
+      shown.filters.range,
       shown.filters.showOrphans,
       shown.filters.search,
       shown.filters.attention,
@@ -495,6 +522,7 @@ export function BoardApp() {
       graphActive && (onlyLinked || openOnly)
         ? {
             ...filtered,
+            dateEntries: () => filtered.dateEntries().filter(matches),
             visible: filtered.visible.filter(matches),
             statusEntries: filtered.statusEntries.filter(matches),
             originEntries: filtered.originEntries?.filter(matches),
@@ -505,6 +533,10 @@ export function BoardApp() {
     return { result, onlyLinked };
   }, [graphActive, graphTarget, linkedOnly, openOnly, filtered, relations]);
   const { visible } = result;
+  const dateEntries = useMemo(
+    () => (dates.page === 'date' ? result.dateEntries() : []),
+    [dates.page, result],
+  );
   const full = graphActive && graphFull && visible.length > 0;
   useEffect(() => {
     if (!full) setGraphFull(false);
@@ -518,7 +550,9 @@ export function BoardApp() {
     const board = boardRoot.current;
     if (
       !board ||
-      (!shown.filters.origin && !shown.filters.tagIds?.length) ||
+      (!shown.filters.range &&
+        !shown.filters.origin &&
+        !shown.filters.tagIds?.length) ||
       board.scrollWidth <= board.clientWidth
     )
       return;
@@ -535,7 +569,13 @@ export function BoardApp() {
     )
       return;
     board.scrollLeft += lanes[0].getBoundingClientRect().left - frame.left - 3;
-  }, [tagSelection, shown.filters.origin, shown.view]);
+  }, [
+    tagSelection,
+    shown.filters.origin,
+    shown.view,
+    shown.filters.range,
+    dates.status,
+  ]);
   const groups = groupProjects(entries) as ProjectGroup[];
   const currentProject = groups.find(
     (group) => group.key === shown.filters.project,
@@ -546,7 +586,8 @@ export function BoardApp() {
     target?.mainProjectFolder || target?.projectFolder || target?.cwd;
   const noStatusMatches =
     !graphActive &&
-    (shown.filters.statuses !== null ||
+    (shown.filters.range ||
+      shown.filters.statuses !== null ||
       Boolean(shown.filters.tagIds?.length)) &&
     Boolean(shown.board) &&
     !visible.length;
@@ -605,6 +646,7 @@ export function BoardApp() {
     setShowOrphans(false);
     setInstance('');
     setOrigin('');
+    dates.reset();
     statusFilter.reset();
     tags.clearTags();
   };
@@ -664,6 +706,7 @@ export function BoardApp() {
       setSearch('');
       setAttentionOnly(false);
       setGraphToday(false);
+      dates.reset();
       setShowOrphans(Boolean(entry.task.attachedParentId));
       setOpenOnly(false);
       setIgnoreGraphStatus(true);
@@ -674,7 +717,7 @@ export function BoardApp() {
         document.querySelector<HTMLElement>('.task-graph')?.focus(),
       );
     },
-    [drag.cancel, navigation.close, tags.clearTags],
+    [drag.cancel, navigation.close, tags.clearTags, dates.reset],
   );
   const selectedEntry = selectedTask
     ? liveEntries.find((entry) => entryKey(entry) === selectedTask) || null
@@ -865,31 +908,13 @@ export function BoardApp() {
       document.removeEventListener('keydown', escape);
     };
   }, []);
-  async function loadHistory() {
-    if (historyPending.current) return;
-    historyPending.current = true;
-    setHistoryBusy(true);
-    try {
-      await request('/api/history/more', post());
-      setToday(false);
-      setGraphToday(false);
-      await load();
-      setHistoryError('');
-    } catch (error) {
-      setHistoryError(
-        error instanceof Error ? error.message : 'Could not load older chats.',
-      );
-    } finally {
-      historyPending.current = false;
-      setHistoryBusy(false);
-    }
-  }
   const renderCard = (entry: TaskEntry) => (
     <TaskCard
       key={entryKey(entry)}
       entry={entry}
       board={shownBoard}
       cardClick={shown.cardClick}
+      dateField={shown.filters.range?.field}
       runtimeIndicator={preferences.runtimeIndicator}
       actions={actions}
       onOpenDetails={openDetails}
@@ -907,23 +932,28 @@ export function BoardApp() {
     if (!grouped.length)
       return (
         <li className="empty">
-          {!shown.board
-            ? 'Connecting to Codex…'
-            : shown.filters.attention
-              ? 'No tasks need attention here.'
-              : shown.filters.search ||
-                  shown.filters.project ||
-                  shown.filters.instance ||
-                  shown.filters.origin ||
-                  shown.filters.statuses !== null
-                ? 'No matching tasks. Try changing your filters.'
-                : custom
+          {dates.status
+            ? dates.status === 'loading'
+              ? 'Loading older tasks…'
+              : 'Results are incomplete.'
+            : !shown.board
+              ? 'Connecting to Codex…'
+              : shown.filters.attention
+                ? 'No tasks need attention here.'
+                : shown.filters.range ||
+                    shown.filters.search ||
+                    shown.filters.project ||
+                    shown.filters.instance ||
+                    shown.filters.origin ||
+                    shown.filters.statuses !== null
                   ? 'No matching tasks. Try changing your filters.'
-                  : lane === 'later'
-                    ? 'Tasks you want to revisit will appear here.'
-                    : lane === 'open'
-                      ? 'Active chats will appear here.'
-                      : 'Completed chats will appear here.'}
+                  : custom
+                    ? 'No matching tasks. Try changing your filters.'
+                    : lane === 'later'
+                      ? 'Tasks you want to revisit will appear here.'
+                      : lane === 'open'
+                        ? 'Active chats will appear here.'
+                        : 'Completed chats will appear here.'}
         </li>
       );
     return grouped.map((group) => {
@@ -985,6 +1015,7 @@ export function BoardApp() {
     });
   }
   const showTodos =
+    !shown.filters.range &&
     !shown.filters.attention &&
     shown.filters.statuses === null &&
     !shown.filters.tagIds?.length &&
@@ -1000,7 +1031,7 @@ export function BoardApp() {
     : navigation.open
       ? 'Collapse sidebar'
       : 'Expand sidebar';
-  const error = preferenceError || actions.error || historyError;
+  const error = preferenceError || actions.error || history.error;
   const issues = Object.values(board?.sources || {})
     .filter(Boolean)
     .join(' ');
@@ -1387,6 +1418,8 @@ export function BoardApp() {
                     <kbd aria-hidden="true">/</kbd>
                   </label>
                   <StatusFilter
+                    dates={dates}
+                    dateEntries={dateEntries}
                     entries={result.statusEntries}
                     visibleCount={visible.length}
                     statuses={shown.filters.statuses}
@@ -1598,17 +1631,20 @@ export function BoardApp() {
                 </div>
               </div>
               <StatusFilterChips
+                dates={dates}
                 statuses={shown.filters.statuses}
                 visibleCount={visible.length}
                 onChange={changeStatuses}
                 onReset={() => changeFilters(statusFilter.reset)}
               />
+              <DateCoverage dates={dates} />
             </section>
             <StatusNoResults
+              onClearDate={shown.filters.range ? dates.reset : undefined}
               statuses={shown.filters.statuses}
               onReset={() => changeFilters(statusFilter.reset)}
               onClearFilters={clearFilters}
-              hidden={!noStatusMatches}
+              hidden={!noStatusMatches || !!dates.status}
             />
             <div
               className="mobile-lanes"
@@ -1663,6 +1699,7 @@ export function BoardApp() {
                     !shown.filters.attention &&
                     !shown.filters.origin &&
                     !shown.filters.tagIds?.length &&
+                    !shown.filters.range &&
                     !shown.filters.today
                   }
                   onProject={(key) => chooseProject(key, false)}
@@ -1678,7 +1715,7 @@ export function BoardApp() {
                 <div className="graph-empty" role="status">
                   <Network size={28} aria-hidden="true" />
                   <strong>
-                    {!shown.board
+                    {!shown.board || dates.status === 'loading'
                       ? 'Loading tasks…'
                       : onlyLinked
                         ? 'No linked tasks match'
@@ -1861,6 +1898,7 @@ export function BoardApp() {
                 {!graphActive && visible.length ? (
                   visible.map((entry) => (
                     <TaskListEntry
+                      dateField={shown.filters.range?.field}
                       key={entryKey(entry)}
                       entry={entry}
                       board={shownBoard}
@@ -1883,6 +1921,7 @@ export function BoardApp() {
             <footer className="board-footer">
               <span id="task-total" role="status">
                 {visible.length} {visible.length === 1 ? 'task' : 'tasks'}
+                {dates.status && ' so far'}
                 {projectCount > 1 ? ` across ${projectCount} projects` : ''}
               </span>
               {graphActive && onlyLinked && (
@@ -1907,15 +1946,15 @@ export function BoardApp() {
               <button
                 className="history-btn"
                 id="load-more"
-                hidden={!board?.hasMore}
-                disabled={historyBusy}
-                aria-busy={historyBusy || undefined}
+                hidden={!board?.hasMore || !!shown.filters.range}
+                disabled={history.busy}
+                aria-busy={history.busy || undefined}
                 onClick={() => {
                   drag.cancel();
-                  void loadHistory();
+                  void history.load();
                 }}
               >
-                {historyBusy ? (
+                {history.busy ? (
                   'Loading…'
                 ) : (
                   <>
