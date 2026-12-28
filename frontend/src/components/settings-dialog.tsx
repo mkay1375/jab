@@ -77,6 +77,7 @@ export function SettingsDialog({
   onSaved,
   cardClick,
   theme,
+  hoverActions,
   soundEnabled,
   runtimeIndicator,
   onPreferencesChange,
@@ -93,6 +94,7 @@ export function SettingsDialog({
   const [appearance, setAppearance] = useState(theme);
   const [notifications, setNotifications] = useState<boolean | null>(null);
   const initialNotifications = useRef<boolean | null>(null);
+  const [hover, setHover] = useState(hoverActions);
   const [sound, setSound] = useState(soundEnabled);
   const [indicator, setIndicator] = useState(runtimeIndicator);
   const [saving, setSaving] = useState(false);
@@ -102,6 +104,7 @@ export function SettingsDialog({
   const [initial, setInitial] = useState({
     cardClick,
     theme,
+    hoverActions,
     soundEnabled,
     runtimeIndicator,
     mcp: mcpDraft(board),
@@ -115,10 +118,18 @@ export function SettingsDialog({
     board,
     cardClick,
     theme,
+    hoverActions,
     soundEnabled,
     runtimeIndicator,
   });
-  latest.current = { board, cardClick, theme, soundEnabled, runtimeIndicator };
+  latest.current = {
+    board,
+    cardClick,
+    theme,
+    hoverActions,
+    soundEnabled,
+    runtimeIndicator,
+  };
   const dialog = useNativeDialog(open, onClose, !saving);
   const nextInstance = useRef(0);
   useLayoutEffect(() => {
@@ -127,6 +138,7 @@ export function SettingsDialog({
     setInitial({
       cardClick: current.cardClick,
       theme: current.theme,
+      hoverActions: current.hoverActions,
       soundEnabled: current.soundEnabled,
       runtimeIndicator: current.runtimeIndicator,
       mcp: mcpDraft(current.board),
@@ -150,6 +162,7 @@ export function SettingsDialog({
     setInstances(instanceDrafts(current.board?.instances || []));
     setClick(current.cardClick);
     setAppearance(current.theme);
+    setHover(current.hoverActions);
     setSound(current.soundEnabled);
     setIndicator(current.runtimeIndicator);
     setError('');
@@ -235,6 +248,7 @@ export function SettingsDialog({
     general: [
       click !== initial.cardClick,
       appearance !== initial.theme,
+      hover !== initial.hoverActions,
       sound !== initial.soundEnabled,
       indicator !== initial.runtimeIndicator,
       notifications !== initialNotifications.current,
@@ -329,6 +343,7 @@ export function SettingsDialog({
     const preferences = {
       cardClick: click,
       theme: appearance,
+      hoverActions: hover,
       soundEnabled: sound,
       runtimeIndicator: indicator,
     };
@@ -540,6 +555,8 @@ export function SettingsDialog({
               setIndicator,
               click,
               setClick,
+              hover,
+              setHover,
               sound,
               setSound,
               notifications,

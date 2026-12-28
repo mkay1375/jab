@@ -1,15 +1,5 @@
-import {
-  defaultRangeExtractor,
-  useWindowVirtualizer,
-} from '@tanstack/react-virtual';
-import {
-  useCallback,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode,
-} from 'react';
+import { defaultRangeExtractor, useVirtualizer } from '@tanstack/react-virtual';
+import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 
 export interface LaneRow {
   key: string;
@@ -17,52 +7,31 @@ export interface LaneRow {
   render: () => ReactNode;
 }
 
-// All lanes share the page's vertical scroll. Keep each lane's natural height
-// in the document so horizontal scrolling and the drag targets stay intact.
 export function VirtualLane({
   rows,
   pinned,
+  collapsed,
 }: {
   rows: LaneRow[];
   pinned: ReadonlySet<string>;
+  collapsed: boolean;
 }) {
   const root = useRef<HTMLLIElement>(null);
-  const [offset, setOffset] = useState(0);
   const [focused, setFocused] = useState<string>();
-  useLayoutEffect(() => {
-    const element = root.current!;
-    const measure = () =>
-      setOffset(element.getBoundingClientRect().top + window.scrollY);
-    measure();
-    // The controls and notices above the board can wrap without a window
-    // resize. Observing the whole page would also react to our own row sizes.
-    const observer = new ResizeObserver(measure);
-    const board = element.closest('.board');
-    for (
-      let sibling = board?.previousElementSibling;
-      sibling;
-      sibling = sibling.previousElementSibling
-    )
-      observer.observe(sibling);
-    const header = element.closest('.lane')?.querySelector('.lane-header');
-    if (header) observer.observe(header);
-    window.addEventListener('resize', measure);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener('resize', measure);
-    };
-  }, []);
   const indices = useMemo(() => {
     if (!pinned.size && !focused) return [];
     return rows.flatMap((row, i) =>
       pinned.has(row.key) || row.key === focused ? [i] : [],
     );
   }, [rows, pinned, focused]);
-  const virtual = useWindowVirtualizer({
+  const virtual = useVirtualizer({
+    // A hidden column measures zero. Keep pinned editors mounted until it reopens.
+    useCachedMeasurements: collapsed,
     count: rows.length,
     getItemKey: useCallback((index: number) => rows[index].key, [rows]),
     estimateSize: (index) => rows[index].estimate,
-    scrollMargin: offset,
+    getScrollElement: () =>
+      root.current?.closest<HTMLElement>('.column-body') ?? null,
     overscan: 5,
     rangeExtractor: (range) => {
       const visible = defaultRangeExtractor(range);
@@ -88,7 +57,7 @@ export function VirtualLane({
             style={{
               position: 'absolute',
               insetInline: 0,
-              top: item.start - offset,
+              top: item.start,
             }}
           >
             {row.render()}

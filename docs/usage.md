@@ -118,6 +118,10 @@ JAB connects two loaded tasks when Codex records a successful `create_thread` re
 
 On macOS and supported Windows instances, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **General → Card and list clicks** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
 
+Hover over a card or tab into it to reveal its action buttons. The drag handle stays visible. To keep all buttons visible, turn off **Board settings → General → Show card actions on hover** and select **Save settings**. Buttons stay visible on touch screens. With reduced motion enabled, they appear immediately on hover.
+
+[Card at rest](images/card-actions-idle.png) · [Card on hover](images/card-actions-hover.png)
+
 The General tab previews appearance changes immediately. Switch tabs to edit more settings before saving. Dots mark tabs with unsaved edits. Cancel restores the saved appearance.
 
 ![Board settings with Open in Codex selected and macOS notifications off](images/settings-general.png)
@@ -261,7 +265,9 @@ The first sync loads chats active today. At the bottom of any task view, select 
 
 The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
 
-The sidebar starts collapsed on desktop; use the sidebar button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board, List and Graph. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
+The sidebar starts collapsed on desktop. Select the split-panel icon beside the project selector to expand or collapse it.
+
+Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board, List and Graph. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
 
 Select fields and their open menus follow the active theme in browsers that support customizable selects. Selected options have a checkmark; keyboard focus stays visible. Other browsers keep their native picker.
 

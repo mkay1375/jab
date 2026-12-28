@@ -75,6 +75,7 @@ function Harness({ snapshot }: { snapshot: BoardSnapshot }) {
         onSaved={saved}
         cardClick={preferences.cardClick}
         theme={preferences.theme}
+        hoverActions={preferences.hoverActions}
         soundEnabled={preferences.soundEnabled}
         runtimeIndicator={preferences.runtimeIndicator}
         onPreferencesChange={preferences.onSaved}
@@ -267,10 +268,12 @@ it('retains the preference draft after a durable save failure and requeues the s
   expect(persistence.writes).toEqual([
     'jab-card-click',
     'jab-theme',
+    'jab-hover-actions',
     'jab-sound',
     'jab-runtime-indicator',
     'jab-card-click',
     'jab-theme',
+    'jab-hover-actions',
     'jab-sound',
     'jab-runtime-indicator',
   ]);

@@ -8,7 +8,7 @@
   line-height: 1.45;
   width: min(736px, calc(100vw - 32px));
   max-width: none;
-  height: min(644px, calc(100dvh - 40px));
+  height: min(708px, calc(100dvh - 40px));
   max-height: none;
   overflow: hidden;
   border-radius: 16px;

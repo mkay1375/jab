@@ -2,7 +2,7 @@ import type { WheelMode } from './lib/graph-camera.ts';
 import { TaskGraph } from './components/task-graph.tsx';
 import { GraphDisplay, GraphInfo } from './components/graph-navigation.tsx';
 import { graphRelations } from './lib/task-graph.ts';
-import { LayoutGrid, PanelLeft, Network, Sunrise, X } from 'lucide-react';
+import { LayoutGrid, Network, Sunrise, X } from 'lucide-react';
 import { ProjectChooser, SyncRow } from './components/board-header.tsx';
 import { BriefingView } from './components/briefing.tsx';
 import { ManageButton, TagManager } from './components/tag-manager.tsx';
@@ -1101,7 +1101,13 @@ export function BoardApp() {
       );
     });
     if (!windowed) return groups;
-    return <VirtualLane rows={rows} pinned={pinned} />;
+    return (
+      <VirtualLane
+        rows={rows}
+        pinned={pinned}
+        collapsed={columns.collapsed.has(lane)}
+      />
+    );
   }
   const showTodos =
     !shown.filters.range &&
@@ -1341,7 +1347,7 @@ export function BoardApp() {
                   aria-controls="rail"
                   onClick={navigation.toggle}
                 >
-                  <PanelLeft size={18} strokeWidth={1.7} aria-hidden="true" />
+                  <Icon name={navigation.mobile ? 'menu' : 'sidebar'} />
                 </button>
 
                 <ProjectChooser
@@ -2079,6 +2085,7 @@ export function BoardApp() {
         onSaved={load}
         cardClick={preferences.cardClick}
         theme={preferences.theme}
+        hoverActions={preferences.hoverActions}
         soundEnabled={preferences.soundEnabled}
         runtimeIndicator={preferences.runtimeIndicator}
         onPreferencesChange={preferences.onSaved}
