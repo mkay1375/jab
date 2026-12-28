@@ -412,18 +412,18 @@ fn attachments(state: &Connection, id: &str) -> Result<Vec<Value>> {
     Ok(pulls)
 }
 
-fn link(task: &mut Value, attached: &[Value], created: &[Value], messages: &[String]) {
+fn mentioned_pulls(text: &str) -> impl Iterator<Item = Value> + '_ {
     static URL: LazyLock<regex::Regex> =
         LazyLock::new(|| regex::Regex::new(r#"https://[^\s<>()\[\]"'`]+"#).unwrap());
+    URL.find_iter(text)
+        .filter_map(|m| parse_pull(m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?'])))
+}
+
+fn link(task: &mut Value, attached: &[Value], created: &[Value], messages: &[String]) {
     let mut suggestions = vec![];
-    for msg in messages {
-        for m in URL.find_iter(msg) {
-            if let Some(p) = parse_pull(m.as_str().trim_end_matches(['.', ',', ';', ':', '!', '?']))
-            {
-                if task["repo"].is_null() || repo_key(&task["repo"]) == repo_key(&p) {
-                    add(&mut suggestions, p)
-                }
-            }
+    for p in messages.iter().flat_map(|msg| mentioned_pulls(msg)) {
+        if task["repo"].is_null() || repo_key(&task["repo"]) == repo_key(&p) {
+            add(&mut suggestions, p)
         }
     }
     task["pullSuggestions"] = json!(suggestions);
@@ -634,6 +634,7 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
             History::default()
         };
         let mut created = vec![];
+        let repo = github::remote_repo(&json!(field("git_origin_url")), &origin);
         let mut unverified = !activity.status.is_empty() || activity.turn_id.is_some();
         if let Some(path) = field("rollout_path") {
             if let Some(scan) = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path)) {
@@ -650,6 +651,11 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
                     activity.messages = scan.messages
                 }
                 created = scan.created;
+                for pull in scan.helper_pulls {
+                    if repo_key(&repo) == repo_key(&pull) {
+                        add(&mut created, pull)
+                    }
+                }
             } else {
                 unverified = true;
             }
@@ -672,7 +678,7 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         let mut task = json!({"threadId":id,"instanceId":instance,"attachedParentId":parent.map(|p|format!("{instance}-{p}")),
  "unnamedThread":unnamed,"title":if title.is_empty(){"Untitled Codex chat".to_owned()}else{title.chars().take(240).collect::<String>()},"titlePending":title.is_empty(),
  "project":project,"projectFolder":cwd,"mainProjectFolder":main,
- "repo":github::remote_repo(&json!(field("git_origin_url")),&origin),"branch":field("git_branch"),
+ "repo":repo,"branch":field("git_branch"),
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
  "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
         if matches!(scope, Scope::Exact(_)) {

@@ -361,3 +361,76 @@ impl Evidence {
         }
     }
 }
+
+// Some stored shell helpers print only stdout. Never evaluate the helper or
+// treat "Script completed" as a shell exit code. Require a matching push,
+// creation URL and final answer in the same turn.
+#[derive(Default)]
+pub(super) struct Helper {
+    pending: Option<(String, String, String)>,
+    candidates: Vec<Value>,
+}
+
+impl Helper {
+    pub fn record(&mut self, item: &Value) {
+        let Some(id) = item["call_id"].as_str().filter(|id| !id.is_empty()) else {
+            return;
+        };
+        if item["type"] == "custom_tool_call" && item["name"] == "exec" {
+            static CREATE: LazyLock<Regex> = LazyLock::new(|| {
+                Regex::new(concat!(
+                    r#"^await\s+eval\(load\("[\w-]*"\)\)\(`git push (?:-u|--set-upstream) origin ([\w./-]+) && "#,
+                    r#"gh pr create --repo ([\w.-]+/[\w.-]+) --head ([\w./-]+) --base [\w./-]+ "#,
+                    r#"(?:--fill|--title '[^'`$\\\r\n]+' --body-file [\w./-]+)`"#,
+                    r#"(?:,\s*\{(?:\.\.\.load\("\w+"\),\s*)?(?:\w+:\s*(?:"[^"\\\r\n]*"|\d+),?\s*)*\})?\);?$"#
+                )).unwrap()
+            });
+            self.pending = CREATE
+                .captures(s(&item["input"]).trim())
+                .filter(|m| m[1] == m[3])
+                .map(|m| (id.into(), m[1].into(), m[2].into()));
+        } else if item["type"] == "custom_tool_call_output"
+            && self.pending.as_ref().is_some_and(|p| p.0 == id)
+        {
+            let (_, branch, repo) = self.pending.take().unwrap();
+            let [header, body] = arr(&item["output"]) else {
+                return;
+            };
+            let text = s(&body["text"]).trim_end();
+            let Some((push, url)) = text.rsplit_once('\n') else {
+                return;
+            };
+            let Some(pull) = parse_pull(url) else { return };
+            let destination = format!("To https://github.com/{repo}.git");
+            let mapping = format!("{branch} -> {branch}");
+            let tracking = format!("branch '{branch}' set up to track 'origin/{branch}'.");
+            let ok = format!("ok {branch}");
+            let mut lines = push.lines().skip_while(|line| line.starts_with("remote:"));
+            if s(&header["text"]).starts_with("Script completed\n")
+                && pull_url(&pull) == url
+                && repo_key(&pull) == format!("github.com/{repo}").to_ascii_lowercase()
+                && lines.next() == Some(destination.as_str())
+                && lines
+                    .next()
+                    .and_then(|line| line.trim_start().strip_prefix("* [new branch]"))
+                    .is_some_and(|s| s.trim() == mapping)
+                && lines.next() == Some(tracking.as_str())
+                && lines.next().is_none_or(|line| line == ok)
+                && lines.next().is_none()
+                && mentioned_pulls(push).next().is_none()
+            {
+                add(&mut self.candidates, pull);
+            }
+        }
+    }
+
+    pub fn confirm(&mut self, answer: &str, confirmed: &mut Vec<Value>) {
+        let candidates = std::mem::take(&mut self.candidates);
+        if let [pull] = candidates.as_slice() {
+            let url = pull_url(pull);
+            if answer.contains(&url) && mentioned_pulls(answer).map(|p| pull_url(&p)).eq([url]) {
+                add(confirmed, pull.clone());
+            }
+        }
+    }
+}
