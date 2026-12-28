@@ -712,21 +712,26 @@ impl BriefingInput {
                     missing = true;
                     continue;
                 }
-                missing |=
-                    !project_context(task, deadline, |cursor| read(&source, &thread, cursor));
+                let (complete, verified) = if source["socket"].is_string()
+                    || source["distro"].is_string()
+                {
+                    let complete =
+                        project_context(task, deadline, |cursor| read(&source, &thread, cursor));
+                    (complete, !source["distro"].is_string())
+                } else {
+                    let turn = text(&task["expectedTurn"]).to_owned();
+                    discovery::project_history(&source, &thread, &turn, |pages| {
+                        project_context(task, deadline, pages)
+                    })
+                    .unwrap_or((false, false))
+                };
+                missing |= !complete;
                 // Request counts cannot establish the position of assistant
                 // replies when the local index trails the last completed turn.
-                if !source["socket"].is_string()
+                if !verified
                     && task["replies"]
                         .as_array()
                         .is_some_and(|rows| !rows.is_empty())
-                    && (source["distro"].is_string()
-                        || !discovery::current_project_reply(
-                            &source,
-                            &thread,
-                            text(&task["expectedTurn"]),
-                        )
-                        .unwrap_or(false))
                 {
                     task["replies"] = json!([]);
                     missing = true;

@@ -161,7 +161,10 @@ pub fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Resu
             Err(_) => {}
         }
     }
-    history_page(profile, thread, cursor)
+    let Some(history) = db(profile, "thread_history_")? else {
+        return Ok(json!({"messages":[],"nextCursor":null}));
+    };
+    history_page(&history, thread, cursor)
 }
 
 // Excerpts depend on exact message positions. A local index can lag
@@ -171,20 +174,29 @@ pub(crate) fn project_conversation(
     thread: &str,
     cursor: Option<&str>,
 ) -> Result<Value> {
-    if profile["socket"].is_string() {
-        socket::conversation(profile, thread, cursor)
-    } else {
-        history_page(profile, thread, cursor)
-    }
+    socket::conversation(profile, thread, cursor)
 }
 
-pub(crate) fn current_project_reply(profile: &Value, thread: &str, turn: &str) -> Result<bool> {
+// Read the completion marker and all pages on the same SQLite snapshot.
+// The index may be advancing concurrently with a project briefing.
+pub(crate) fn project_history(
+    profile: &Value,
+    thread: &str,
+    turn: &str,
+    consume: impl FnOnce(&mut dyn FnMut(Option<&str>) -> Result<Value>) -> bool,
+) -> Result<(bool, bool)> {
+    let history = db(profile, "thread_history_")?.context("Conversation history unavailable.")?;
+    let transaction = history.unchecked_transaction()?;
+    let verified = current_project_reply(&transaction, thread, turn).unwrap_or(false);
+    let complete = consume(&mut |cursor| history_page(&transaction, thread, cursor));
+    transaction.commit()?;
+    Ok((complete, verified))
+}
+
+fn current_project_reply(history: &Connection, thread: &str, turn: &str) -> Result<bool> {
     if turn.is_empty() {
         return Ok(false);
     }
-    let Some(history) = db(profile, "thread_history_")? else {
-        return Ok(false);
-    };
     Ok(history.query_row(
         "SELECT EXISTS(SELECT 1 FROM
             (SELECT turn_id,status,final_agent_item_id FROM thread_turns
@@ -197,12 +209,9 @@ pub(crate) fn current_project_reply(profile: &Value, thread: &str, turn: &str) -
     )?)
 }
 
-fn history_page(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<Value> {
+fn history_page(history: &Connection, thread: &str, cursor: Option<&str>) -> Result<Value> {
     let empty = json!({"messages":[],"nextCursor":null});
     let Ok(before) = cursor.unwrap_or("9007199254740991").parse::<i64>() else {
-        return Ok(empty);
-    };
-    let Some(history) = db(profile, "thread_history_")? else {
         return Ok(empty);
     };
     let mut query=history.prepare("SELECT rollout_ordinal,item_json,item_type FROM thread_items WHERE thread_id=?1 AND rollout_ordinal<?2 AND item_type IN ('userMessage','agentMessage') ORDER BY rollout_ordinal DESC LIMIT 51")?;

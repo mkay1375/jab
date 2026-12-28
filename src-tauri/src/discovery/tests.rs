@@ -47,9 +47,23 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     // Interactive history can fall back. The briefing must preserve positions.
     assert!(conversation(&offline, "a", None).is_ok());
     assert!(project_conversation(&offline, "a", None).is_err());
-    assert!(current_project_reply(&profile, "a", "turn")?);
-    assert!(!current_project_reply(&profile, "a", "newer-turn")?);
-    assert!(!current_project_reply(&profile, "a", "")?);
+    assert!(current_project_reply(&history, "a", "turn")?);
+    assert!(!current_project_reply(&history, "a", "newer-turn")?);
+    assert!(!current_project_reply(&history, "a", "")?);
+    let (complete, verified) = project_history(&profile, "a", "turn", |read| {
+        // A concurrent WAL commit must not replace the replies just verified.
+        history
+            .execute(
+                "DELETE FROM thread_items WHERE thread_id='a' AND item_id=51",
+                [],
+            )
+            .unwrap();
+        let page = read(None).unwrap();
+        assert_eq!(page["messages"][49]["text"], format!("51 {URL}"));
+        true
+    })?;
+    assert!(complete && verified);
+    assert!(!current_project_reply(&history, "a", "turn")?);
     history.execute_batch("INSERT INTO thread_items VALUES
         ('b',1,1,'userMessage','{}'),
         ('b',2,2,'userMessage','{\"type\":\"userMessage\",\"content\":[{\"type\":\"text\",\"text\":\"middle\"}]}'),

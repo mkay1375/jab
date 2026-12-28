@@ -21,7 +21,12 @@ fn conversation_page(page: &Value) -> Result<Value> {
             .as_array()
             .context("Missing conversation items.")?;
         for item in items {
-            let kind = item["type"].as_str().context("Missing message type.")?;
+            let kind = item["type"]
+                .as_str()
+                .filter(|kind| {
+                    !kind.is_empty() && kind.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                })
+                .context("Missing or invalid message type.")?;
             if let Some(message) = conversation_message(item, kind) {
                 messages.push(message);
             }
@@ -39,6 +44,8 @@ fn incomplete_socket_turns_are_not_history_boundaries() {
         json!({}),
         json!({"items":"unavailable"}),
         json!({"items":[{}]}),
+        json!({"items":[{"type":""}]}),
+        json!({"items":[{"type":"   "}]}),
     ] {
         assert!(
             conversation_page(&json!({"nextCursor":null, "data":[invalid,{"items":[]}]})).is_err()
