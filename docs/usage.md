@@ -88,7 +88,7 @@ Generation can consume Codex usage. JAB uses the selected account to group relat
 
 - **Task notes** includes up to 60 board notes. **Include other instances** expands the source selection to other syncing instances.
 - **Recent chat excerpts** includes up to two recent messages from each of up to 12 open tasks.
-- **Project context** is a separate opt-in. It can include the original request, latest request and up to two recent replies for each of up to 160 open or resolved chats. It takes precedence over **Recent chat excerpts**. Each excerpt and note is limited to 600 characters. Long conversations and slow sources can yield only partial context. The new excerpts inform the text of the report without being saved as raw messages in it.
+- **Project context** is a separate opt-in. It can include the original request, latest request and up to two recent replies for each of up to 160 open or resolved chats. It takes precedence over **Recent chat excerpts**. Each excerpt and note is limited to 600 characters. JAB omits excerpts when it cannot verify their positions. For local database reads, replies require a matching completed turn. WSL contributes requests only. A configured socket must be available. The new excerpts inform the text of the report without being saved as raw messages in it.
 
 The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation never posts to an existing chat. JAB stores up to 30 reports across all scopes in its private database, including source evidence and comparison snapshots. Changing sharing choices or turning briefings off hides previous reports. Changing enabled sources or homes can require selecting the generator again.
 

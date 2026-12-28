@@ -47,6 +47,9 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     // Interactive history can fall back. The briefing must preserve positions.
     assert!(conversation(&offline, "a", None).is_ok());
     assert!(project_conversation(&offline, "a", None).is_err());
+    assert!(current_project_reply(&profile, "a", "turn")?);
+    assert!(!current_project_reply(&profile, "a", "newer-turn")?);
+    assert!(!current_project_reply(&profile, "a", "")?);
     history.execute_batch("INSERT INTO thread_items VALUES
         ('b',1,1,'userMessage','{}'),
         ('b',2,2,'userMessage','{\"type\":\"userMessage\",\"content\":[{\"type\":\"text\",\"text\":\"middle\"}]}'),

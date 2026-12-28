@@ -419,7 +419,11 @@ impl Board {
             let mut current = checkpoint(&task, lane, settings.notes);
             // Discovery filters on the thread timestamp, not board activity.
             // An older cached turn can have completed while JAB was closed.
-            let in_coverage = task["updatedAt"].as_f64().is_some_and(|at| at >= since);
+            let in_coverage = task["updatedAt"].as_f64().is_some_and(|at| at >= since)
+                && self
+                    .scanned_running
+                    .get(text(&task["instanceId"]))
+                    .is_some_and(|threads| threads.contains(text(&task["threadId"])));
             let Some(mut item) = period_item(
                 &task,
                 lane,
@@ -497,6 +501,9 @@ impl Board {
                 .map(str::to_owned);
             if settings.context && thread.is_some() {
                 item["expectedRequests"] = task["userMessageCount"].clone();
+                if task["turn"]["completedAt"].is_number() {
+                    item["expectedTurn"] = task["turn"]["id"].clone();
+                }
             }
             rows.push((priority, item, source, thread, note));
         }
@@ -707,6 +714,23 @@ impl BriefingInput {
                 }
                 missing |=
                     !project_context(task, deadline, |cursor| read(&source, &thread, cursor));
+                // Request counts cannot establish the position of assistant
+                // replies when the local index trails the last completed turn.
+                if !source["socket"].is_string()
+                    && task["replies"]
+                        .as_array()
+                        .is_some_and(|rows| !rows.is_empty())
+                    && (source["distro"].is_string()
+                        || !discovery::current_project_reply(
+                            &source,
+                            &thread,
+                            text(&task["expectedTurn"]),
+                        )
+                        .unwrap_or(false))
+                {
+                    task["replies"] = json!([]);
+                    missing = true;
+                }
                 continue;
             }
             let page = read(&source, &thread, None).unwrap_or_default();
@@ -1195,13 +1219,20 @@ mod tests {
             .briefing(&settings, "Other", &live(), &Value::Null)?
             .chats
             .is_empty());
+        let stale = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        assert_eq!(stale["tasks"][0]["running"], false);
+        b.scanned_running
+            .entry("work".into())
+            .or_default()
+            .insert("thread".into());
         let data = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         let item = &data["tasks"][0];
         assert_eq!(item["lane"], "resolved");
         assert_eq!(item["running"], true);
         assert_eq!(item["original"], "Try both approaches");
         assert_eq!(item["latest"], "Recheck the second");
-        assert_eq!(item["replies"], json!(["Attempt 52", "گ".repeat(600)]));
+        assert_eq!(item["replies"], json!([]));
+        assert!(text(&data["warning"]).contains("Some chat excerpts were unavailable"));
         assert!(item["messages"].is_null() && item["note"].is_null());
         assert!(!data["states"].to_string().contains("approaches"));
         let next = Window {
@@ -1217,6 +1248,21 @@ mod tests {
         assert_eq!(ongoing["changed"], false);
         assert_eq!(ongoing["done"], false);
         assert_eq!(ongoing["original"], "Try both approaches");
+        history.execute_batch(
+            "ALTER TABLE thread_items ADD COLUMN item_id INTEGER;
+            UPDATE thread_items SET item_id=rollout_ordinal;
+            CREATE TABLE thread_turns(thread_id,turn_id,status,final_agent_item_id,rollout_ordinal);
+            INSERT INTO thread_turns VALUES('thread','final','completed',54,1);",
+        )?;
+        let mut completed = sample.clone();
+        completed["codexStatus"] = json!("Last turn completed");
+        completed["turn"] = json!({"id":"final","completedAt":now()-1000});
+        b.store.put(&completed)?;
+        let verified = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        assert_eq!(
+            verified["tasks"][0]["replies"],
+            json!(["Attempt 52", "گ".repeat(600)])
+        );
         let mut held = sample.clone();
         place(&mut held, "later");
         b.store.put(&held)?;

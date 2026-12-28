@@ -154,12 +154,24 @@ impl Engine {
                     if b.profiles != profiles {
                         break;
                     }
+                    b.scanned_running.remove(text(&p["id"]));
                     match result {
                         Ok((rows, warning)) => {
                             if let Some(message) = warning {
                                 errors.push(format!("{}: {message}", text(&p["name"])));
                             }
+                            let running = rows
+                                .iter()
+                                .filter(|row| {
+                                    matches!(
+                                        text(&row["codexStatus"]),
+                                        "Codex running" | "Last recorded turn is in progress"
+                                    )
+                                })
+                                .map(|row| text(&row["threadId"]).to_owned())
+                                .collect();
                             let result = b.merge(p, rows, &before)?;
+                            b.scanned_running.insert(text(&p["id"]).to_owned(), running);
                             for id in result.checks {
                                 b.schedule_pull(id, Instant::now());
                             }

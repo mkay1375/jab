@@ -60,6 +60,8 @@ pub struct Board {
     pub revision: u64,
     pub days: u64,
     pub last_sync: Value,
+    // Process-local evidence only. A cached task can outlive its thread.
+    pub(crate) scanned_running: HashMap<String, HashSet<String>>,
     pub sources: Value,
     pub syncing: bool,
     pub github: bool,
@@ -159,6 +161,7 @@ impl Board {
             revision: 0,
             days: 0,
             last_sync: Value::Null,
+            scanned_running: HashMap::new(),
             sources: json!({}),
             syncing: false,
             github: false,

@@ -178,6 +178,25 @@ pub(crate) fn project_conversation(
     }
 }
 
+pub(crate) fn current_project_reply(profile: &Value, thread: &str, turn: &str) -> Result<bool> {
+    if turn.is_empty() {
+        return Ok(false);
+    }
+    let Some(history) = db(profile, "thread_history_")? else {
+        return Ok(false);
+    };
+    Ok(history.query_row(
+        "SELECT EXISTS(SELECT 1 FROM
+            (SELECT turn_id,status,final_agent_item_id FROM thread_turns
+             WHERE thread_id=?1 ORDER BY rollout_ordinal DESC LIMIT 1)
+         WHERE turn_id=?2 AND status='completed' AND final_agent_item_id =
+            (SELECT item_id FROM thread_items WHERE thread_id=?1 AND item_type='agentMessage'
+             ORDER BY rollout_ordinal DESC LIMIT 1))",
+        (thread, turn),
+        |row| row.get(0),
+    )?)
+}
+
 fn history_page(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<Value> {
     let empty = json!({"messages":[],"nextCursor":null});
     let Ok(before) = cursor.unwrap_or("9007199254740991").parse::<i64>() else {
