@@ -48,7 +48,7 @@ import {
 import './briefing.css';
 
 interface Props {
-  day: string;
+  day: number;
   settings?: BriefingSettings;
   instances: Instance[];
   project: string;
