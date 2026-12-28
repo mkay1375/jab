@@ -284,6 +284,10 @@ Tasks taking at least the configured short-task limit, unfinished/failed/interru
 
 ## Synchronization
 
+The workspace header stays visible as you scroll. Select **Sync now** at the top right to refresh without losing your place.
+
+![Workspace header above the last tasks in List view](images/workspace-header.png)
+
 The header shows **Synced now** for the first minute after a successful sync, then **Synced at** with its time. Errors and active syncs keep their own status messages.
 
 The desktop app watches enabled Codex homes for local database and session changes. It checks file timestamps every second and periodically rescans for missed updates. The window refreshes from committed revisions and rechecks when it regains focus. GitHub checks run on a separate worker.
