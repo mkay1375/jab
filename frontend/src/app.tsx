@@ -61,6 +61,7 @@ import { Button } from './components/ui/button.tsx';
 import { SettingsDialog } from './components/settings-dialog.tsx';
 import { TodoLane } from './components/todo-lane.tsx';
 import { filterTodos } from './lib/todo-view.ts';
+import { RecentProjects } from './components/recent-projects.tsx';
 import { ProjectFinder } from './components/project-finder.tsx';
 import {
   StatusFilter,
@@ -1287,7 +1288,6 @@ export function BoardApp() {
             (board ? (
               <BriefingView
                 key={JSON.stringify([
-                  day,
                   selectedProject,
                   board.briefing?.instanceId,
                   board.briefing?.notes,
@@ -1296,6 +1296,7 @@ export function BoardApp() {
                   board.briefing?.other,
                   board.instances,
                 ])}
+                day={day}
                 settings={board.briefing}
                 instances={board.instances}
                 project={selectedProject}
@@ -1922,7 +1923,11 @@ export function BoardApp() {
               </div>
             </TaskFocusBoundary>
             <footer className="board-footer">
-              <span id="task-total" role="status">
+              <span
+                id="task-total"
+                className={graphActive ? undefined : 'sr-only'}
+                role="status"
+              >
                 {visible.length} {visible.length === 1 ? 'task' : 'tasks'}
                 {dates.status && ' so far'}
                 {projectCount > 1 ? ` across ${projectCount} projects` : ''}
@@ -1946,6 +1951,13 @@ export function BoardApp() {
                     Show Codex-generated chats in settings
                   </button>
                 )}
+              {!graphActive && (
+                <RecentProjects
+                  instances={board?.instances || []}
+                  groups={groups}
+                  notify={notify}
+                />
+              )}
               <button
                 className="history-btn"
                 id="load-more"

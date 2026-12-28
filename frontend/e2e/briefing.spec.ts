@@ -148,6 +148,7 @@ test('daily briefing groups, date ranges and same-day history', async ({
     'Shortcuts',
   );
   await button('Copy briefing').click();
+  await expect(page.getByText('Briefing copied.')).toBeInViewport({ ratio: 1 });
   const copy = await page.locator('body').getAttribute('data-copied');
   expect(copy).toContain('## Workspace');
   expect(copy).toContain('گام پیشنهادی');

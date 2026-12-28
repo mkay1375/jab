@@ -1,30 +1,18 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Icon } from './icon.tsx';
 import { Button } from './ui/button.tsx';
-import { request, post } from '../lib/api.ts';
-import { instanceLabel as label, readProjects } from '../lib/projects.ts';
+import {
+  compareProjects,
+  instanceLabel as label,
+  openSavedProject,
+  readSavedProjects,
+  type SavedProject,
+} from '../lib/projects.ts';
 import { useNativeDialog } from '../lib/native-dialog.ts';
 import type { Instance, TaskEntry } from '../lib/types.ts';
 
 const loadingProjects = 'Loading projects…';
 
-interface SavedProject {
-  lastUsed: number;
-  name: string;
-  path: string;
-  projectOpenUrl: string;
-  terminal: boolean;
-  instanceId: string;
-  instanceName: string;
-}
-function compareProjects(a: SavedProject, b: SavedProject) {
-  return (
-    b.lastUsed - a.lastUsed ||
-    a.name.localeCompare(b.name) ||
-    a.instanceName.localeCompare(b.instanceName) ||
-    a.path.localeCompare(b.path)
-  );
-}
 interface ProjectFinderProps {
   graph?: {
     groups: { key: string; name: string; entries: TaskEntry[] }[];
@@ -96,18 +84,7 @@ export function ProjectFinder({
       choices.map(async (instance) => {
         const controller = new AbortController();
         controllers.current.push(controller);
-        const catalog = await readProjects(instance.id, controller.signal);
-        const values = catalog.map((project) => ({
-          name: project.name,
-          lastUsed: project.lastUsed ?? 0,
-          path: project.path,
-          projectOpenUrl:
-            project.projectOpenUrl ||
-            JSON.stringify([instance.id, project.path]),
-          terminal: !project.projectOpenUrl,
-          instanceId: instance.id,
-          instanceName: label(instance),
-        }));
+        const values = await readSavedProjects(instance, controller.signal);
         if (run === sequence.current && current.current.open)
           cache.current.set(instance.id, values);
         return values;
@@ -133,7 +110,7 @@ export function ProjectFinder({
           ? settled.some(
               (result) =>
                 result.status === 'fulfilled' &&
-                result.value.some((p) => p.terminal),
+                result.value.some((p) => !p.projectOpenUrl),
             )
             ? 'Projects without a Codex link open in a terminal in their own environment.'
             : 'Click a project to start a new conversation in Codex.'
@@ -177,25 +154,18 @@ export function ProjectFinder({
     )
       return;
     event.preventDefault();
-    if (opening.current.has(project.projectOpenUrl)) return;
-    opening.current.add(project.projectOpenUrl);
-    setBusy(project.projectOpenUrl);
+    if (opening.current.has(project.key)) return;
+    opening.current.add(project.key);
+    setBusy(project.key);
     onClose();
     try {
-      if (project.terminal)
-        await request(
-          '/api/project-terminal?instanceId=' +
-            encodeURIComponent(project.instanceId),
-          post({ path: project.path }),
-        );
-      else
-        await request('/api/open-codex', post({ url: project.projectOpenUrl }));
+      await openSavedProject(project);
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Could not open Codex.';
       notify?.(message);
     } finally {
-      opening.current.delete(project.projectOpenUrl);
+      opening.current.delete(project.key);
       setBusy(null);
     }
   }
@@ -321,24 +291,24 @@ export function ProjectFinder({
             ))
           : found.map((project, index) => (
               <a
-                key={`${project.instanceId}:${project.path}`}
+                key={project.key}
                 id={`saved-project-${index}`}
                 className={`saved-project${index === active ? ' selected' : ''}`}
                 role="option"
                 aria-selected={index === active}
                 href={
-                  project.terminal
+                  !project.projectOpenUrl
                     ? undefined
                     : `/open-codex#${new URLSearchParams({ chat: project.projectOpenUrl })}`
                 }
                 target="_blank"
                 rel="noopener noreferrer"
                 title={
-                  project.terminal
+                  !project.projectOpenUrl
                     ? 'Open terminal in ' + project.path
                     : `New conversation in ${project.name} · ${project.instanceName} · ${project.path}`
                 }
-                aria-busy={busy === project.projectOpenUrl || undefined}
+                aria-busy={busy === project.key || undefined}
                 onClick={(event) => void openProject(event, project)}
               >
                 <Icon name="folder" />
