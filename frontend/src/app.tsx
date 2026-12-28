@@ -1151,7 +1151,11 @@ export function BoardApp() {
       >
         {actions.announcement}
       </p>
-      <div className="app" ref={root}>
+      <div
+        className="app"
+        ref={root}
+        data-hover-actions={preferences.hoverActions}
+      >
         <aside
           className="rail"
           id="rail"
@@ -2104,6 +2108,7 @@ export function BoardApp() {
         onSaved={load}
         cardClick={preferences.cardClick}
         theme={preferences.theme}
+        hoverActions={preferences.hoverActions}
         soundEnabled={preferences.soundEnabled}
         runtimeIndicator={preferences.runtimeIndicator}
         onPreferencesChange={preferences.onSaved}

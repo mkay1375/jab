@@ -11,6 +11,7 @@ import {
 } from './task-column.tsx';
 import { getColumns } from '../lib/columns.ts';
 import './task-column.css';
+import './card-actions.css';
 import { CardTags, TagPicker } from './task-tags.tsx';
 import {
   memo,

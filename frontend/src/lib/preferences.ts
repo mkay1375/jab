@@ -9,6 +9,7 @@ import { preferenceStorage } from '../../../public/preferences.js';
 export interface BrowserPreferences {
   cardClick: CardClickPreference;
   theme: ThemePreference;
+  hoverActions: boolean;
   soundEnabled: boolean;
   runtimeIndicator: RuntimeIndicatorPreference;
 }
@@ -24,6 +25,10 @@ export function readPreferences(): BrowserPreferences {
     const saved = preferenceStorage.getItem('jab-theme');
     if (saved === 'light' || saved === 'dark') theme = saved;
   } catch {}
+  let hoverActions = true;
+  try {
+    hoverActions = preferenceStorage.getItem('jab-hover-actions') !== 'false';
+  } catch {}
   let soundEnabled = true;
   try {
     soundEnabled = preferenceStorage.getItem('jab-sound') !== 'false';
@@ -33,7 +38,7 @@ export function readPreferences(): BrowserPreferences {
     const saved = preferenceStorage.getItem('jab-runtime-indicator');
     if (saved === 'edge' || saved === 'off') runtimeIndicator = saved;
   } catch {}
-  return { cardClick, theme, soundEnabled, runtimeIndicator };
+  return { cardClick, theme, hoverActions, soundEnabled, runtimeIndicator };
 }
 
 export async function savePreferences(
@@ -44,6 +49,7 @@ export async function savePreferences(
     // Reassert all values so Save can retry a write with an uncertain result.
     preferenceStorage.setItem('jab-card-click', next.cardClick);
     preferenceStorage.setItem('jab-theme', next.theme);
+    preferenceStorage.setItem('jab-hover-actions', String(next.hoverActions));
     preferenceStorage.setItem('jab-sound', String(next.soundEnabled));
     preferenceStorage.setItem('jab-runtime-indicator', next.runtimeIndicator);
     await preferenceStorage.whenSaved();

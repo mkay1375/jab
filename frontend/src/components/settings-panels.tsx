@@ -9,6 +9,7 @@ import {
   StickyNote,
   LockKeyhole,
   MousePointer2,
+  MousePointerClick,
   Volume2,
 } from 'lucide-react';
 import { useRef, type ReactNode } from 'react';
@@ -74,6 +75,8 @@ export function GeneralPanel({
   setIndicator,
   click,
   setClick,
+  hover,
+  setHover,
   sound,
   setSound,
   showGenerated,
@@ -90,6 +93,8 @@ export function GeneralPanel({
   setIndicator: (v: RuntimeIndicatorPreference) => void;
   click: CardClickPreference;
   setClick: (v: CardClickPreference) => void;
+  hover: boolean;
+  setHover: (v: boolean) => void;
   sound: boolean;
   setSound: (v: boolean) => void;
   showGenerated: boolean;
@@ -144,6 +149,15 @@ export function GeneralPanel({
           ))}
         </div>
       </div>
+      <SettingSwitch
+        id="hover-actions"
+        icon={<MousePointerClick className="icon" aria-hidden="true" />}
+        title="Show card actions on hover"
+        help="Fade in buttons when you hover or tab into a card. The drag handle stays visible."
+        checked={hover}
+        disabled={saving}
+        onChange={setHover}
+      />
       <SettingSwitch
         id="show-generated"
         icon={<Sparkles className="icon" aria-hidden="true" />}

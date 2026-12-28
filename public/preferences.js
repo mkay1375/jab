@@ -1,5 +1,5 @@
 export const preferenceKeys = [
-  'jab-theme', 'jab-sound', 'jab-card-click', 'jab-runtime-indicator', 'jab-sort', 'jab-sidebar',
+  'jab-theme', 'jab-sound', 'jab-card-click', 'jab-hover-actions', 'jab-runtime-indicator', 'jab-sort', 'jab-sidebar',
   'jab-sidebar-width', 'jab-status-filter', 'jab-collapsed-projects', 'jab-pinned-projects',
   'jab-closed-projects', 'jab-hide-projects', 'jab-collapsed-columns', 'jab-task-preferences', 'jab-todo-defaults',
 ];

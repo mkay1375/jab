@@ -17,6 +17,7 @@ it('defaults to Codex and System when saved board preferences are absent or unav
   expect(readPreferences()).toEqual({
     cardClick: 'codex',
     theme: 'system',
+    hoverActions: true,
     soundEnabled: true,
     runtimeIndicator: 'bar',
   });
@@ -26,6 +27,7 @@ it('defaults to Codex and System when saved board preferences are absent or unav
   expect(readPreferences()).toEqual({
     cardClick: 'codex',
     theme: 'system',
+    hoverActions: true,
     soundEnabled: true,
     runtimeIndicator: 'bar',
   });
@@ -41,11 +43,13 @@ it('reads canonical board preferences rather than stale browser import values', 
   localStorage.setItem('jab-card-click', 'codex');
   preferenceStorage.setItem('jab-theme', 'dark');
   preferenceStorage.setItem('jab-card-click', 'details');
+  preferenceStorage.setItem('jab-hover-actions', 'false');
   preferenceStorage.setItem('jab-sound', 'false');
   preferenceStorage.setItem('jab-runtime-indicator', 'edge');
   expect(readPreferences()).toEqual({
     cardClick: 'details',
     theme: 'dark',
+    hoverActions: false,
     soundEnabled: false,
     runtimeIndicator: 'edge',
   });
@@ -61,12 +65,14 @@ it('waits for durable acknowledgement and never writes browser storage', async (
     {
       cardClick: 'codex',
       theme: 'system',
+      hoverActions: true,
       soundEnabled: true,
       runtimeIndicator: 'bar',
     },
     {
       cardClick: 'details',
       theme: 'dark',
+      hoverActions: false,
       soundEnabled: false,
       runtimeIndicator: 'edge',
     },
@@ -83,6 +89,7 @@ it('waits for durable acknowledgement and never writes browser storage', async (
   expect(readPreferences()).toEqual({
     cardClick: 'details',
     theme: 'dark',
+    hoverActions: false,
     soundEnabled: false,
     runtimeIndicator: 'edge',
   });
@@ -91,6 +98,7 @@ it('requeues unchanged selections after failure and awaits their retry', async (
   const next = {
     cardClick: 'details',
     theme: 'dark',
+    hoverActions: false,
     soundEnabled: false,
     runtimeIndicator: 'edge',
   } as const;
@@ -106,6 +114,7 @@ it('requeues unchanged selections after failure and awaits their retry', async (
   expect(write.mock.calls).toEqual([
     ['jab-card-click', 'details'],
     ['jab-theme', 'dark'],
+    ['jab-hover-actions', 'false'],
     ['jab-sound', 'false'],
     ['jab-runtime-indicator', 'edge'],
   ]);
