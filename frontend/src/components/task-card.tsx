@@ -1,6 +1,5 @@
 import { DateStamp } from './date-filter.tsx';
 import type { DateRange } from '../lib/task-dates.ts';
-import { ShowInGraph } from './graph-navigation.tsx';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Sparkles } from 'lucide-react';
@@ -61,7 +60,6 @@ export interface TaskSurfaceProps {
   runtimeIndicator?: RuntimeIndicatorPreference;
   actions: TaskActions;
   onOpenDetails: (entry: TaskEntry) => void;
-  onShowGraph?: (entry: TaskEntry) => void;
   onEditingChange?: (active: boolean) => void;
   highlight?: { kind: 'complete' | 'attention'; startedAt: number };
 }
@@ -170,7 +168,6 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
     a.runtimeIndicator === b.runtimeIndicator &&
     a.highlight === b.highlight &&
     a.onOpenDetails === b.onOpenDetails &&
-    a.onShowGraph === b.onShowGraph &&
     a.onEditingChange === b.onEditingChange &&
     a.board.instances === b.board.instances &&
     a.board.columns === b.board.columns &&
@@ -200,7 +197,6 @@ export const TaskCard = memo(function TaskCard({
   onOpenDetails,
   onEditingChange,
   highlight,
-  onShowGraph,
 }: TaskSurfaceProps) {
   const { task, status } = entry;
   const highlightDelay = useMemo(
@@ -392,11 +388,6 @@ export const TaskCard = memo(function TaskCard({
           </a>
         )}
         <div className="card-actions">
-          <ShowInGraph
-            entry={entry}
-            onShowGraph={onShowGraph}
-            disabled={Boolean(pending)}
-          />
           {alternate === 'details' && (
             <TaskOpen
               entry={entry}
@@ -495,7 +486,6 @@ export const TaskListEntry = memo(function TaskListEntry({
   actions,
   onOpenDetails,
   highlight,
-  onShowGraph,
 }: TaskSurfaceProps) {
   const highlightDelay = useMemo(
     () =>
@@ -569,11 +559,6 @@ export const TaskListEntry = memo(function TaskListEntry({
               </span>
             </TaskOpen>
             <div className="list-column-row">
-              <ShowInGraph
-                entry={entry}
-                onShowGraph={onShowGraph}
-                disabled={Boolean(pending)}
-              />
               <TaskColumnSelect entry={entry} board={board} actions={actions} />
               {task.codexGenerated && <OriginIcon disabled={!!pending} />}
               {task.pull && <small>· PR #{task.pull.number}</small>}

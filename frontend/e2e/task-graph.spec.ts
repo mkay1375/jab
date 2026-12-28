@@ -72,9 +72,15 @@ test('Graph reveals a nested task from Board and List and follows live creation 
 }) => {
   const graph = page.locator('.task-graph');
   const drawer = page.locator('#detail-dialog');
+  await expect(
+    page.locator('#board').getByRole('button', { name: /Show in graph/ }),
+  ).toHaveCount(0);
   await page
     .locator('#board')
-    .getByRole('button', { name: 'Show in graph: Support a custom date range' })
+    .getByRole('button', { name: 'Open details: Support a custom date range' })
+    .click();
+  await drawer
+    .getByRole('button', { name: 'Show in graph', exact: true })
     .click();
   await expect(graph.locator('.selected')).toContainText('Add filters');
   await expect(graph.locator('.located')).toContainText('custom date range');
@@ -97,9 +103,15 @@ test('Graph reveals a nested task from Board and List and follows live creation 
     'Measure search latency',
   );
   await page.locator('#list-view-button').click();
+  await expect(
+    page.locator('#list-view').getByRole('button', { name: /Show in graph/ }),
+  ).toHaveCount(0);
   await page
     .locator('#list-view')
-    .getByRole('button', { name: 'Show in graph: Measure search latency' })
+    .getByRole('button', { name: 'Open details: Measure search latency' })
+    .click();
+  await drawer
+    .getByRole('button', { name: 'Show in graph', exact: true })
     .click();
   await expect(graph.locator('.located')).toContainText(
     'Measure search latency',
