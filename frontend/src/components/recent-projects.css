@@ -2,6 +2,10 @@ html:has(.board-main:not([hidden])) {
   --footer-clearance: 60px;
   scroll-padding-bottom: var(--footer-clearance);
 }
+/* Revealing a shortcut or moving a pin should only scroll its own list. */
+html:has(.board-footer:focus-within, .pin-menu) {
+  scroll-padding-bottom: 0;
+}
 .main.board-main {
   padding-bottom: 0;
 }
