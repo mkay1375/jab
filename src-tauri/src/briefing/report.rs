@@ -64,7 +64,8 @@ fn evidence(t: &Value) -> String {
 fn item(t: &Value, detail: &str) -> Value {
     json!({"id":t["id"],"title":t["title"],"project":t["project"],"detail":detail,
         "sourceId":t["sourceId"], "changed":t["changed"], "updatedAt":t["updatedAt"],
-        "running":t["running"] == true,"state":t["state"],"at":t["at"],"evidence":evidence(t)})
+        "running":t["running"] == true,"pending":projects::waiting(t),
+        "state":t["state"],"at":t["at"],"evidence":evidence(t)})
 }
 
 fn assemble(tasks: &[Value], groups: &[Group], warning: &str) -> Value {

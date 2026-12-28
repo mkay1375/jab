@@ -98,12 +98,7 @@ export function groupUpdates(report: DailyBriefing) {
     const group = bySource.get(item.sourceId!);
     if (item.changed) group?.changed.add(item.id);
     if (item.running) group?.running.add(item.id);
-    if (
-      report.narrative &&
-      report.earlier &&
-      (item.state === 'Waiting for input' ||
-        item.state === 'Waiting for approval')
-    )
+    if (report.narrative && report.earlier && item.pending)
       group?.waiting.add(item.id);
     group?.items.push(item);
   }

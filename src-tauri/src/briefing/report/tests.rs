@@ -219,7 +219,7 @@ fn evidence_budget_is_shared_across_projects_after_grouping() -> Result<()> {
 #[test]
 fn older_requests_cannot_crowd_out_the_first_change() -> Result<()> {
     let mut tasks = vec![
-        json!({"sourceId":"web","project":"Shop","state":"Waiting for approval",
+        json!({"sourceId":"web","project":"Shop","lane":"open","state":"Waiting for approval",
             "changed":false,"updatedAt":1000,"note":"a".repeat(600)});
         500
     ];

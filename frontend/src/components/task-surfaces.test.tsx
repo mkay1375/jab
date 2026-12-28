@@ -184,10 +184,16 @@ it('keeps ranked cards for ongoing work and shows one live row for a merged task
     ...regrouped,
     earlier: true,
     done: [],
-    open: [{ ...item, changed: false, state: 'Waiting for approval' }],
+    open: [
+      { ...item, changed: false, pending: true, state: 'Waiting for approval' },
+    ],
   };
   expect(groupUpdates(pending).active.map((g) => g.name)).toEqual(['API']);
   expect(copyText(pending)).toContain('۱ تسک منتظر پاسخ یا تأیید بود.');
+  expect(
+    groupUpdates({ ...pending, open: [{ ...pending.open[0], pending: false }] })
+      .active,
+  ).toHaveLength(0);
   expect(groupUpdates({ ...pending, earlier: false }).active).toHaveLength(0);
 });
 

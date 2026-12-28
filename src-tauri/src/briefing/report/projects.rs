@@ -36,11 +36,12 @@ pub(super) fn timestamp(ms: &Value) -> Result<String> {
     Ok(at.to_rfc3339())
 }
 
-fn waiting(t: &Value) -> bool {
-    matches!(
-        text(&t["state"]),
-        "Waiting for input" | "Waiting for approval"
-    )
+pub(super) fn waiting(t: &Value) -> bool {
+    t["lane"] == "open"
+        && matches!(
+            text(&t["state"]),
+            "Waiting for input" | "Waiting for approval"
+        )
 }
 
 pub(super) fn can_suggest(t: &Value, earlier: bool) -> bool {

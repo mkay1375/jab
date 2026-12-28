@@ -129,6 +129,9 @@ impl Archive {
                     }
                     if old["signature"] == current["signature"] {
                         current["editObservedAt"] = old["editObservedAt"].clone();
+                        if old["activityAt"].is_number() {
+                            current["activityAt"] = old["activityAt"].clone();
+                        }
                     } else if old["activityAt"].is_number()
                         && old["activityAt"] == current["activityAt"]
                     {

@@ -237,6 +237,7 @@ export interface BriefingGroup {
 }
 export interface BriefingItem {
   running?: boolean;
+  pending?: boolean;
   sourceId?: string;
   changed?: boolean;
   updatedAt?: number;

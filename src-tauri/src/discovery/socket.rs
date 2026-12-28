@@ -12,7 +12,7 @@ pub(super) fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) 
         .iter()
         .rev()
         .flat_map(|entry| arr(&turn(entry)["items"]))
-        .filter_map(chat)
+        .filter_map(|item| conversation_message(item, s(&item["type"])))
         .collect::<Vec<_>>();
     Ok(json!({"messages":messages,"nextCursor":page["nextCursor"]}))
 }

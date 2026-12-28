@@ -101,6 +101,7 @@ function syntheticBriefing(board, today, data, baseline, original) {
       sourceId,
       changed,
       running: state === 'Running',
+      pending: state === 'Waiting for input',
       updatedAt: changed ? to : from - day,
       title: task.title,
       project: sources.find((s) => s[0] === sourceId)[1],

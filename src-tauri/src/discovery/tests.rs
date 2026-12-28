@@ -42,6 +42,19 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     let last = conversation(&profile, "a", Some("2"))?;
     assert_eq!(last["messages"][0]["text"], format!("1 {URL}"));
     assert!(last["nextCursor"].is_null());
+    history.execute_batch("INSERT INTO thread_items VALUES
+        ('b',1,1,'userMessage','{}'),
+        ('b',2,2,'userMessage','{\"type\":\"userMessage\",\"content\":[{\"type\":\"text\",\"text\":\"middle\"}]}'),
+        ('b',3,3,'agentMessage','{\"type\":\"agentMessage\"}')")?;
+    let malformed = conversation(&profile, "b", None)?;
+    assert_eq!(
+        malformed["messages"],
+        json!([
+            {"role":"You","text":""},
+            {"role":"You","text":"middle"},
+            {"role":"Codex","text":""}
+        ])
+    );
     Ok(())
 }
 #[test]

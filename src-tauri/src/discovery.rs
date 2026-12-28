@@ -137,6 +137,22 @@ fn chat(item: &Value) -> Option<Value> {
     }
 }
 
+// A malformed message must still occupy its position. An empty placeholder
+// cannot be quoted or cause an adjacent message to take its place.
+fn conversation_message(item: &Value, kind: &str) -> Option<Value> {
+    let role = match kind {
+        "userMessage" => "You",
+        "agentMessage" => "Codex",
+        _ => return None,
+    };
+    if item["type"] == kind {
+        if let Some(message) = chat(item) {
+            return Some(message);
+        }
+    }
+    Some(json!({"role":role,"text":""}))
+}
+
 pub fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<Value> {
     conversation_reader(profile, thread)(cursor)
 }
@@ -170,7 +186,7 @@ fn history_page(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<V
     let Some(history) = db(profile, "thread_history_")? else {
         return Ok(empty);
     };
-    let mut query=history.prepare("SELECT rollout_ordinal,item_json FROM thread_items WHERE thread_id=?1 AND rollout_ordinal<?2 AND item_type IN ('userMessage','agentMessage') ORDER BY rollout_ordinal DESC LIMIT 51")?;
+    let mut query=history.prepare("SELECT rollout_ordinal,item_json,item_type FROM thread_items WHERE thread_id=?1 AND rollout_ordinal<?2 AND item_type IN ('userMessage','agentMessage') ORDER BY rollout_ordinal DESC LIMIT 51")?;
     let mut rows = query.query((thread, before))?;
     let mut messages = Vec::new();
     let mut next = None;
@@ -182,9 +198,11 @@ fn history_page(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<V
             break;
         }
         last = Some(row.get::<_, i64>(0)?.to_string());
-        if let Some(m) = chat(&serde_json::from_str(row.get_ref(1)?.as_str()?)?) {
-            messages.push(m)
-        }
+        let item = serde_json::from_str(row.get_ref(1)?.as_str()?)?;
+        messages.push(
+            conversation_message(&item, row.get_ref(2)?.as_str()?)
+                .context("Unknown conversation message type.")?,
+        );
     }
     messages.reverse();
     Ok(json!({"messages":messages,"nextCursor":next}))
