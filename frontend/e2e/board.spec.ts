@@ -243,6 +243,47 @@ test('fills the window on short boards and keeps history below long boards', asy
   await expect(page.locator('#today-only')).not.toBeChecked();
 });
 
+test('loads task date history on Done and keeps the selected range in List', async ({
+  page,
+}) => {
+  const start = new Date();
+  await page.clock.setFixedTime(start);
+  start.setDate(start.getDate() - 6);
+  const history: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/history/more'))
+      history.push([request.method(), request.postDataJSON()]);
+  });
+  await openBoard(page);
+  await page.locator('#lane-resolved .column-toggle').click();
+  await expect(taskCard(page, 'demo-resolved')).toBeVisible();
+
+  const filters = page.locator('#status-trigger');
+  await filters.click();
+  await page.locator('#date-row').click();
+  const week = page.getByRole('button', { name: 'Last 7 days', exact: true });
+  const done = page.locator('#done-status');
+  await week.press('Space');
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await expect(done).toBeInViewport();
+  expect(history).toHaveLength(0);
+  await done.press('Enter');
+  await expect(filters).toBeFocused();
+  await expect(taskCard(page, 'demo-history')).toBeVisible();
+
+  await page.locator('#list-view-button').click();
+  await expect(page.locator('#list-view')).toContainText(
+    'Review archived shortcuts',
+  );
+  await page.locator('#edit-dates').click();
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await done.click();
+  await expect(done).toBeHidden();
+  expect(history).toEqual([
+    ['POST', { since: start.toLocaleDateString('sv-SE') }],
+  ]);
+});
+
 test('persists column layout and width on the server', async ({ page }) => {
   await openBoard(page);
   await page.locator('#display-settings summary').click();
