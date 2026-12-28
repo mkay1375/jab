@@ -158,7 +158,7 @@ function TaskLine({
         <ColumnMarker column={column} />
         <span className="sr-only">{column.name}</span>
       </span>
-      <span className="tm-task-title" title={entry.task.title}>
+      <span dir="auto" className="tm-task-title" title={entry.task.title}>
         {entry.task.title}
       </span>
       <span className="tm-project" title={projectLabel(entry.task)}>

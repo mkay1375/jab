@@ -57,8 +57,16 @@ interface MarkdownNode {
   type: string;
   value?: string;
   children?: MarkdownNode[];
+  data?: { hProperties?: Record<string, unknown> };
 }
-function plainHtmlAndBreaks() {
+const directionalBlocks = new Set([
+  'paragraph',
+  'heading',
+  'blockquote',
+  'listItem',
+  'tableCell',
+]);
+function prepareTaskMarkdown() {
   return (node: MarkdownNode) => {
     const visit = (parent: MarkdownNode) => {
       if (!parent.children) return;
@@ -73,6 +81,12 @@ function plainHtmlAndBreaks() {
                 ? [{ type: 'break' }, { type: 'text', value }]
                 : [{ type: 'text', value }],
             );
+        }
+        // Resolve each block independently so a reply can switch languages.
+        if (directionalBlocks.has(child.type)) {
+          child.data ??= {};
+          child.data.hProperties ??= {};
+          child.data.hProperties.dir = 'auto';
         }
         visit(child);
         return [child];
@@ -113,7 +127,7 @@ export function TaskMarkdown({
   const source = title ? '\u2060' + text.replace(/\n/g, '\n\u2060') : text;
   return (
     <ReactMarkdown
-      remarkPlugins={[remarkGfm, plainHtmlAndBreaks]}
+      remarkPlugins={[remarkGfm, prepareTaskMarkdown]}
       components={title ? titleComponents : markdownComponents}
       skipHtml
     >
@@ -702,6 +716,7 @@ export function InlineEditor({
       }}
     >
       <textarea
+        dir="auto"
         ref={input}
         value={value}
         maxLength={field === 'title' ? 240 : 4000}
