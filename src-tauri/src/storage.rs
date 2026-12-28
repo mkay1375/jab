@@ -404,9 +404,13 @@ impl Store {
         data.map(|item| Ok(serde_json::from_str(&item?)?)).collect()
     }
 
-    pub fn due(&self, since: i64, now: i64) -> Result<bool> {
-        let mut query=self.db.prepare("SELECT 1 FROM tasks WHERE updated_at>=? AND json_extract(payload,'$.autoResolve.state')='pending' AND json_extract(payload,'$.autoResolve.deadline')<=?")?;
-        Ok(query.exists([since, now])?)
+    pub fn due(&self, now: i64) -> Result<Vec<Value>> {
+        let mut query = self.db.prepare(
+            "SELECT payload FROM tasks WHERE json_extract(payload,'$.autoResolve.state')='pending'
+             AND json_extract(payload,'$.autoResolve.deadline')<=?",
+        )?;
+        let data = query.query_map([now], |row| row.get::<_, String>(0))?;
+        data.map(|item| Ok(serde_json::from_str(&item?)?)).collect()
     }
 
     pub fn tasks(&self) -> Result<Vec<Value>> {

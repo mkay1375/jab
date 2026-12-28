@@ -688,6 +688,25 @@ impl Board {
                 result.checks.push(id.clone());
             }
         }
+        // Discovery skips older cards. After a successful profile scan, advance
+        // their timers only if no fresh activity or concurrent edit superseded them.
+        let at = now();
+        for (id, old) in before {
+            if old["instanceId"] == p["id"]
+                && old["autoResolve"]["state"] == "pending"
+                && old["autoResolve"]["deadline"]
+                    .as_i64()
+                    .is_some_and(|d| d <= at)
+                && crate::storage::visible_at(old).is_some_and(|time| time < since)
+                && self.store.row(id)?.as_ref() == Some(old)
+            {
+                let mut task = old.clone();
+                reconcile(&mut task, old, &self.settings, at);
+                if self.write(old, task)? {
+                    result.checks.push(id.clone());
+                }
+            }
+        }
         tx.commit()?;
         Ok(result)
     }

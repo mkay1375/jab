@@ -115,6 +115,29 @@ fn older_tasks_follow_automatic_and_pull_resolution_settings() -> Result<()> {
 }
 
 #[test]
+fn older_open_pull_countdown_finishes_without_rediscovery() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true,"name":"Demo"});
+    b.profiles = vec![p.clone()];
+    b.settings.enabled = true;
+    b.settings.resolve_pulls = true;
+    let old = json!({"id":"old","instanceId":"demo","updatedAt":b.since()-1,"pullState":"open"});
+    let mut merged = old.clone();
+    merged["pullState"] = json!("merged");
+    pull_change(&mut merged, &old, &b.settings, now() - 3600001);
+    b.store.put(&merged)?;
+    assert_eq!(b.store.due(now())?.len(), 1);
+    let before = index(b.visible()?);
+    assert_eq!(before.len(), 1);
+    b.merge(&p, vec![], &before)?;
+    assert!(b.visible()?.is_empty());
+    assert_eq!(b.find("old")?["autoResolve"]["state"], "resolved");
+    assert!(b.store.due(now())?.is_empty());
+    Ok(())
+}
+
+#[test]
 fn history_date_waits_for_matching_discovery_and_retries_failed_reads() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let home = tempfile::tempdir()?;
