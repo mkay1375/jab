@@ -37,9 +37,7 @@ fn attention(t: &Value, lane: &str) -> bool {
         | "Last turn interrupted"
         | "Last turn failed"
         | "Codex reported an error" => true,
-        _ => {
-            t["githubError"] == true || t["pullState"] == "closed" || !text(&t["match"]).is_empty()
-        }
+        _ => t["githubError"] == true || t["pullState"] == "closed",
     }
 }
 
@@ -416,4 +414,15 @@ fn repository_grants_and_in_flight_reads_are_host_specific() -> Result<()> {
     assert!(scoped(&b, &cfg)?.is_empty());
     assert!(recheck(&b, &cfg, &reads).is_err());
     Ok(())
+}
+
+#[test]
+fn multiple_prs_do_not_require_attention() {
+    let mut task = json!({
+        "match": "Multiple PRs match this branch",
+        "codexStatus": "Last turn completed"
+    });
+    assert!(!attention(&task, "open"));
+    task["codexStatus"] = json!("Last turn failed");
+    assert!(attention(&task, "open"));
 }
