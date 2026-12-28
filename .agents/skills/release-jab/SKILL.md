@@ -23,7 +23,7 @@ marks it cancelled, verify the release workflow excludes signing in this mode
 and record the job ID and evidence that it had no runner and no steps. This
 never excuses a cancelled run, a required job or an active signing job.
 Stable community releases require a successful protected `sign-updates` job.
-Report pending environment approval with the run link and continue watching.
+Follow **Approve stable updater signing** while monitoring the run.
 Release candidates skip updater signing.
 
 For a critical defect in the candidate (startup failure, security risk or
@@ -37,6 +37,27 @@ version, SHA, affected targets, evidence, run link, what already happened and
 what must pass to resume. For an affected public release, link it, recommend
 avoiding affected builds and ask how to handle published assets. Recheck the
 exact candidate after fixes. Never replace published assets.
+
+## Sync local main
+
+Verify origin is the intended repository. Before preparation and again
+after landing the release commit, fetch origin
+and record the fetched `origin/main` SHA. Use `git worktree list --porcelain`
+to locate local `main`. If checked out, verify that checkout is still on
+`main`, clean including untracked files and has no Git operation in progress.
+Run `git -C <main-path> -c merge.autoStash=false merge --ff-only <fetched-sha>` there.
+For an existing main outside all worktrees, verify the old tip is
+an ancestor of the fetched SHA and use
+`git update-ref refs/heads/main <fetched-sha> <old-tip>`. Verify the new tip.
+Never switch the user's branch, stash, reset or overwrite local work.
+If missing, dirty, divergent or otherwise unsafe, report the skipped sync
+and continue release work in a separate clean worktree from the fetched SHA.
+Preserve the requested PR or branch scope.
+
+Read this skill, release guide, workflow and publisher from the fetched main
+before preparation and recheck them at the reviewed release commit. Use that
+commit's publishing rules for asset verification without asking the user to
+choose between stale local instructions and the reviewed release.
 
 ## Prepare the release
 
@@ -111,11 +132,36 @@ exact candidate after fixes. Never replace published assets.
   Land corrections through the normal review process before dispatch.
   Community publication appends installation and signing details automatically.
 
+## Approve stable updater signing
+
+A requested stable community release authorizes self-approval of its
+`sign-updates` deployment in `mkay1375/jab`. Review workflow and dependency
+changes before approval. Never approve PRs, signed-mode deployments, other
+runs or environments under this authorization. Keep GitHub protections intact.
+
+- From dispatch, poll the recorded run and its jobs every 30 seconds alongside
+  local packaging and installation. Include resumed runs. For a pending gate,
+  verify the recorded run ID and attempt, `.github/workflows/desktop.yml`,
+  `workflow_dispatch`, `Desktop packages (release)`, branch `main`, exact
+  reviewed head SHA and stable version. Require successful check, package,
+  wsl-helper, Windows and Linux jobs across all targets and confirm only
+  `sign-updates` can be awaiting this environment in the reviewed workflow.
+- Set `endpoint="repos/mkay1375/jab/actions/runs/$RUN_ID/pending_deployments"`.
+  Read `gh api "$endpoint"`. With exactly one pending entry for
+  `desktop-release` and `current_user_can_approve` true, use its numeric
+  `environment.id` as ID and approve without prompting:
+  `gh api --method POST "$endpoint" -F "environment_ids[]=$ID" -f state=approved -f "comment=Reviewed JAB updater signing for $SHA"`.
+- Verify the gate cleared and require signing success. Recheck state before
+  retrying any ambiguous response. If already approved, continue watching.
+  If permission is missing or another reviewer is required, report the run
+  link once and keep watching. On a run or target mismatch withhold approval
+  and report the blocker.
+
 ## Dispatch and install in parallel
 
 1. For a community release, set SHA to the full reviewed main commit and run
    `gh workflow run desktop.yml --ref main -f mode=release -f expected_sha="$SHA"`.
-   Record the returned run URL and ID. Verify the event is workflow_dispatch,
+   Record the run URL, ID and current attempt after dispatch or rerun. Verify the event is workflow_dispatch,
    branch main, head SHA exactly matches and title is `Desktop packages (release)`.
    If main raced the dispatch, stop and review the new commit. For an unchanged
    candidate, reuse a matching active run or rerun its failed jobs. For a new
@@ -138,10 +184,10 @@ exact candidate after fixes. Never replace published assets.
    finished. If prompts are unavailable, send the update in chat. Continue
    immediately without waiting for a reply.
 5. Watch the recorded release run through completion, even if the local
-   install was skipped or blocked by a machine-specific issue. Use
-   `gh run watch RUN_ID --interval 30 --exit-status`. If the watch disconnects,
-   check `gh run view RUN_ID --json status,conclusion,jobs` and resume watching
-   or polling while pending. Monitor job results throughout the watch and
+   install was skipped or blocked by a machine-specific issue. Poll
+   `gh run view RUN_ID --json status,conclusion,jobs` every 30 seconds.
+   For stable community releases, continue the approval checks above until
+   the gate clears. Monitor job results throughout the watch and
    apply **Failure handling** immediately for failed or cancelled jobs.
    If GitHub remains unreachable, report the last known status and run
    link with publication unverified.
