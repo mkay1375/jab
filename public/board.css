@@ -662,7 +662,7 @@ body { min-width:280px; }
 .card-title-row,.detail-title-row{display:flex;align-items:flex-start;gap:4px}
 .card-title-row{margin:0 15px 7px}
 .card-title-row h3{margin:0;min-width:0;flex:1}
-.task-title-open{padding:0;text-align:left;color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit;overflow-wrap:anywhere}
+.task-title-open{padding:0;text-align:start;color:inherit;font:inherit;letter-spacing:inherit;line-height:inherit;overflow-wrap:anywhere}
 .task-title-open:has(.task-title-placeholder){display:block;width:100%}
 .task-title-placeholder{display:inline-flex;align-items:center;width:18ch;max-width:100%;height:1lh;vertical-align:top}
 .task-title-placeholder::before{content:"";width:100%;height:.55em;border-radius:3px;background:linear-gradient(100deg,var(--line) 20%,var(--hover) 50%,var(--line) 80%);background-size:250% 100%;animation:task-title-shimmer 2.4s ease-in-out 4}
@@ -673,7 +673,7 @@ body { min-width:280px; }
 .task-note-toggle.has-note{color:var(--accent)}
 .task-note-toggle:hover,.task-note-toggle[aria-expanded=true]{background:var(--tint);color:var(--accent)}
 .task-note-area{margin:0 15px 12px;min-width:0}
-.task-note{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding:0;text-align:left;color:var(--ink);font-size:12px;line-height:1.65;overflow-wrap:anywhere;width:100%}
+.task-note{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;padding:0;text-align:start;color:var(--ink);font-size:12px;line-height:1.65;overflow-wrap:anywhere;width:100%}
 .task-note-empty{display:flex;align-items:center;gap:5px;color:var(--muted);width:fit-content;max-width:100%}
 .task-note-empty .icon{width:13px;height:13px;flex-shrink:0}
 .task-note:hover{color:var(--accent)}
@@ -884,7 +884,11 @@ body { min-width:280px; }
 .detail-state .task-auto-control{margin-inline-start:auto}
 .list-row>.status{min-width:0}
 .list-row .status-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.list-task>span:last-child{min-width:0}
+.list-task>span:last-child{min-width:0;flex:1}
+.list-task:has(.task-markdown:dir(rtl)){width:100%}
+.list-task .task-markdown,.tm-task-title[dir]{text-align:start}
+:is(.task-markdown,.markdown) code{direction:ltr;unicode-bidi:isolate}
+:is(.task-markdown,.markdown) p[dir=auto]{unicode-bidi:plaintext}
 @media(max-width:760px){.task-auto-icon{width:32px;height:32px}}
 
 @media(max-width:760px){.card-drag-handle{flex-basis:30px;width:30px;height:28px}}

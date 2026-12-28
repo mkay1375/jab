@@ -66,6 +66,51 @@ test('preserves search when clearing a project and switching to List', async ({
   await expect(page.locator('#list-view .list-entry')).toHaveCount(1);
 });
 
+test('aligns Persian text and keeps English runs in reading order', async ({
+  page,
+  request,
+}) => {
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: {
+      task: {
+        id: 'demo-running',
+        title: 'جست‌وجو در **JAB**',
+        note: 'نسخهٔ ۲ را بررسی کنید.\nCheck the update.',
+      },
+    },
+  });
+  await openBoard(page);
+  const card = taskCard(page, 'demo-running');
+  const title = card.locator('.card-title-row h3');
+  await expect(title).toHaveCSS('direction', 'rtl');
+  // The final English word belongs to the left of the Persian words.
+  const positions = await title.evaluate((heading) => {
+    const range = document.createRange();
+    range.selectNodeContents(
+      heading.querySelector('.task-title-open')!.firstChild!,
+    );
+    return {
+      persian: range.getBoundingClientRect().left,
+      english: heading.querySelector('strong')!.getBoundingClientRect().right,
+    };
+  });
+  expect(positions.english).toBeLessThanOrEqual(positions.persian + 1);
+  const lines = await card.locator('.task-note p').evaluate((paragraph) => {
+    const range = document.createRange();
+    range.selectNodeContents(paragraph.firstChild!);
+    const first = range.getBoundingClientRect();
+    range.selectNodeContents(paragraph.lastChild!);
+    const last = range.getBoundingClientRect();
+    return { firstLeft: first.left, lastLeft: last.left };
+  });
+  expect(lines.firstLeft).toBeGreaterThan(lines.lastLeft);
+  await cardAction(page, 'demo-running', 'Edit note');
+  const editor = card.getByRole('textbox', { name: 'Task note' });
+  await expect(editor).toHaveCSS('direction', 'rtl');
+  await editor.fill('Review JAB');
+  await expect(editor).toHaveCSS('direction', 'ltr');
+});
+
 test('keeps direct task actions and inline editing stable through pushed snapshots', async ({
   page,
   request,

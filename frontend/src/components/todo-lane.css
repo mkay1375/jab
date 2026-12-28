@@ -60,6 +60,8 @@
   margin-top: 2px;
 }
 .draft-note span {
+  flex: 1;
+  unicode-bidi: plaintext;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
