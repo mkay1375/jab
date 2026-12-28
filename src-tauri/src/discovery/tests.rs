@@ -42,6 +42,11 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     let last = conversation(&profile, "a", Some("2"))?;
     assert_eq!(last["messages"][0]["text"], format!("1 {URL}"));
     assert!(last["nextCursor"].is_null());
+    let mut offline = profile.clone();
+    offline["socket"] = json!(tmp.path().join("unavailable.sock"));
+    // Interactive history can fall back. The briefing must preserve positions.
+    assert!(conversation(&offline, "a", None).is_ok());
+    assert!(project_conversation(&offline, "a", None).is_err());
     history.execute_batch("INSERT INTO thread_items VALUES
         ('b',1,1,'userMessage','{}'),
         ('b',2,2,'userMessage','{\"type\":\"userMessage\",\"content\":[{\"type\":\"text\",\"text\":\"middle\"}]}'),

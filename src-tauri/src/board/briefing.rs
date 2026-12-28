@@ -147,6 +147,7 @@ fn period_item(
     task: &Value,
     lane: &str,
     columns: &[crate::columns::Column],
+    in_coverage: bool,
     window: &Window,
     previous: &Value,
     current: &Value,
@@ -270,7 +271,8 @@ fn period_item(
         text(&task["codexStatus"]),
         "Codex running" | "Last recorded turn is in progress"
     );
-    let running = !newer && !window.historical && in_progress;
+    let running = !newer && !window.historical && in_progress && in_coverage;
+    let unverified = in_progress && !in_coverage && !window.historical;
     if activity_only && !running && !reopened && !newly_resolved && !dated_activity {
         return None;
     }
@@ -284,6 +286,8 @@ fn period_item(
         }
     } else if newer || (window.historical && in_progress && lane == "open") {
         "Activity recorded".into()
+    } else if unverified && lane == "open" {
+        "Execution unverified".into()
     } else {
         state(task, lane, columns)
     };
@@ -317,7 +321,7 @@ fn period_item(
     };
     let mut item = json!({
         "id":task["id"], "title":clipped(title,240), "state":status,
-        "historical":window.historical,
+        "historical":window.historical, "unverified":unverified,
         "lane":if newer { "unknown" } else { lane }, "running":running,
         "done":resolved && !activity_only,"changed":changed,"held":!newer && lane!="open" && !resolved,
         "at":at, "updatedAt":updated, "mergedAt":merged,"events":recent_events,
@@ -327,7 +331,7 @@ fn period_item(
         item["createdAt"] = json!(created);
     }
     if !newer {
-        if !(window.historical && in_progress) {
+        if !(window.historical && in_progress || unverified) {
             item["codexStatus"] = task["codexStatus"].clone();
         }
         item["pullState"] = task["pullState"].clone();
@@ -413,9 +417,18 @@ impl Board {
             let lane = self.task_column(&task);
             let id = text(&task["id"]);
             let mut current = checkpoint(&task, lane, settings.notes);
-            let Some(mut item) =
-                period_item(&task, lane, &columns, window, &previous[id], &current)
-            else {
+            // Discovery filters on the thread timestamp, not board activity.
+            // An older cached turn can have completed while JAB was closed.
+            let in_coverage = task["updatedAt"].as_f64().is_some_and(|at| at >= since);
+            let Some(mut item) = period_item(
+                &task,
+                lane,
+                &columns,
+                in_coverage,
+                window,
+                &previous[id],
+                &current,
+            ) else {
                 continue;
             };
             if !window.historical {
@@ -675,23 +688,28 @@ impl BriefingInput {
         // or WSL instance. Each in-flight request has its own transport timeout.
         let deadline = Instant::now() + Duration::from_secs(15);
         for (index, source, thread) in self.chats {
-            let mut local = discovery::conversation_reader(&source, &thread);
-            let mut read = |cursor: Option<&str>| {
-                if source["distro"].is_string() {
-                    crate::wsl::conversation(&source, &thread, cursor)
-                } else {
-                    local(cursor)
-                }
+            let read = if source["distro"].is_string() {
+                crate::wsl::conversation
+            } else if self.context {
+                discovery::project_conversation
+            } else {
+                discovery::conversation
             };
             if self.context {
                 if Instant::now() >= deadline {
                     missing = true;
                     break;
                 }
-                missing |= !project_context(&mut self.snapshot["tasks"][index], deadline, read);
+                let task = &mut self.snapshot["tasks"][index];
+                if !source["socket"].is_string() && task["expectedRequests"].as_u64().is_none() {
+                    missing = true;
+                    continue;
+                }
+                missing |=
+                    !project_context(task, deadline, |cursor| read(&source, &thread, cursor));
                 continue;
             }
-            let page = read(None).unwrap_or_default();
+            let page = read(&source, &thread, None).unwrap_or_default();
             let mut messages = page["messages"]
                 .as_array()
                 .into_iter()
@@ -941,6 +959,22 @@ mod tests {
     }
 
     #[test]
+    fn out_of_coverage_cached_turns_are_not_live() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        b.store.put(
+            &json!({"id":"old","instanceId":"work","updatedAt":1,"codexStatus":"Codex running"}),
+        )?;
+        let data = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        let item = &data["tasks"][0];
+        assert_eq!(item["running"], false);
+        assert_eq!(item["changed"], false);
+        assert_eq!(item["unverified"], true);
+        assert_ne!(item["state"], "Running");
+        assert!(item["codexStatus"].is_null());
+        Ok(())
+    }
+
+    #[test]
     fn a_past_window_does_not_save_a_live_running_status() -> Result<()> {
         let (_dir, b, settings) = fixture()?;
         b.store.put(
@@ -1139,7 +1173,7 @@ mod tests {
         row(54, json!({"type":"agentMessage","text":"گ".repeat(700)}))?;
         let sample = json!({
             "id":"a","instanceId":"work","threadId":"thread","updatedAt":now()/1000,
-            "project":"Example","codexStatus":"Codex running","note":"not granted",
+            "project":"Example","codexStatus":"Codex running","note":"not granted","userMessageCount":2,
             "codexGenerated":true,"autoResolve":{"state":"resolved"}
         });
         b.store.put(&sample)?;

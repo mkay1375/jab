@@ -89,7 +89,11 @@ impl Card {
             "Invalid running task reference in briefing."
         );
         if self.doing.refs.is_empty() {
-            self.doing.text = if project.lookup.values().any(|t| t["historical"] == true) {
+            self.doing.text = if project
+                .lookup
+                .values()
+                .any(|t| t["historical"] == true || t["unverified"] == true)
+            {
                 HISTORICAL
             } else {
                 IDLE

@@ -54,6 +54,7 @@ const filters = [
 ] as const;
 const statuses = new Map([
   ['Running', 'در حال اجرا'],
+  ['Execution unverified', 'وضعیت اجرا نامشخص'],
   ['Open', 'باز'],
   ['Waiting for input', 'منتظر پاسخ'],
   ['Waiting for approval', 'منتظر تأیید'],
