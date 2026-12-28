@@ -14,7 +14,10 @@ pub(super) fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) 
         .flat_map(|entry| arr(&turn(entry)["items"]))
         .filter_map(|item| conversation_message(item, s(&item["type"])))
         .collect::<Vec<_>>();
-    Ok(json!({"messages":messages,"nextCursor":page["nextCursor"]}))
+    let next = page
+        .get("nextCursor")
+        .context("Missing conversation cursor.")?;
+    Ok(json!({"messages":messages,"nextCursor":next}))
 }
 type Request<'a> = dyn FnMut(&str, Value) -> Result<Value> + 'a;
 fn pages(

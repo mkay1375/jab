@@ -176,7 +176,7 @@ pub fn generate(engine: &Engine, request: Generation) -> Result<Value> {
         &cfg,
         &request.project,
         &plan.window,
-        history.previous_states(&plan),
+        &history.evidence_states(&plan),
     )?;
     drop(board);
     let mut snapshot = input.finish();

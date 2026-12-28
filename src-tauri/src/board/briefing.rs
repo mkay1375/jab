@@ -151,10 +151,15 @@ fn period_item(
     previous: &Value,
     current: &Value,
 ) -> Option<Value> {
-    let request_checkpoint = previous;
+    let original = previous;
+    let request_checkpoint = if previous["replaced"]["signature"] == current["signature"] {
+        &previous["replaced"]
+    } else {
+        previous
+    };
     // A recap can use the age of a matching request, but task activity
     // must come only from the dates in the recap.
-    let previous = if window.compare != Comparison::Dates {
+    let previous = if window.compare != Comparison::Dates && previous["signature"].is_string() {
         previous
     } else {
         &Value::Null
@@ -218,7 +223,7 @@ fn period_item(
         .filter(|at| range.contains(at));
     let at = merge_at.or(manual);
     let incremental = window.compare == Comparison::Incremental;
-    let signature_changed = previous.is_object() && !unchanged;
+    let signature_changed = previous.is_object() && previous["signature"] != current["signature"];
     let changed = at.is_some()
         || !recent_events.is_empty()
         || signature_changed
@@ -292,14 +297,16 @@ fn period_item(
         text(&task["codexStatus"]),
         "Waiting for input" | "Waiting for approval"
     );
-    let same_request = request_checkpoint["request"] == current["request"]
-        && (waiting || request_checkpoint["pullState"] == current["pullState"]);
+    let same_request = |snapshot: &Value| {
+        snapshot["request"] == current["request"]
+            && (waiting || snapshot["pullState"] == current["pullState"])
+    };
     let request_at = request_checkpoint["requestAt"]
         .as_i64()
-        .filter(|&at| same_request && at <= window.to)
+        .filter(|&at| same_request(request_checkpoint) && at <= window.to)
         .unwrap_or(updated);
-    let request_new = if incremental {
-        changed && !same_request
+    let request_new = if incremental && previous.is_object() {
+        changed && !same_request(original)
     } else {
         range.contains(&request_at)
     };
@@ -414,7 +421,7 @@ impl Board {
             if !window.historical {
                 // Remember an observed edit separately from the chat's real
                 // update time so repeated full windows keep the same activity.
-                if window.compare != Comparison::Dates && previous[id].is_object() {
+                if window.compare != Comparison::Dates && previous[id]["signature"].is_string() {
                     if previous[id]["signature"] != current["signature"]
                         && previous[id]["activityAt"] == item["updatedAt"]
                     {
@@ -475,6 +482,9 @@ impl Board {
                 .as_str()
                 .filter(|_| read_chat)
                 .map(str::to_owned);
+            if settings.context && thread.is_some() {
+                item["expectedRequests"] = task["userMessageCount"].clone();
+            }
             rows.push((priority, item, source, thread, note));
         }
         if unverified {
@@ -585,7 +595,7 @@ fn project_context(
 ) -> bool {
     let mut cursor = None;
     let mut latest = None;
-    let mut saw_latest = false;
+    let mut requests = 0u64;
     let mut original = None;
     let mut replies = Vec::new();
     let mut reply_count = 0;
@@ -607,8 +617,8 @@ fn project_context(
                     // Choose positions before redaction. An excluded request
                     // never grants permission to substitute a middle message.
                     original = excerpt(body);
-                    if !saw_latest {
-                        saw_latest = true;
+                    requests += 1;
+                    if requests == 1 {
                         latest.clone_from(&original);
                     }
                 }
@@ -623,18 +633,26 @@ fn project_context(
                 _ => {}
             }
         }
-        let next = match &page["nextCursor"] {
-            Value::Null => {
+        let next = match page.get("nextCursor") {
+            Some(Value::Null) => {
                 complete = true;
                 break;
             }
-            Value::String(next) if !next.trim().is_empty() => next.as_str(),
+            Some(Value::String(next)) if !next.trim().is_empty() => next.as_str(),
             _ => break,
         };
         if cursor.as_deref() == Some(next) {
             break;
         }
         cursor = Some(next.to_owned());
+    }
+    // A rollout can be ahead of the history index. In that case neither
+    // endpoint can be trusted, even if the index returned a terminal page.
+    if item["expectedRequests"]
+        .as_u64()
+        .is_some_and(|expected| expected != requests)
+    {
+        return false;
     }
     let available = latest.is_some() || (complete && original.is_some()) || !replies.is_empty();
     if complete && original.is_some() {
@@ -1187,7 +1205,7 @@ mod tests {
         let mut item = json!({});
         let deadline = Instant::now() + Duration::from_secs(10);
         assert!(project_context(&mut item, deadline, |_| Ok(
-            json!({"messages":[
+            json!({"nextCursor":null,"messages":[
                 {"role":"You","text":"First request"},
                 {"role":"Codex","text":"Intermediate reply"},
                 {"role":"You","text":"Intermediate request"},
@@ -1226,6 +1244,26 @@ mod tests {
         assert!(!project_context(&mut task, Instant::now(), |_| panic!(
             "past deadline"
         )));
+    }
+
+    #[test]
+    fn incomplete_history_cannot_establish_request_positions() {
+        for page in [
+            json!({"messages":[{"role":"You","text":"Middle"},{"role":"You","text":"Last"}]}),
+            json!({"nextCursor":null,"messages":[{"role":"You","text":"First"},{"role":"You","text":"Middle"}]}),
+            json!({"nextCursor":null,"messages":[{"role":"You","text":"Middle"},{"role":"You","text":"Last"}]}),
+        ] {
+            let mut item = json!({"expectedRequests":3});
+            let deadline = Instant::now() + Duration::from_secs(10);
+            assert!(!project_context(&mut item, deadline, |_| Ok(page.clone())));
+            assert!(item["original"].is_null() && item["latest"].is_null());
+        }
+        let mut item = json!({});
+        let deadline = Instant::now() + Duration::from_secs(10);
+        assert!(!project_context(&mut item, deadline, |_| Ok(json!({
+            "messages":[{"role":"You","text":"Middle"},{"role":"You","text":"Last"}]
+        }))));
+        assert!(item["original"].is_null());
     }
 
     #[test]

@@ -95,6 +95,25 @@ impl Archive {
             &self.memory["last"]["states"]
         }
     }
+    pub fn evidence_states(&self, plan: &Plan) -> std::borrow::Cow<'_, Value> {
+        let original = self.previous_states(plan);
+        if !plan.advance || plan.replace.is_none() || plan.range != super::period::Range::Since {
+            return std::borrow::Cow::Borrowed(original);
+        }
+        // Keep the original comparison baseline. Use the replaced snapshot
+        // only to preserve dates for activity already seen in this period.
+        let mut states = original.clone();
+        for (id, observed) in self.memory["last"]["states"]
+            .as_object()
+            .into_iter()
+            .flatten()
+        {
+            if observed["signature"].is_string() {
+                states[id.as_str()]["replaced"] = observed.clone();
+            }
+        }
+        std::borrow::Cow::Owned(states)
+    }
     pub fn context(&self, snapshot: &mut Value, plan: &Plan) {
         // Do not pass narrative derived from now-hidden chats to Codex.
         // Timestamps and local state comparisons stay usable.

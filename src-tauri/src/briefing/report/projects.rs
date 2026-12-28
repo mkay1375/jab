@@ -54,7 +54,7 @@ fn digest(id: usize, t: &Value, earlier: bool) -> Result<Value> {
         "running"
     } else if merged {
         "merged"
-    } else if t["state"] == "Marked resolved" {
+    } else if t["done"] == true && t["state"] == "Marked resolved" {
         "marked"
     } else if t["events"]
         .as_array()
@@ -62,7 +62,7 @@ fn digest(id: usize, t: &Value, earlier: bool) -> Result<Value> {
         .is_some_and(|e| e["event"] == "auto-resolved")
     {
         "auto"
-    } else if t["state"] == "Activity recorded" {
+    } else if t["held"] != true && t["state"] == "Activity recorded" {
         "activity"
     } else {
         "open"

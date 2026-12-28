@@ -256,6 +256,10 @@ fn regenerating_since_does_not_move_an_unchanged_edit_to_today() -> Result<()> {
     )?;
     let later = at + Duration::days(4);
     let refresh = plan(&archive, later, json!({"regenerate":at.timestamp_millis()}))?;
+    assert_eq!(
+        archive.evidence_states(&refresh)["a"]["replaced"]["activityAt"],
+        at.timestamp_millis()
+    );
     archive.insert(
         &refresh,
         json!({"generatedAt":later.timestamp_millis()}),

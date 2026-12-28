@@ -278,6 +278,17 @@ fn exclude_earlier_requests_without_losing_project_activity() -> Result<()> {
 }
 
 #[test]
+fn a_custom_lane_cannot_claim_a_resolution() -> Result<()> {
+    let tasks = [json!({"id":"a","sourceId":"web","changed":true,
+        "updatedAt":1500,"state":"Marked resolved","done":false,"held":true,"lane":"custom"})];
+    let groups = separate(&tasks)?;
+    let (projects, _) = projects::prepare(&tasks, &groups, false)?;
+    assert_eq!(projects[0].tasks[0]["state"], "open");
+    assert_eq!(projects[0].tasks[0]["lane"], "On hold");
+    Ok(())
+}
+
+#[test]
 fn past_reports_do_not_assert_a_live_execution_state() -> Result<()> {
     let tasks = [json!({"id":"a","sourceId":"web","changed":true,
         "updatedAt":1500,"historical":true,"running":false})];
