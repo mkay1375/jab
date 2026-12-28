@@ -1147,7 +1147,7 @@ fn task_creation_resolves_only_visible_unambiguous_sessions() -> Result<()> {
             .collect())
     };
     assert!(edges(&b)?.is_empty());
-    b.load_more_history()?;
+    b.load_more_history(None)?;
     assert_eq!(edges(&b)?, vec![(child_id.clone(), parent_id.clone())]);
 
     // A partial page can add another child without losing previous creations.
