@@ -28,7 +28,7 @@ Task objects from `list_tasks`, `search_tasks`, `get_task` and `get_task_context
 | `get_task`, `get_task_activity` | Inspect a task by ID, its linked PR and recorded resolution or reopening events. **Task notes** adds the saved note to task details. |
 | `get_task_context` | Read task details. **Chat excerpts** adds up to 600 characters each from the first and latest requests and latest reply when available. A partial read can omit the first request. |
 | `get_task_messages`, `search_messages` | **Full conversations** enables paged user and assistant messages, literal text search and excerpts. Reading a WSL source can start its distro. |
-| `get_daily_briefing` | **Saved briefings** reads an existing report for the current briefing settings. Requires all projects and grants for its sources, notes and excerpts. No generation runs. |
+| `get_daily_briefing` | **Saved briefings** reads an existing report for the current briefing settings. Requires all projects and grants for its sources, notes and excerpts. Reports made with **Project context** also require **Full conversations** because multiple replies can inform a card. No generation runs. |
 
 Every tool is read-only. JAB checks the saved source and project scope even for direct ID requests. Changed source locations can disable sharing until you select the source again. Custom sources may need a fresh sync. Project restrictions use exact board project keys. Tasks awaiting Git metadata can be absent until the next sync.
 
