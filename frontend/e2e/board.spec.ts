@@ -772,6 +772,12 @@ test('keeps mobile navigation, filters and card actions reachable on a narrow bo
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openBoard(page);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  await expect(page.locator('#mobile-menu')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#refresh')).toBeInViewport({ ratio: 1 });
   await page.locator('#mobile-menu').click();
   await expect(page.locator('#rail')).toHaveAttribute('aria-modal', 'true');
   await expect(page.locator('#go-to-project')).toBeFocused();
