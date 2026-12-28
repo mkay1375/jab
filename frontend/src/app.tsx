@@ -2110,6 +2110,7 @@ export function BoardApp() {
         onSaved={load}
         cardClick={preferences.cardClick}
         theme={preferences.theme}
+        hoverActions={preferences.hoverActions}
         soundEnabled={preferences.soundEnabled}
         runtimeIndicator={preferences.runtimeIndicator}
         onPreferencesChange={preferences.onSaved}
