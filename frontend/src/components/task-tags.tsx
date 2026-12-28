@@ -505,7 +505,7 @@ export function CardTags({
               chooseTag(tag.id);
               requestAnimationFrame(() => {
                 document
-                  .querySelector('.board-controls')
+                  .querySelector('.filter-summary')
                   ?.scrollIntoView?.({ block: 'nearest' });
                 (
                   document.querySelector<HTMLElement>(
