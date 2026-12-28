@@ -71,7 +71,8 @@ import {
 import { TaskCard, TaskListEntry } from './components/task-card.tsx';
 import { TaskDetail } from './components/task-detail.tsx';
 import {
-  ServerNowContext,
+  ServerOffsetContext,
+  useServerOffset,
   CodexLink,
   ProjectLinks,
   instanceName,
@@ -465,6 +466,11 @@ export function BoardApp() {
   const controls = useColumns(shownBoard, applyBoard, notify, () =>
     setView('board'),
   );
+  const addColumn = useCallback(
+    (task?: Task) => controls.open({ kind: 'add', task }),
+    [controls.open],
+  );
+  const serverOffset = useServerOffset(board?.serverNow ?? 0);
   const { tasks, tags: taskTags, columns: taskColumns } = shownBoard;
   const entries = useMemo(
     () =>
@@ -473,8 +479,7 @@ export function BoardApp() {
         tags: taskTags,
         columns: taskColumns,
       }) as TaskEntry[],
-    // Desktop revisions can advance while task array references stay stable.
-    [tasks, taskTags, taskColumns, shownBoard.revision],
+    [tasks, taskTags, taskColumns],
   );
   const filtered = useMemo(
     () => boardView(entries, shown.filters),
@@ -1037,8 +1042,8 @@ export function BoardApp() {
     .filter(Boolean)
     .join(' ');
   const tagContext = useMemo(
-    () => ({ ...tags, openManager, tagEntries: result.tagEntries }),
-    [tags, openManager, result.tagEntries],
+    () => ({ ...tags, openManager }),
+    [tags, openManager],
   );
   const contentView = (
     <TagContext.Provider value={tagContext}>
@@ -1424,6 +1429,7 @@ export function BoardApp() {
                   <StatusFilter
                     dates={dates}
                     dateEntries={dateEntries}
+                    tagEntries={result.tagEntries}
                     entries={result.statusEntries}
                     visibleCount={visible.length}
                     statuses={shown.filters.statuses}
@@ -2061,13 +2067,11 @@ export function BoardApp() {
     </TagContext.Provider>
   );
   return (
-    <AddColumnContext.Provider
-      value={(task) => controls.open({ kind: 'add', task })}
-    >
+    <AddColumnContext.Provider value={addColumn}>
       <ColumnDialog controls={controls} visible={visible} />
-      <ServerNowContext.Provider value={shownBoard.serverNow}>
+      <ServerOffsetContext.Provider value={serverOffset}>
         {contentView}
-      </ServerNowContext.Provider>
+      </ServerOffsetContext.Provider>
     </AddColumnContext.Provider>
   );
 }
