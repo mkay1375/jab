@@ -164,6 +164,15 @@ it('keeps ranked cards for ongoing work and shows one live row for a merged task
   expect(groupUpdates(regrouped).quiet).toHaveLength(0);
   expect(copyText(regrouped)).toContain('۱ تسک در حال اجرا بود.');
   expect(copyText(regrouped)).not.toContain('Web updated');
+  const pending = {
+    ...regrouped,
+    earlier: true,
+    done: [],
+    open: [{ ...item, changed: false, state: 'Waiting for approval' }],
+  };
+  expect(groupUpdates(pending).active.map((g) => g.name)).toEqual(['API']);
+  expect(copyText(pending)).toContain('۱ تسک منتظر پاسخ یا تأیید بود.');
+  expect(groupUpdates({ ...pending, earlier: false }).active).toHaveLength(0);
 });
 
 describe('task Markdown parity', () => {

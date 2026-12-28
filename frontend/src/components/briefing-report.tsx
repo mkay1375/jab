@@ -81,6 +81,7 @@ export function groupUpdates(report: DailyBriefing) {
     done: new Set<string>(),
     changed: new Set<string>(),
     running: new Set<string>(),
+    waiting: new Set<string>(),
     items: [] as BriefingItem[],
   }));
   const bySource = new Map(
@@ -97,23 +98,32 @@ export function groupUpdates(report: DailyBriefing) {
     const group = bySource.get(item.sourceId!);
     if (item.changed) group?.changed.add(item.id);
     if (item.running) group?.running.add(item.id);
+    if (
+      report.narrative &&
+      report.earlier &&
+      (item.state === 'Waiting for input' ||
+        item.state === 'Waiting for approval')
+    )
+      group?.waiting.add(item.id);
     group?.items.push(item);
   }
-  // A split or merge invalidates the prose, but live work still belongs
-  // in the active list and in the copied report.
+  // A split or merge invalidates the prose. Keep live work and outstanding
+  // decisions visible using only facts from the saved snapshot.
   for (const group of groups) {
-    if (!group.card && group.running.size) {
-      const count = group.running.size.toLocaleString('fa-IR');
+    if (!group.card && (group.running.size || group.waiting.size)) {
       group.summary = [
         group.summary,
-        `هنگام تهیهٔ گزارش، ${count} تسک در حال اجرا بود.`,
+        group.running.size &&
+          `هنگام تهیهٔ گزارش، ${group.running.size.toLocaleString('fa-IR')} تسک در حال اجرا بود.`,
+        group.waiting.size &&
+          `${group.waiting.size.toLocaleString('fa-IR')} تسک منتظر پاسخ یا تأیید بود.`,
       ]
         .filter(Boolean)
         .join(' ');
     }
   }
   const active = (g: (typeof groups)[number]) =>
-    !!(g.card || g.changed.size || g.running.size);
+    !!(g.card || g.changed.size || g.running.size || g.waiting.size);
   return {
     active: groups.filter(active),
     quiet: groups.filter((g) => !active(g)),

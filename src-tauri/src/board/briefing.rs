@@ -180,10 +180,18 @@ fn period_item(
         .iter()
         .filter(|e| e["at"].as_i64().is_some_and(|at| range.contains(&at)))
         .collect();
+    // A GitHub warning can bump statusChangedAt without changing the task.
+    // On a matching checkpoint retain the last meaningful timestamp.
+    let unchanged = previous.is_object() && previous["signature"] == current["signature"];
+    let status_at = if unchanged {
+        previous["activityAt"].as_i64()
+    } else {
+        millis(&task["statusChangedAt"])
+    };
     let dates = [
         created,
         millis(&task["updatedAt"]),
-        millis(&task["statusChangedAt"]),
+        status_at,
         task["turn"]["startedAt"].as_i64(),
         task["turn"]["completedAt"].as_i64(),
         merged,
@@ -205,7 +213,7 @@ fn period_item(
         .filter(|at| range.contains(at));
     let at = merge_at.or(manual);
     let incremental = window.compare == Comparison::Incremental;
-    let signature_changed = previous.is_object() && previous["signature"] != current["signature"];
+    let signature_changed = previous.is_object() && !unchanged;
     let changed = at.is_some()
         || !recent_events.is_empty()
         || signature_changed
@@ -236,16 +244,16 @@ fn period_item(
     let newly_resolved = previous.is_object() && previous["lane"] != "resolved";
     // Loading history places older chats in Resolved without a resolution event.
     // Preserve dated chat activity without inferring a completed outcome.
-    let dated_activity = changed
-        && [
-            millis(&task["createdAt"]),
-            millis(&task["updatedAt"]),
-            task["turn"]["startedAt"].as_i64(),
-            task["turn"]["completedAt"].as_i64(),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|at| range.contains(&at));
+    let dated_chat = [
+        millis(&task["createdAt"]),
+        millis(&task["updatedAt"]),
+        task["turn"]["startedAt"].as_i64(),
+        task["turn"]["completedAt"].as_i64(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|at| range.contains(&at));
+    let dated_activity = changed && (dated_chat || (!incremental && !recent_events.is_empty()));
     // Board placement and the underlying turn can differ. Auto-resolution
     // must not hide a still-running turn on subsequent snapshots.
     let running = !newer
@@ -779,6 +787,13 @@ mod tests {
         };
         assert_eq!(snapshot()?["changed"], false);
         assert_eq!(snapshot()?["updatedAt"], 1000);
+        let daily = Window {
+            compare: Comparison::Overlapping,
+            ..window
+        };
+        let repeated = b.briefing(&settings, "", &daily, previous)?.finish();
+        assert_eq!(repeated["tasks"][0]["changed"], false);
+        assert_eq!(repeated["tasks"][0]["updatedAt"], 1000);
         for (field, value) in [
             ("later", json!(true)),
             ("pullState", json!("closed")),
@@ -1166,6 +1181,34 @@ mod tests {
             .finish();
         assert_eq!(data["tasks"].as_array().unwrap().len(), 1);
         assert_eq!(data["tasks"][0]["id"], "root");
+        Ok(())
+    }
+
+    #[test]
+    fn full_windows_keep_dated_auto_resolutions_without_claiming_delivery() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        let mut window = Window {
+            compare: Comparison::Dates,
+            ..live()
+        };
+        let task = json!({"id":"old","instanceId":"work","updatedAt":1,
+            "autoResolve":{"state":"resolved"},"resolutionEvents":[{"event":"auto-resolved","at":window.to-10}]});
+        b.store.put(&task)?;
+        let first = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        assert_eq!(first["tasks"][0]["done"], false);
+        window.compare = Comparison::Overlapping;
+        let second = b
+            .briefing(&settings, "", &window, &first["states"])?
+            .finish();
+        assert_eq!(second["tasks"][0]["changed"], true);
+        assert_eq!(second["tasks"][0]["done"], false);
+        window.compare = Comparison::Incremental;
+        window.from = window.to + 1;
+        window.to += 1_000;
+        let since = b
+            .briefing(&settings, "", &window, &second["states"])?
+            .finish();
+        assert_eq!(since["tasks"], json!([]));
         Ok(())
     }
 

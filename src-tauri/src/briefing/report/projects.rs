@@ -190,8 +190,12 @@ pub(super) fn prepare<'a>(
         included += 1;
     }
     for p in &mut projects {
-        p.tasks
-            .sort_by(|a, b| text(&b["updated"]).cmp(text(&a["updated"])));
+        // Local clock labels can repeat during a daylight-saving rollback.
+        // Each task number was assigned above alongside its native lookup.
+        p.tasks.sort_by_key(|row| {
+            let id = row["task"].as_u64().unwrap() as usize;
+            std::cmp::Reverse(p.lookup[&id]["updatedAt"].as_i64())
+        });
     }
     let warning = if included < total {
         format!("Codex reviewed details for {included} of {total} eligible tasks. All tasks remain listed.")

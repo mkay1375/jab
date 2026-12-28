@@ -159,11 +159,17 @@ test('daily briefing groups, date ranges and same-day history', async ({
   await expect(
     page.getByRole('heading', { name: 'Desktop', exact: true }),
   ).toBeVisible();
+  // The dialog can open days after the history was loaded.
+  await page.clock.setFixedTime(new Date('2029-03-16T12:00:00Z'));
+  const localToday = await page.evaluate(() =>
+    new Date().toLocaleDateString('sv-SE'),
+  );
   await button('New briefing').click();
   const period = page.getByLabel('Time range');
   await expect(period).toHaveValue('yesterdayToNow');
   await period.selectOption('since');
   await period.selectOption('custom');
+  await expect(page.getByLabel('End date')).toHaveValue(localToday);
   await page.getByLabel('Start date').fill('2025-03-10');
   await page.getByLabel('End date').fill('2025-03-09');
   await expect(button('Generate')).toBeDisabled();

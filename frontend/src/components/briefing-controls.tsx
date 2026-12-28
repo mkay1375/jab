@@ -56,11 +56,14 @@ export function GenerateBriefing({
   const [range, setRange] = useState<Generation['range']>('yesterdayToNow');
   const [earlier, setEarlier] = useState(regenerate?.earlier ?? true);
   const [now] = useState(Date.now);
-  const today = new Date(history.today + 'T00:00:00');
+  // The history query may have run before midnight.
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const localDate = today.toLocaleDateString('sv-SE');
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
   const [from, setFrom] = useState(() => yesterday.toLocaleDateString('sv-SE'));
-  const [to, setTo] = useState(history.today);
+  const [to, setTo] = useState(localDate);
   const custom = range === 'custom';
   const rolling = regenerate
     ? !!regenerate.baseline && regenerate.to === history.baseline
@@ -84,8 +87,7 @@ export function GenerateBriefing({
         : range === 'yesterday'
           ? +today - 1
           : now;
-  const valid =
-    startAt > 0 && startAt <= endAt && (!custom || to <= history.today);
+  const valid = startAt > 0 && startAt <= endAt && (!custom || to <= localDate);
   return (
     <form
       onSubmit={(e) => {
@@ -140,7 +142,7 @@ export function GenerateBriefing({
                 type="date"
                 required
                 value={from}
-                max={history.today}
+                max={localDate}
                 onChange={(e) => setFrom(e.target.value)}
               />
             </label>
@@ -151,7 +153,7 @@ export function GenerateBriefing({
                 required
                 value={to}
                 min={from}
-                max={history.today}
+                max={localDate}
                 onChange={(e) => setTo(e.target.value)}
               />
             </label>

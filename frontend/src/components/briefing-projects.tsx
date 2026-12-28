@@ -357,10 +357,7 @@ export function BriefingProjects({
       entries={live}
       links={links}
       onCopy={onCopy}
-      initialOpen={
-        settings?.style === 'detailed' &&
-        !!(group.card || group.changed.size || group.running.size)
-      }
+      initialOpen={settings?.style === 'detailed' && active.includes(group)}
       query={query}
     />
   );
