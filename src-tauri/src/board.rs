@@ -48,6 +48,18 @@ pub struct MergeResult {
     pub checks: Vec<String>,
 }
 
+const MAX_HISTORY_DAYS: u64 = 365;
+
+// The local worker reads one window at a time. A new request switches Reading
+// back to Queued, so the older scan cannot finish the new request.
+#[derive(PartialEq)]
+enum History {
+    Queued,
+    Reading,
+    Failed,
+    Ready,
+}
+
 pub struct Board {
     pub store: Store,
     pub(crate) tag_cache: std::cell::OnceCell<Vec<crate::tags::SnapshotTag>>,
@@ -59,6 +71,7 @@ pub struct Board {
     pub settings: Settings,
     pub revision: u64,
     pub days: u64,
+    history: History,
     pub last_sync: Value,
     pub sources: Value,
     pub syncing: bool,
@@ -71,6 +84,7 @@ pub struct Snapshot {
     revision: u64,
     server_now: i64,
     history_since: i64,
+    history_status: Option<String>,
     loaded_days: u64,
     has_more: bool,
     last_sync: Value,
@@ -158,6 +172,7 @@ impl Board {
             settings,
             revision: 0,
             days: 0,
+            history: History::Queued,
             last_sync: Value::Null,
             sources: json!({}),
             syncing: false,
@@ -169,9 +184,45 @@ impl Board {
     pub fn since(&self) -> i64 {
         Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
     }
-    pub fn load_more_history(&mut self) -> Result<()> {
+    pub fn queue_history(&mut self) {
+        self.history = History::Queued;
+    }
+    pub fn begin_sync(&mut self) {
+        self.syncing = true;
+        if self.history == History::Queued {
+            self.history = History::Reading;
+        }
+    }
+    pub fn finish_sync(&mut self, success: bool) {
+        self.syncing = false;
+        if self.history != History::Queued {
+            self.history = if success {
+                History::Ready
+            } else {
+                History::Failed
+            };
+        }
+    }
+    pub fn load_more_history(&mut self, start: Option<&str>) -> Result<()> {
         let today = Local::now().date_naive();
-        let days = (self.days + 7).min(365);
+        let days = if let Some(start) = start {
+            let date = start
+                .parse::<chrono::NaiveDate>()
+                .context("Invalid history date.")?;
+            let offset = (today - date).num_days();
+            ensure!(
+                date.to_string() == start && (0..=MAX_HISTORY_DAYS as i64).contains(&offset),
+                "Choose a history date within the previous {MAX_HISTORY_DAYS} days or today."
+            );
+            offset as u64
+        } else {
+            (self.days + 7).min(MAX_HISTORY_DAYS)
+        };
+        if days <= self.days {
+            // Retry discovery for a partial read without moving any cards.
+            self.queue_history();
+            return Ok(());
+        }
         let previous = Self::day_start(today - Days::new(self.days)) / 1000;
         let since = Self::day_start(today - Days::new(days)) / 1000;
         let tx = self.store.db.unchecked_transaction()?;
@@ -186,6 +237,7 @@ impl Board {
         }
         tx.commit()?;
         self.days = days;
+        self.queue_history();
         Ok(())
     }
     pub(crate) fn day_start(date: chrono::NaiveDate) -> i64 {
@@ -230,6 +282,18 @@ impl Board {
                 t["title"] = t["customTitle"].clone();
                 t["titlePending"] = json!(false)
             }
+            // A warning can change statusChangedAt after resolution. Initial
+            // placement in Resolved has no resolution event of its own.
+            if self.task_column(t) == "resolved" {
+                if let Some(at) = t["resolutionEvents"]
+                    .as_array()
+                    .and_then(|events| events.last())
+                    .filter(|event| event["event"] != "reopened")
+                    .and_then(|event| event["at"].as_i64())
+                {
+                    t["resolvedAt"] = json!(at as f64 / 1000.);
+                }
+            }
             t["resolvePulls"] = json!(self.settings.resolve_pulls && t["codexGenerated"] != true);
             t["autoResolveEnabled"] = json!(self.settings.enabled_for(t));
             if let Some(name) = repository_name(t) {
@@ -265,7 +329,12 @@ impl Board {
             server_now: now(),
             history_since: self.since(),
             loaded_days: self.days,
-            has_more: self.days < 365,
+            has_more: self.days < MAX_HISTORY_DAYS,
+            history_status: match self.history {
+                History::Queued | History::Reading => Some("loading".into()),
+                History::Failed => Some("failed".into()),
+                History::Ready => None,
+            },
             last_sync: self.last_sync.clone(),
             refreshing: self.syncing,
             github_refreshing: self.github,

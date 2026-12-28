@@ -32,7 +32,7 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
         b.store.put(&task)?;
     }
     assert_eq!(b.visible()?.len(), 3);
-    b.load_more_history()?;
+    b.load_more_history(None)?;
     assert_eq!(b.since(), older);
     assert_eq!(b.visible()?.len(), 4);
     let cached = b.find("demo-cached")?;
@@ -57,7 +57,7 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
     let mut reopened = b.find("demo-new")?;
     crate::columns::place(&mut reopened, "open");
     b.store.put(&reopened)?;
-    b.load_more_history()?;
+    b.load_more_history(None)?;
     assert_eq!(
         b.since(),
         Board::day_start(week_start - chrono::Days::new(7)) / 1000
@@ -65,6 +65,125 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
     assert_eq!(b.task_column(&b.find("demo-previous-week")?), "resolved");
     b.merge(&p, rows, &index(b.visible()?))?;
     assert_eq!(b.task_column(&b.find("demo-new")?), "open");
+    Ok(())
+}
+
+#[test]
+fn history_date_waits_for_matching_discovery_and_retries_failed_reads() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![json!({"id":"demo","enabled":true,"name":"Demo","home":home.path()})];
+    // An earlier scan already started when the user requested more history.
+    b.begin_sync();
+    let engine = Arc::new(Engine {
+        state: Mutex::new(b),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    });
+    let day = chrono::Local::now().date_naive() - chrono::Days::new(42);
+    let since = Board::day_start(day) / 1000;
+    let load = || {
+        request(
+            &engine,
+            "history_more",
+            "",
+            json!({"since":day.to_string()}),
+        )
+    };
+    let pending = load()?;
+    assert_eq!(pending["loadedDays"], 42);
+    assert_eq!(pending["historySince"], since);
+    assert_eq!(pending["historyStatus"], "loading");
+    engine.lock().finish_sync(true);
+    assert_eq!(engine.lock().snapshot()?["historyStatus"], "loading");
+
+    // The enabled profile is missing its database on the first scan.
+    engine.sync()?;
+    assert_eq!(engine.lock().snapshot()?["historyStatus"], "failed");
+    let state = rusqlite::Connection::open(home.path().join("state_1.sqlite"))?;
+    state.execute_batch("CREATE TABLE threads(id,created_at,updated_at,source,archived);")?;
+    state.execute(
+        "INSERT INTO threads VALUES ('included',?1,?1,'cli',0),('older',?1-1,?1-1,'cli',0)",
+        [since],
+    )?;
+    drop(state);
+
+    let retry = load()?;
+    assert_eq!(retry["historyStatus"], "loading");
+    assert_eq!(retry["loadedDays"], 42);
+    engine.sync()?;
+    let complete = engine.lock().snapshot()?;
+    assert!(complete["historyStatus"].is_null());
+    let tasks = complete["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0]["updatedAt"], since);
+    assert_eq!(tasks[0]["manualDone"], true);
+    assert!(tasks[0].get("resolvedAt").is_none());
+
+    let generated = request(
+        &engine,
+        "settings",
+        "",
+        json!({"autoResolve":{"showGenerated":true,"enabled":false,"delaySeconds":30}}),
+    )?;
+    assert_eq!(generated["historyStatus"], "loading");
+    engine.sync()?;
+    assert!(engine.lock().snapshot()?["historyStatus"].is_null());
+    Ok(())
+}
+
+#[test]
+fn history_date_is_bounded_and_never_shrinks() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let today = chrono::Local::now().date_naive();
+    let limit = today - chrono::Days::new(365);
+    for invalid in [
+        "not a date".into(),
+        (today + chrono::Days::new(1)).to_string(),
+        (limit - chrono::Days::new(1)).to_string(),
+    ] {
+        assert!(b.load_more_history(Some(&invalid)).is_err());
+    }
+    assert_eq!(b.days, 0);
+    b.load_more_history(Some(&limit.to_string()))?;
+    b.load_more_history(Some(&today.to_string()))?;
+    let snap = b.snapshot()?;
+    assert_eq!(snap["loadedDays"], 365);
+    assert_eq!(snap["hasMore"], false);
+    assert_eq!(snap["historySince"], Board::day_start(limit) / 1000);
+    Ok(())
+}
+
+#[test]
+fn history_resolution_date_uses_latest_event_and_omits_private_history() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let b = Board::new(Store::open(dir.path(), None)?)?;
+    let at = now() - 60_000;
+    let mut task = json!({
+        "id":"example", "manualDone":true, "updatedAt":now()/1000,
+        "resolutionEvents":[
+            {"event":"auto-resolved","at":at-2000},
+            {"event":"reopened","at":at-1000},
+            {"event":"marked resolved","at":at}
+        ]
+    });
+    let before = task.clone();
+    task["githubError"] = json!(true);
+    b.write(&before, task)?;
+    let task = &b.snapshot()?["tasks"][0];
+    assert_eq!(task["resolvedAt"], at as f64 / 1000.);
+    assert!(task["statusChangedAt"].as_f64().unwrap() > at as f64 / 1000.);
+    assert!(task.get("resolutionEvents").is_none());
+    let mut stored = b.find("example")?;
+    assert!(stored.get("resolvedAt").is_none());
+    stored["resolutionEvents"].as_array_mut().unwrap().pop();
+    b.store.put(&stored)?;
+    assert!(b.snapshot()?["tasks"][0].get("resolvedAt").is_none());
     Ok(())
 }
 
