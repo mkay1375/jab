@@ -34,9 +34,24 @@ export function VirtualLane({
     const measure = () =>
       setOffset(element.getBoundingClientRect().top + window.scrollY);
     measure();
+    // The controls and notices above the board can wrap without a window
+    // resize. Observing the whole page would also react to our own row sizes.
+    const observer = new ResizeObserver(measure);
+    const board = element.closest('.board');
+    for (
+      let sibling = board?.previousElementSibling;
+      sibling;
+      sibling = sibling.previousElementSibling
+    )
+      observer.observe(sibling);
+    const header = element.closest('.lane')?.querySelector('.lane-header');
+    if (header) observer.observe(header);
     window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [rows]);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
   const indices = useMemo(() => {
     if (!pinned.size && !focused) return [];
     return rows.flatMap((row, i) =>

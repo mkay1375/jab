@@ -1151,6 +1151,17 @@ test('windows long columns while retaining an active editor and drag across scro
     );
   await expect(lane.locator('.lane-count')).toHaveText('100');
   await expect(last).toHaveCount(0);
+  // Simulate content wrapping above the board without a React update or resize.
+  const controls = page.locator('.board-controls');
+  await controls.evaluate((element) => {
+    element.style.minHeight = '2500px';
+  });
+  await lane.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  await expect(first).toBeInViewport();
+  await controls.evaluate((element) => {
+    element.style.minHeight = '';
+  });
+  await page.evaluate(() => window.scrollTo(0, 0));
   await first.locator('[data-rename]').click();
   const title = first.getByRole('textbox', { name: 'Task title' });
   await title.fill('Unsaved new title');
