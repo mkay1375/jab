@@ -283,3 +283,73 @@ fn first_message_supplements_an_idle_socket_listing_without_exposing_text() -> R
     assert!(started(&tasks[0]));
     Ok(())
 }
+
+#[test]
+fn task_creation_reads_only_verified_results_and_observes_wal_updates() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = json!({"id":"demo","home":dir.path()});
+    let state = Connection::open(dir.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id,created_at,updated_at,source,archived,thread_source);
+         INSERT INTO threads VALUES
+            ('creator',1,5,'vscode',0,'user'),
+            ('fork',1,5,'vscode',0,'agent_forked_thread'),
+            ('outside',1,1,'vscode',0,'user');",
+    )?;
+    let history = Connection::open(dir.path().join("thread_history_1.sqlite"))?;
+    history.execute_batch(
+        "PRAGMA journal_mode=WAL;
+         CREATE TABLE thread_turns(thread_id,status,rollout_ordinal,turn_id,started_at,completed_at,final_agent_item_id);
+         CREATE TABLE thread_items(thread_id,rollout_ordinal,item_id,item_type,item_json,updated_at_ordinal);
+         INSERT INTO thread_items VALUES ('creator',1,1,'mcpToolCall','malformed',1);",
+    )?;
+    let call = json!({
+        "type":"mcpToolCall","server":"codex_app","tool":"create_thread","status":"completed",
+        "arguments":{"prompt":"ignored"},
+        "result":{"content":[{"type":"text","text":json!({"threadId":"child","extra":"private"}).to_string()}]}
+    });
+    for (field, value) in [
+        ("type", json!("userMessage")),
+        ("server", json!("another")),
+        ("tool", json!("fork_thread")),
+        ("status", json!("failed")),
+        ("error", json!({"message":"failed"})),
+        (
+            "result",
+            json!({"isError":true,"content":call["result"]["content"]}),
+        ),
+        (
+            "result",
+            json!({"content":[{"type":"text","text":"malformed"}]}),
+        ),
+        (
+            "result",
+            json!({"content":[call["result"]["content"][0],call["result"]["content"][0]]}),
+        ),
+    ] {
+        let mut bad = call.clone();
+        bad[field] = value;
+        assert!(creations::child(&bad).is_none());
+    }
+    let mut pending = call.clone();
+    pending["status"] = json!("inProgress");
+    history.execute(
+        "INSERT INTO thread_items VALUES ('creator',2,2,'mcpToolCall',?1,2),('creator',3,3,'userMessage',?2,3)",
+        (&pending, &call),
+    )?;
+    let scan = || -> Result<Value> {
+        let tasks = discover(&profile, 5, &[])?.0;
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0]["threadId"], "creator");
+        Ok(tasks[0]["createdThreadIds"].clone())
+    };
+    assert!(scan()?.is_null());
+    history.execute(
+        "UPDATE thread_items SET item_json=?, updated_at_ordinal=4 WHERE item_id=2",
+        [&call],
+    )?;
+    assert_eq!(scan()?, json!(["child"]));
+    assert_eq!(scan()?, json!(["child"]));
+    assert!(exact_threads(&profile, &["creator"])?[0]["createdThreadIds"].is_null());
+    Ok(())
+}

@@ -1,0 +1,174 @@
+.task-graph.hand,
+.task-graph.hand .node-main,
+.task-graph.hand .root-card {
+  cursor: grab;
+}
+.task-graph.dragging,
+.task-graph.dragging * {
+  cursor: grabbing !important;
+}
+.task-graph .graph-tools,
+.task-graph .screen {
+  position: absolute;
+  bottom: 17px;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  box-shadow:
+    0 2px 6px #24325509,
+    0 1px 2px #24325505;
+  border-radius: 8px;
+}
+.task-graph .graph-tools {
+  left: 17px;
+  gap: 1px;
+  cursor: default;
+}
+.task-graph .graph-tools i {
+  height: 15px;
+  width: 1px;
+  background: var(--line);
+  margin-inline: 3px;
+}
+.task-graph .graph-tools .icon-btn {
+  width: 29px;
+  height: 28px;
+  padding: 0;
+  border-radius: 5px;
+}
+.task-graph .percentage {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  min-width: 49px;
+  line-height: 20px;
+  padding: 4px;
+  font-weight: 500;
+}
+.task-graph .percentage:hover {
+  color: var(--accent);
+}
+.task-graph .graph-tools .icon-btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--tint);
+}
+.task-graph .graph-tools .icon-btn:disabled {
+  opacity: 0.4;
+}
+.task-graph .screen {
+  right: 17px;
+  width: 36px;
+  height: 36px;
+}
+.task-graph .screen:hover {
+  background: var(--hover);
+}
+.task-graph.compact .graph-tools,
+.task-graph.compact .screen {
+  bottom: 10px;
+}
+.task-graph.small::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 58px;
+  background: var(--rail);
+  border-top: 1px solid var(--line);
+  z-index: 3;
+  pointer-events: none;
+}
+.task-graph.small .graph-tools {
+  left: 10px;
+  bottom: 9px;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+  padding-inline: 0;
+}
+.task-graph.small .screen {
+  right: 10px;
+  bottom: 9px;
+  width: 40px;
+  height: 40px;
+}
+.task-graph.small .graph-tools .icon-btn {
+  width: 36px;
+  height: 32px;
+}
+@container (max-width:335px) {
+  .task-graph.small .graph-tools {
+    left: 5px;
+    gap: 0;
+  }
+  .task-graph.small .screen {
+    right: 5px;
+  }
+  .task-graph.small .graph-tools .icon-btn {
+    width: 30px;
+  }
+  .task-graph.small .percentage {
+    min-width: 41px;
+    padding: 2px;
+  }
+}
+@container (max-width:265px) {
+  .task-graph.small .graph-tools .icon-btn {
+    width: 26px;
+  }
+  .task-graph.small .graph-tools i {
+    margin-inline: 0;
+  }
+}
+.graph-guide {
+  width: min(460px, calc(100vw - 24px));
+}
+.graph-guide .graph-guide-body {
+  padding: 18px 22px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+.graph-guide .view-tabs {
+  margin-block: 10px;
+}
+.graph-guide .view-tab {
+  flex: 1;
+  min-height: 32px;
+  font-size: 12px;
+}
+.graph-guide .view-tab[aria-pressed='true'] {
+  color: var(--accent);
+  font-weight: 600;
+}
+.graph-guide p {
+  font-size: 13px;
+  color: var(--muted);
+}
+.graph-guide p + p {
+  margin-top: 12px;
+}
+.graph-guide dl {
+  margin: 14px 0;
+  padding: 9px 0;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+}
+.graph-guide dl > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+.graph-guide dd {
+  margin: 0;
+}
+.graph-guide kbd {
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 12px;
+  background: var(--rail);
+  padding: 2px 6px;
+  white-space: nowrap;
+}

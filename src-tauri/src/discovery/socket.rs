@@ -1,6 +1,6 @@
 //! Only explicitly configured sockets reach this module. Never start a CLI on discovery.
 use super::*;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 fn turn(entry: &Value) -> &Value {
     entry.get("turn").unwrap_or(entry)
@@ -86,6 +86,21 @@ fn activity(request: &mut Request, thread: &Value, task: &mut Value) -> Vec<Stri
             }
         }
     }
+    // Reuse the turn pages already fetched for status and takeover detection.
+    let mut created = BTreeSet::new();
+    let mut record = |entry: &Value| {
+        let items = arr(&turn(entry)["items"]);
+        created.extend(
+            items
+                .iter()
+                .filter(|item| item["type"] == "mcpToolCall")
+                .filter_map(creations::child)
+                .filter(|child| child != id),
+        );
+    };
+    for entry in arr(&page["data"]) {
+        record(entry);
+    }
     let generated = task["generatedOrigin"] == true;
     if generated || task["turn"]["completedAt"].is_number() {
         let mut count = 0;
@@ -94,6 +109,7 @@ fn activity(request: &mut Request, thread: &Value, task: &mut Value) -> Vec<Stri
             "thread/turns/list",
             json!({"threadId":id,"limit":100,"itemsView":"full"}),
             |entry| {
+                record(entry);
                 count += arr(&turn(entry)["items"])
                     .iter()
                     .filter(|i| i["type"] == "userMessage")
@@ -105,6 +121,9 @@ fn activity(request: &mut Request, thread: &Value, task: &mut Value) -> Vec<Stri
         {
             task["userMessageCount"] = json!(count)
         }
+    }
+    if !created.is_empty() {
+        task["createdThreadIds"] = json!(created);
     }
     apply_origin(task, generated);
     if task["codexGenerated"] == true && task["turn"].is_null() && latest["id"].is_string() {
@@ -177,6 +196,29 @@ pub(super) fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn task_creation_reuses_recent_and_older_pages() {
+        let mut task = json!({"generatedOrigin":true});
+        let mut requests = 0;
+        activity(
+            &mut |_, args| {
+                requests += 1;
+                let id = if args["limit"] == 3 {
+                    "recent"
+                } else {
+                    "older"
+                };
+                Ok(json!({"data":[{"turn":{"items":[{
+                    "type":"mcpToolCall","server":"codex_app","tool":"create_thread","status":"completed",
+                    "result":{"content":[{"type":"text","text":json!({"threadId":id}).to_string()}]}
+                }]}}]}))
+            },
+            &json!({"id":"creator"}),
+            &mut task,
+        );
+        assert_eq!(requests, 2);
+        assert_eq!(task["createdThreadIds"], json!(["older", "recent"]));
+    }
     #[test]
     fn generated_waiting_turn_keeps_its_id_and_counts_follow_ups() {
         let thread =
