@@ -44,6 +44,25 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     assert!(last["nextCursor"].is_null());
     Ok(())
 }
+
+#[test]
+fn final_messages_are_scoped_to_their_turn() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(
+        r#"CREATE TABLE thread_turns(thread_id,turn_id,rollout_ordinal,status,final_agent_item_id);
+           CREATE TABLE thread_items(thread_id,turn_id,item_id,item_type,item_json,
+               PRIMARY KEY(thread_id,turn_id,item_id));
+           INSERT INTO thread_turns VALUES ('a','latest',2,'completed','answer');
+           INSERT INTO thread_items VALUES
+               ('a','earlier','answer','agentMessage','{"type":"agentMessage","text":"old"}'),
+               ('a','latest','answer','agentMessage','{"type":"agentMessage","text":"new"}');"#,
+    )?;
+    let mut queries = history_queries(&db)?;
+    let result = history(&mut queries, "a")?;
+    assert_eq!(result.messages, ["new"]);
+    Ok(())
+}
+
 #[test]
 fn rollout_resets_questions_counts_messages_and_tracks_turns() -> Result<()> {
     let tmp = tempfile::tempdir()?;
@@ -74,12 +93,15 @@ fn rollout_resets_questions_counts_messages_and_tracks_turns() -> Result<()> {
     )?;
     assert_eq!(scan().count, 0);
     writeln!(f)?;
+    let sync_started = Instant::now();
     assert_eq!(scan().status, "inProgress");
     writeln!(
         f,
         "{}",
         json!({"type":"event_msg","timestamp":"2025-01-01T00:01:00Z","payload":{"type":"task_complete","last_agent_message":"Done."}})
     )?;
+    // The writer is still open and no database or watcher event is needed.
+    assert!(rollout::active_changed(sync_started));
     assert_eq!(scan().count, 1);
     assert_eq!(scan().turn["id"], "turn");
     fs::write(&path, "malformed\n")?;
