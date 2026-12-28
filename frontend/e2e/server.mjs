@@ -282,11 +282,13 @@ export async function startFixtureServer(port = 4199) {
           {
             name: 'Demo Project',
             path: '/workspace/demo-project',
+            lastUsed: 200,
             projectOpenUrl: 'codex://project/demo',
           },
           {
             name: 'Sample Tools',
             path: '/workspace/sample-tools',
+            lastUsed: 100,
             projectOpenUrl: 'codex://project/sample',
           },
         ]);

@@ -18,6 +18,9 @@ const data = vi.hoisted(() => ({
   applyBoard: vi.fn(),
 }));
 vi.mock('./lib/board-query.ts', () => ({ useBoard: () => data }));
+vi.mock('./components/recent-projects.tsx', () => ({
+  RecentProjects: () => null,
+}));
 vi.mock('./components/task-card.tsx', () => {
   function TaskCard({ entry, onEditingChange }: TaskSurfaceProps) {
     const [editing, setEditing] = useState(false);

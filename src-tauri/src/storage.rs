@@ -544,7 +544,7 @@ impl Store {
     }
 
     pub fn update_preferences(&self, body: &Value) -> Result<Value> {
-        const KEYS: [&str; 12] = [
+        const KEYS: [&str; 13] = [
             "jab-theme",
             "jab-sound",
             "jab-card-click",
@@ -554,6 +554,7 @@ impl Store {
             "jab-sidebar-width",
             "jab-status-filter",
             "jab-collapsed-projects",
+            "jab-pinned-projects",
             "jab-collapsed-columns",
             "jab-task-preferences",
             "jab-todo-defaults",
@@ -853,6 +854,7 @@ mod tests {
         let dir = tempdir()?;
         let defaults = json!({
             "jab-runtime-indicator": "edge",
+            "jab-pinned-projects": r#"[["work","local","/workspace/demo"],["personal","local","/workspace/demo"]]"#,
             "jab-todo-defaults": r#"{"instanceId":"work","cwd":"/workspace/demo","model":"demo-large","reasoning":"high"}"#
         });
         Store::open(dir.path(), None)?.update_preferences(&json!({"changes":defaults}))?;

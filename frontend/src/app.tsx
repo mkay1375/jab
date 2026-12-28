@@ -54,6 +54,7 @@ import { Button } from './components/ui/button.tsx';
 import { SettingsDialog } from './components/settings-dialog.tsx';
 import { TodoLane } from './components/todo-lane.tsx';
 import { filterTodos } from './lib/todo-view.ts';
+import { RecentProjects } from './components/recent-projects.tsx';
 import { ProjectFinder } from './components/project-finder.tsx';
 import {
   StatusFilter,
@@ -1691,10 +1692,15 @@ export function BoardApp() {
               </div>
             </TaskFocusBoundary>
             <footer className="board-footer">
-              <span id="task-total" role="status">
+              <span id="task-total" className="sr-only" role="status">
                 {visible.length} {visible.length === 1 ? 'task' : 'tasks'}
                 {projectCount > 1 ? ` across ${projectCount} projects` : ''}
               </span>
+              <RecentProjects
+                instances={board?.instances || []}
+                groups={groups}
+                notify={notify}
+              />
               <button
                 className="history-btn"
                 id="load-more"
