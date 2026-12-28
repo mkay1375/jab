@@ -42,6 +42,12 @@ interface StatusFilterProps extends SelectionProps {
   };
   showOrphans: boolean;
   onOrphansChange: (value: boolean) => void;
+  graphFilters?: {
+    onlyLinked: boolean;
+    changeLinked: (value: boolean) => void;
+    openOnly: boolean;
+    changeOpen: (value: boolean) => void;
+  };
   today: boolean;
   onTodayChange: (today: boolean) => void;
   onReset: () => void;
@@ -199,6 +205,7 @@ export function StatusFilter({
   instance,
   onInstanceChange,
   chatOrigin,
+  graphFilters,
   today,
   onTodayChange,
   showOrphans,
@@ -222,6 +229,8 @@ export function StatusFilter({
     Number(tagIds.length > 0) +
     Number(Boolean(instance)) +
     Number(Boolean(chatOrigin?.value)) +
+    Number(graphFilters?.onlyLinked ?? false) +
+    Number(graphFilters?.openOnly ?? false) +
     Number(today || !!dates.range) +
     Number(showOrphans);
   const counts = new Map<string, number>(ids.map((id) => [id, 0]));
@@ -397,6 +406,30 @@ export function StatusFilter({
           <DateRow dates={dates} />
           {open && hasTags && <TagOptions query={query} setQuery={setQuery} />}
           <ManageButton beforeOpen={() => close()} />
+          {graphFilters && (
+            <>
+              <label className="today">
+                <span>Only linked tasks</span>
+                <input
+                  type="checkbox"
+                  checked={graphFilters.onlyLinked}
+                  onChange={(event) =>
+                    graphFilters.changeLinked(event.target.checked)
+                  }
+                />
+              </label>
+              <label className="today">
+                <span>Open column only</span>
+                <input
+                  type="checkbox"
+                  checked={graphFilters.openOnly}
+                  onChange={(event) =>
+                    graphFilters.changeOpen(event.target.checked)
+                  }
+                />
+              </label>
+            </>
+          )}
           <label className="today">
             <span>
               Hide older resolved chats

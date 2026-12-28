@@ -275,8 +275,55 @@ impl Board {
             })
             .collect())
     }
+    // A child can arrive in a later refresh or only after loading more history.
+    // Resolve private native IDs against this snapshot, never against hidden
+    // tasks, another environment or a previous home with the same profile ID.
+    fn creation_links(&self, tasks: &mut [Value]) {
+        let mut sessions = HashMap::new();
+        for (index, task) in tasks.iter().enumerate() {
+            let Ok(p) = profile(&self.profiles, &task["instanceId"]) else {
+                continue;
+            };
+            let Some(thread) = task["threadId"].as_str() else {
+                continue;
+            };
+            if task["environmentId"] != environment(p)
+                || briefing::source_key(p).is_some_and(|key| task["briefingSource"] != key)
+                || !task["attachedParentId"].is_null()
+            {
+                continue;
+            }
+            sessions.insert((text(&task["instanceId"]), thread), index);
+        }
+        let mut creators = HashMap::new();
+        for (&(instance, _), &parent) in &sessions {
+            let Some(ids) = tasks[parent]["createdThreadIds"].as_array() else {
+                continue;
+            };
+            for thread in ids.iter().filter_map(Value::as_str) {
+                if let Some(&child) = sessions.get(&(instance, thread)) {
+                    if parent != child {
+                        creators
+                            .entry(child)
+                            .and_modify(|id| {
+                                if *id != Some(parent) {
+                                    *id = None
+                                }
+                            })
+                            .or_insert(Some(parent));
+                    }
+                }
+            }
+        }
+        for (child, parent) in creators {
+            if let Some(parent) = parent {
+                tasks[child]["createdByTaskId"] = tasks[parent]["id"].clone();
+            }
+        }
+    }
     pub fn snapshot(&self) -> Result<Value> {
         let mut tasks = self.visible()?;
+        self.creation_links(&mut tasks);
         let tags = self.tags()?;
         for t in &mut tasks {
             if !t["tagIds"].is_array() {
@@ -323,6 +370,7 @@ impl Board {
             for k in [
                 "repo",
                 "threadId",
+                "createdThreadIds",
                 "revision",
                 "reply",
                 "prompt",
@@ -483,6 +531,7 @@ impl Board {
             let unnamed = fields.remove("unnamedThread") == Some(Value::Bool(true))
                 || fields.get("titlePending") == Some(&Value::Bool(true));
             for key in [
+                "createdByTaskId",
                 "todoAutoTitle",
                 "hasFirstUserMessage",
                 "hasLocalActivity",
@@ -614,6 +663,26 @@ impl Board {
                 }
             }
             patch["pullSuggestions"] = json!(suggestions);
+            // Completed creations survive partial socket pages and history
+            // retention, but belong exclusively to the originating session.
+            if let Some(previous) = t["createdThreadIds"].as_array() {
+                if ["instanceId", "threadId", "environmentId"]
+                    .iter()
+                    .all(|key| t[*key] == patch[*key])
+                    && briefing::source_key(p).is_none_or(|key| t["briefingSource"] == key)
+                {
+                    if let Some(new) = patch["createdThreadIds"].as_array() {
+                        let ids: std::collections::BTreeSet<_> = new
+                            .iter()
+                            .chain(previous)
+                            .filter_map(Value::as_str)
+                            .collect();
+                        patch["createdThreadIds"] = json!(ids);
+                    }
+                } else {
+                    t.as_object_mut().unwrap().remove("createdThreadIds");
+                }
+            }
             // Only a fresh discovery, never an instance edit, proves the source.
             if let Some(source) = briefing::source_key(p) {
                 t["briefingSource"] = source;

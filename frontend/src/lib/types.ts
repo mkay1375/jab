@@ -68,6 +68,8 @@ export interface Task {
   environmentId?: string;
   tagIds?: string[];
   attachedParentId?: string | null;
+  /** A verified create_thread relationship, separate from attached chats. */
+  createdByTaskId?: string | null;
   id: string;
   instanceId: string;
   title: string;

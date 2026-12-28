@@ -1117,3 +1117,58 @@ fn github_retries_only_failed_pulls_before_reporting_errors() -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn task_creation_resolves_only_visible_unambiguous_sessions() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true,"custom":true,"home":"/workspace/demo"});
+    let other = json!({"id":"other","enabled":true,"distro":"Sample"});
+    b.profiles = vec![p.clone(), other.clone()];
+    let at = b.since();
+    let creator = json!({"threadId":"creator","updatedAt":at-1,
+        "createdThreadIds":["child","missing","attached","creator","child"]});
+    let child = json!({"threadId":"child","updatedAt":at,"createdByTaskId":"untrusted"});
+    let attached = json!({"threadId":"attached","updatedAt":at,"attachedParentId":"demo-creator"});
+    b.merge(&p, vec![creator], &HashMap::new())?;
+    b.merge(&other, vec![child.clone()], &HashMap::new())?;
+    b.merge(&p, vec![child, attached], &HashMap::new())?;
+    let parent_id = b.find("demo-creator")?["id"].clone();
+    let child_id = b.find("demo-child")?["id"].clone();
+    let edges = |b: &Board| -> Result<Vec<(Value, Value)>> {
+        let snapshot = b.snapshot()?;
+        let rows = snapshot["tasks"].as_array().unwrap();
+        assert!(rows
+            .iter()
+            .all(|t| t.get("createdThreadIds").is_none() && t.get("threadId").is_none()));
+        Ok(rows
+            .iter()
+            .filter_map(|t| Some((t["id"].clone(), t.get("createdByTaskId")?.clone())))
+            .collect())
+    };
+    assert!(edges(&b)?.is_empty());
+    b.load_more_history()?;
+    assert_eq!(edges(&b)?, vec![(child_id.clone(), parent_id.clone())]);
+
+    // A partial page can add another child without losing previous creations.
+    b.merge(
+        &p,
+        vec![json!({"threadId":"creator","updatedAt":at,"createdThreadIds":["next"]})],
+        &HashMap::new(),
+    )?;
+    assert_eq!(edges(&b)?, vec![(child_id.clone(), parent_id.clone())]);
+    b.profiles[0]["enabled"] = json!(false);
+    assert!(edges(&b)?.is_empty());
+    b.profiles[0] = p.clone();
+    b.profiles[0]["home"] = json!("/workspace/new");
+    assert!(edges(&b)?.is_empty());
+    b.profiles[0] = p.clone();
+
+    let conflict = json!({"threadId":"other-creator","updatedAt":at,"createdThreadIds":["child"],"codexGenerated":true});
+    b.settings.show_generated = true;
+    b.merge(&p, vec![conflict], &HashMap::new())?;
+    assert!(edges(&b)?.is_empty());
+    b.settings.show_generated = false;
+    assert_eq!(edges(&b)?, vec![(child_id, parent_id)]);
+    Ok(())
+}

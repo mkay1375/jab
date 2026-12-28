@@ -4,7 +4,7 @@ import { Button } from './ui/button.tsx';
 import { request, post } from '../lib/api.ts';
 import { instanceLabel as label, readProjects } from '../lib/projects.ts';
 import { useNativeDialog } from '../lib/native-dialog.ts';
-import type { Instance } from '../lib/types.ts';
+import type { Instance, TaskEntry } from '../lib/types.ts';
 
 const loadingProjects = 'Loading projects…';
 
@@ -26,6 +26,10 @@ function compareProjects(a: SavedProject, b: SavedProject) {
   );
 }
 interface ProjectFinderProps {
+  graph?: {
+    groups: { key: string; name: string; entries: TaskEntry[] }[];
+    choose: (key: string) => void;
+  };
   instances: Instance[];
   open: boolean;
   onClose: () => void;
@@ -33,6 +37,7 @@ interface ProjectFinderProps {
 }
 
 export function ProjectFinder({
+  graph,
   instances,
   open,
   onClose,
@@ -63,7 +68,13 @@ export function ProjectFinder({
           .includes(term),
       ),
   );
-  const active = found.length ? Math.min(selected, found.length - 1) : 0;
+  const matches = graph?.groups.filter(({ name, key }) =>
+    terms.every((term) =>
+      (name + ' ' + key).toLocaleLowerCase().includes(term),
+    ),
+  );
+  const count = matches?.length ?? found.length;
+  const active = count ? Math.min(selected, count - 1) : 0;
   async function load() {
     const run = ++sequence.current;
     controllers.current.forEach((controller) => controller.abort());
@@ -135,7 +146,8 @@ export function ProjectFinder({
       setQuery('');
       setScope('');
       input.current?.focus();
-      void load();
+      setSelected(0);
+      if (!graph) void load();
     } else {
       ++sequence.current;
       controllers.current.forEach((controller) => controller.abort());
@@ -207,7 +219,9 @@ export function ProjectFinder({
       </div>
       <div className="project-finder-body">
         <p id="project-finder-description">
-          Find Codex projects and saved workspaces across enabled instances.
+          {graph
+            ? 'Choose a project to explore its tasks in the graph.'
+            : 'Find Codex projects and saved workspaces across enabled instances.'}
         </p>
         <label className="project-finder-search">
           <Icon name="search" />
@@ -220,7 +234,7 @@ export function ProjectFinder({
             aria-autocomplete="list"
             aria-controls="project-results"
             aria-activedescendant={
-              found.length ? `saved-project-${active}` : undefined
+              count ? `saved-project-${active}` : undefined
             }
             placeholder="Search by project name or folder…"
             autoComplete="off"
@@ -232,11 +246,10 @@ export function ProjectFinder({
             onKeyDown={(event) => {
               if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                 event.preventDefault();
-                if (found.length)
+                if (count)
                   setSelected(
-                    (active +
-                      (event.key === 'ArrowDown' ? 1 : found.length - 1)) %
-                      found.length,
+                    (active + (event.key === 'ArrowDown' ? 1 : count - 1)) %
+                      count,
                   );
               } else if (event.key === 'Enter') {
                 event.preventDefault();
@@ -247,71 +260,105 @@ export function ProjectFinder({
         </label>
         <div className="project-finder-scope">
           <span id="project-count" role="status">
-            {found.length} {found.length === 1 ? 'project' : 'projects'}
+            {count} {count === 1 ? 'project' : 'projects'}
           </span>
-          <select
-            id="project-instance"
-            aria-label="Codex instance"
-            value={scope}
-            onChange={(event) => {
-              setScope(event.target.value);
-              setSelected(0);
-            }}
-          >
-            <option value="">All instances</option>
-            {enabled.map((instance) => (
-              <option value={instance.id} key={instance.id}>
-                {label(instance)}
-              </option>
-            ))}
-          </select>
-          <Button id="refresh-projects" onClick={() => void load()}>
-            Refresh
-          </Button>
+          {!graph && (
+            <>
+              <select
+                id="project-instance"
+                aria-label="Codex instance"
+                value={scope}
+                onChange={(event) => {
+                  setScope(event.target.value);
+                  setSelected(0);
+                }}
+              >
+                <option value="">All instances</option>
+                {enabled.map((instance) => (
+                  <option value={instance.id} key={instance.id}>
+                    {label(instance)}
+                  </option>
+                ))}
+              </select>
+              <Button id="refresh-projects" onClick={() => void load()}>
+                Refresh
+              </Button>
+            </>
+          )}
         </div>
-        <p id="project-status" role="status">
+        <p hidden={!!graph} id="project-status" role="status">
           {status}
         </p>
       </div>
       <div id="project-results" role="listbox" aria-label="Codex projects">
-        {found.map((project, index) => (
-          <a
-            key={`${project.instanceId}:${project.path}`}
-            id={`saved-project-${index}`}
-            className={`saved-project${index === active ? ' selected' : ''}`}
-            role="option"
-            aria-selected={index === active}
-            href={
-              project.terminal
-                ? undefined
-                : `/open-codex#${new URLSearchParams({ chat: project.projectOpenUrl })}`
-            }
-            target="_blank"
-            rel="noopener noreferrer"
-            title={
-              project.terminal
-                ? 'Open terminal in ' + project.path
-                : `New conversation in ${project.name} · ${project.instanceName} · ${project.path}`
-            }
-            aria-busy={busy === project.projectOpenUrl || undefined}
-            onClick={(event) => void openProject(event, project)}
-          >
-            <Icon name="folder" />
-            <span className="saved-project-text">
-              <strong>{project.name}</strong>
-              <small>{project.path}</small>
-            </span>
-            <span className="saved-project-instance">
-              {project.instanceName}
-            </span>
-            <Icon name="open" />
-          </a>
-        ))}
-        {!found.length && status !== loadingProjects && (
+        {graph && matches
+          ? matches.map((group, index) => (
+              <button
+                key={group.key}
+                type="button"
+                id={`saved-project-${index}`}
+                className={`saved-project${index === active ? ' selected' : ''}`}
+                role="option"
+                aria-selected={index === active}
+                onClick={() => {
+                  graph.choose(group.key);
+                  onClose();
+                }}
+              >
+                <Icon name="folder" />
+                <span className="saved-project-text">
+                  <strong>{group.name}</strong>
+                  <small>
+                    {group.entries[0].task.projectFolder ||
+                      group.entries[0].task.cwd}
+                  </small>
+                </span>
+                <span className="saved-project-instance">
+                  {group.entries.length}{' '}
+                  {group.entries.length === 1 ? 'task' : 'tasks'}
+                </span>
+              </button>
+            ))
+          : found.map((project, index) => (
+              <a
+                key={`${project.instanceId}:${project.path}`}
+                id={`saved-project-${index}`}
+                className={`saved-project${index === active ? ' selected' : ''}`}
+                role="option"
+                aria-selected={index === active}
+                href={
+                  project.terminal
+                    ? undefined
+                    : `/open-codex#${new URLSearchParams({ chat: project.projectOpenUrl })}`
+                }
+                target="_blank"
+                rel="noopener noreferrer"
+                title={
+                  project.terminal
+                    ? 'Open terminal in ' + project.path
+                    : `New conversation in ${project.name} · ${project.instanceName} · ${project.path}`
+                }
+                aria-busy={busy === project.projectOpenUrl || undefined}
+                onClick={(event) => void openProject(event, project)}
+              >
+                <Icon name="folder" />
+                <span className="saved-project-text">
+                  <strong>{project.name}</strong>
+                  <small>{project.path}</small>
+                </span>
+                <span className="saved-project-instance">
+                  {project.instanceName}
+                </span>
+                <Icon name="open" />
+              </a>
+            ))}
+        {!count && (graph || status !== loadingProjects) && (
           <p className="project-finder-empty">
-            {projects.length
-              ? 'No matching projects. Try another name, folder, or instance.'
-              : 'No projects available. Add a project in Codex, then refresh.'}
+            {graph
+              ? 'No matching projects.'
+              : projects.length
+                ? 'No matching projects. Try another name, folder, or instance.'
+                : 'No projects available. Add a project in Codex, then refresh.'}
           </p>
         )}
       </div>
