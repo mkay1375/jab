@@ -1,6 +1,22 @@
 import { useQueries } from '@tanstack/react-query';
-import { Check, GripVertical, MoreHorizontal, Search } from 'lucide-react';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  Check,
+  GripVertical,
+  MoreHorizontal,
+  Eye,
+  EyeOff,
+  Pin,
+  Search,
+  X,
+} from 'lucide-react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
+import { measureLayout } from '../lib/layout-motion.ts';
 import { preferenceStorage } from '../../../public/preferences.js';
 import {
   compareProjects,
@@ -19,10 +35,15 @@ import {
 import './recent-projects.css';
 
 const preference = 'jab-pinned-projects';
+const foldedKey = 'jab-hide-projects';
+
 interface Props {
   instances: Instance[];
   groups: { key: string }[];
-  notify: (message: string) => void;
+  notify: (message: string, undo?: () => void) => void;
+  closed: Pins;
+  saveClosed: (next: Pins) => void;
+  dismissUndo: (undo: () => void) => void;
 }
 
 function useCatalog(instances: Instance[], groups: Props['groups']) {
@@ -80,12 +101,16 @@ function ProjectName({ project }: { project: Project }) {
 function PinList({
   projects,
   pins,
+  closed,
+  restore,
   save,
   loading,
   failed,
 }: {
   projects: Project[];
   pins: Pins;
+  closed: Pins;
+  restore: (keys: string[]) => void;
   save: (pins: Pins) => void;
   loading: boolean;
   failed: boolean;
@@ -101,7 +126,18 @@ function PinList({
         .includes(term),
     ),
   );
-  const pinned = matches.filter((p) => pins.has(p.key));
+  const active = matches.filter((p) => !closed.has(p.key));
+  const hidden = matches.filter((p) => closed.has(p.key));
+  const pinned = active.filter((p) => pins.has(p.key));
+
+  function reopen(items: Project[]) {
+    if (!matchMedia('(pointer:coarse)').matches)
+      field.current?.focus({ preventScroll: true });
+    restore(items.map((p) => p.key));
+    announce(
+      items.length === 1 ? items[0].label + ' restored' : 'Shortcuts restored',
+    );
+  }
 
   function toggle(project: Project) {
     const next = new Map(pins);
@@ -125,11 +161,11 @@ function PinList({
       side="top"
       align="end"
       className="pin-menu"
-      aria-label="Pin projects"
+      aria-label="Project shortcuts"
       initialFocus={(type) => (type === 'touch' ? true : field.current)}
     >
       <div className="pin-heading">
-        <h2>Pin projects</h2>
+        <h2>Project shortcuts</h2>
         <PopoverClose className="pin-done">Done</PopoverClose>
       </div>
       <label className="pin-search">
@@ -145,13 +181,14 @@ function PinList({
             if (event.nativeEvent.isComposing) return;
             if (event.key === 'Enter' && matches.length) {
               event.preventDefault();
-              toggle(matches[0]);
+              if (hidden.length) reopen([hidden[0]]);
+              else toggle(active[0]);
             }
             if (event.key === 'ArrowDown') {
               event.preventDefault();
               event.currentTarget
                 .closest('.pin-menu')
-                ?.querySelector<HTMLElement>('.pin-choice')
+                ?.querySelector<HTMLElement>('.reopen-project, .pin-choice')
                 ?.focus();
             }
           }}
@@ -164,7 +201,39 @@ function PinList({
         <p className="pin-message">Some projects could not be refreshed.</p>
       )}
       <div className="pin-list" key={query}>
-        {matches.map((project, index) => {
+        {hidden.length > 0 && (
+          <>
+            <div className="shortcut-section">
+              Closed
+              {hidden.length > 1 && !terms.length && (
+                <button className="pin-done" onClick={() => reopen(hidden)}>
+                  Restore all
+                </button>
+              )}
+            </div>
+            {hidden.map((project) => (
+              <button
+                key={project.key}
+                className="reopen-project"
+                aria-label={'Restore ' + project.label}
+                title={
+                  pins.has(project.key)
+                    ? 'Restore to pinned projects'
+                    : 'Restore to recent projects'
+                }
+                onClick={() => reopen([project])}
+              >
+                <ProjectName project={project} />
+                {pins.has(project.key) && <Pin size={12} aria-label="Pinned" />}
+                <span>Restore</span>
+              </button>
+            ))}
+          </>
+        )}
+        {active.length > 0 && (
+          <div className="shortcut-section">Pin projects</div>
+        )}
+        {active.map((project, index) => {
           const checked = pins.has(project.key);
           return (
             <div key={project.key} className="pin-row">
@@ -283,8 +352,15 @@ function PinGrip({
 }
 
 function navigate(event: KeyboardEvent<HTMLDivElement>) {
-  const items = [...event.currentTarget.querySelectorAll('button')];
-  const index = items.indexOf(event.target as HTMLButtonElement);
+  const button = event.target as HTMLButtonElement;
+  const items = [
+    ...event.currentTarget.querySelectorAll<HTMLButtonElement>(
+      button.classList.contains('shortcut-close')
+        ? '.shortcut-close'
+        : '.shortcut-open',
+    ),
+  ];
+  const index = items.indexOf(button);
   if (index < 0) return;
   const next = {
     ArrowLeft: index - 1,
@@ -294,36 +370,160 @@ function navigate(event: KeyboardEvent<HTMLDivElement>) {
   }[event.key];
   if (next === undefined) return;
   event.preventDefault();
-  items[next]?.focus();
+  items[next]?.focus({ preventScroll: true });
 }
 
-export function RecentProjects({ instances, groups, notify }: Props) {
+export function RecentProjects({
+  instances,
+  groups,
+  notify,
+  closed,
+  saveClosed,
+  dismissUndo,
+}: Props) {
   const { catalog, loading, failed, refresh } = useCatalog(instances, groups);
   const [pins, setPins] = useState(() =>
     parsePins(preferenceStorage.getItem(preference)),
   );
   const [open, setOpen] = useState(false);
+  const [folded, setFolded] = useState(
+    () => preferenceStorage.getItem(foldedKey) === 'true',
+  );
   const scroller = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const pendingUndo = useRef<(() => void) | null>(null);
+  const playMotion = useRef<(() => void) | undefined>(undefined);
   const opening = useRef(new Set<string>());
   const byKey = new Map(catalog.map((p) => [p.key, p]));
   const projects = [
     ...[...pins.keys()].flatMap((key) => byKey.get(key) ?? []),
     ...catalog.filter((p) => !pins.has(p.key)),
   ];
-  const shortcuts = projects.filter((p) => pins.has(p.key) || p.lastUsed > 0);
+  const eligible = projects.filter((p) => pins.has(p.key) || p.lastUsed > 0);
+  const shortcuts = eligible.filter((p) => !closed.has(p.key));
 
-  function save(next: Pins) {
+  function prepareMotion(restoring: string[] = []) {
+    const row = scroller.current;
+    if (!row || row.closest('[inert]')) return;
+    const move = measureLayout(
+      row.querySelectorAll<HTMLElement>('.recent-project'),
+    );
+    if (!move) return;
+    playMotion.current = () => {
+      move();
+      for (const button of row.querySelectorAll<HTMLButtonElement>(
+        '.shortcut-open',
+      )) {
+        if (!restoring.includes(button.dataset.key!)) continue;
+        button.parentElement?.animate(
+          [
+            { opacity: 0, transform: 'scale(.94)' },
+            { opacity: 1, transform: 'none' },
+          ],
+          { duration: 165, delay: 65, fill: 'backwards', easing: 'ease-out' },
+        );
+      }
+    };
+  }
+
+  useLayoutEffect(() => {
+    playMotion.current?.();
+    playMotion.current = undefined;
+  }, [closed]);
+
+  function persist(write: () => void) {
     try {
-      preferenceStorage.setItem(preference, JSON.stringify([...next.values()]));
-      setPins(next);
-      if (scroller.current) scroller.current.scrollLeft = 0;
+      write();
+      return true;
     } catch (error) {
       notify(
         error instanceof Error
           ? error.message
-          : 'Could not save pinned projects.',
+          : 'Could not save project shortcuts.',
       );
+      return false;
     }
+  }
+
+  function reveal(target: HTMLElement) {
+    const row = scroller.current;
+    const chip = target.closest<HTMLElement>('.recent-project');
+    if (!row || !chip) return;
+    const bounds = row.getBoundingClientRect();
+    // Measure the destination, even while the neighboring shortcuts are sliding.
+    const left = chip.offsetLeft - row.scrollLeft;
+    if (left < 8) row.scrollLeft += left - 8;
+    else if (left + chip.clientWidth > bounds.width - 8)
+      row.scrollLeft += left + chip.clientWidth - bounds.width + 8;
+  }
+
+  function restore(keys: string[], undo = false) {
+    if (pendingUndo.current) dismissUndo(pendingUndo.current);
+    pendingUndo.current = null;
+    // Undo may run after switching to Graph and back. Keep later restorations.
+    const next = undo
+      ? parsePins(preferenceStorage.getItem('jab-closed-projects'))
+      : new Map(closed);
+    for (const key of keys) next.delete(key);
+    if (!persist(() => saveClosed(next))) return;
+    if (!scroller.current) return;
+    prepareMotion(keys);
+    requestAnimationFrame(() => {
+      const restored = Array.from(
+        scroller.current?.querySelectorAll<HTMLButtonElement>(
+          '.shortcut-open',
+        ) || [],
+      ).find((node) => keys.includes(node.dataset.key!));
+      if (restored) reveal(restored);
+      if (undo)
+        (restored && !restored.closest('[inert]')
+          ? restored
+          : toggle.current
+        )?.focus({
+          preventScroll: true,
+        });
+    });
+  }
+
+  function dismiss(project: Project, index: number, focusClose: boolean) {
+    const nextClosed = new Map(closed).set(project.key, project.identity);
+    if (!persist(() => saveClosed(nextClosed))) return;
+    prepareMotion();
+    pendingUndo.current = () => restore([project.key], true);
+    notify(
+      project.label.length > 30
+        ? 'Project shortcut closed'
+        : project.label + ' shortcut closed',
+      pendingUndo.current,
+    );
+    requestAnimationFrame(() => {
+      const buttons = scroller.current?.querySelectorAll<HTMLButtonElement>(
+        focusClose ? '.shortcut-close' : '.shortcut-open',
+      );
+      const next =
+        buttons?.[index] ??
+        buttons?.[index - 1] ??
+        scroller.current?.querySelector<HTMLButtonElement>(
+          '.restore-projects',
+        ) ??
+        more.current;
+      next?.focus({ preventScroll: true });
+    });
+  }
+
+  function save(next: Pins) {
+    if (
+      !persist(() =>
+        preferenceStorage.setItem(
+          preference,
+          JSON.stringify([...next.values()]),
+        ),
+      )
+    )
+      return;
+    setPins(next);
+    if (scroller.current) scroller.current.scrollLeft = 0;
   }
   async function launch(project: SavedProject) {
     if (opening.current.has(project.key)) return;
@@ -363,52 +563,125 @@ export function RecentProjects({ instances, groups, notify }: Props) {
   }, []);
   return (
     <>
-      <span id="project-shortcuts-label">Recent / Pinned Projects:</span>
+      <button
+        ref={toggle}
+        id="project-shortcuts-label"
+        aria-expanded={!folded}
+        aria-controls="project-shortcuts"
+        title={folded ? 'Show project shortcuts' : 'Hide project shortcuts'}
+        onClick={() => {
+          setOpen(false);
+          if (
+            persist(() => preferenceStorage.setItem(foldedKey, String(!folded)))
+          )
+            setFolded(!folded);
+        }}
+      >
+        {folded ? (
+          <Eye size={18} strokeWidth={1.75} aria-hidden="true" />
+        ) : (
+          <EyeOff size={18} strokeWidth={1.75} aria-hidden="true" />
+        )}
+        <span>
+          <span className="shortcut-prefix">Recent / Pinned </span>Projects
+        </span>
+      </button>
       <nav
+        id="project-shortcuts"
+        aria-hidden={folded}
+        inert={folded}
         className="footer-projects"
         aria-labelledby="project-shortcuts-label"
       >
-        <div className="recent-scroll" ref={scroller} onKeyDown={navigate}>
+        <div
+          className="recent-scroll"
+          ref={scroller}
+          onKeyDown={navigate}
+          onFocus={(event) => {
+            if (event.target.matches(':focus-visible')) reveal(event.target);
+          }}
+        >
           <div className="recent-items">
-            {shortcuts.map((project) => {
+            {shortcuts.map((project, index) => {
               const pinned = pins.has(project.key);
               const action = project.projectOpenUrl
                 ? 'Open ' + project.label + ' in Codex'
                 : 'Open terminal in ' + project.label;
               return (
-                <button
+                <div
                   key={project.key}
                   className="recent-project"
                   data-pinned={pinned}
-                  aria-label={action}
-                  aria-description={
-                    pinned ? 'Pinned project' : 'Recent project'
-                  }
-                  title={project.instanceName + ' · ' + project.path}
-                  onClick={() => void launch(project)}
                 >
-                  <ProjectName project={project} />
-                </button>
+                  <button
+                    className="shortcut-open"
+                    data-key={project.key}
+                    aria-label={action}
+                    aria-description={
+                      pinned ? 'Pinned project' : 'Recent project'
+                    }
+                    aria-keyshortcuts="Delete Backspace"
+                    title={project.instanceName + ' · ' + project.path}
+                    onClick={() => void launch(project)}
+                    onKeyDown={(event) => {
+                      if (event.key !== 'Delete' && event.key !== 'Backspace')
+                        return;
+                      event.preventDefault();
+                      if (!event.repeat) dismiss(project, index, false);
+                    }}
+                  >
+                    <ProjectName project={project} />
+                  </button>
+                  <button
+                    className="shortcut-close"
+                    title={'Close ' + project.label + ' shortcut'}
+                    aria-label={'Close ' + project.label + ' shortcut'}
+                    onClick={() => dismiss(project, index, true)}
+                  >
+                    <X size={13} strokeWidth={2} aria-hidden="true" />
+                  </button>
+                </div>
               );
             })}
-            {!shortcuts.length && (
-              <span>
-                {loading ? 'Loading projects…' : 'No recent projects'}
-              </span>
-            )}
+            {!shortcuts.length &&
+              (loading ? (
+                <span>Loading projects…</span>
+              ) : eligible.length ? (
+                <button
+                  className="restore-projects"
+                  onClick={() =>
+                    restore(
+                      eligible.map((p) => p.key),
+                      true,
+                    )
+                  }
+                >
+                  Restore all shortcuts
+                </button>
+              ) : (
+                <span>No recent projects</span>
+              ))}
           </div>
         </div>
         <Popover
           open={open}
-          onOpenChange={(next) => {
+          onOpenChange={(next, details) => {
+            // WebKit can scroll to the document end when it removes a focused input.
+            if (!next && details.reason === 'escape-key')
+              more.current?.focus({ preventScroll: true });
             setOpen(next);
-            if (next) refresh();
+            if (next) {
+              if (pendingUndo.current) dismissUndo(pendingUndo.current);
+              pendingUndo.current = null;
+              refresh();
+            }
           }}
         >
           <PopoverTrigger
+            ref={more}
             className="icon-btn project-more"
-            aria-label="Manage pinned projects"
-            title="Pin or reorder projects"
+            aria-label="Manage project shortcuts"
+            title="Pin, reorder or restore projects"
           >
             <MoreHorizontal size={18} aria-hidden="true" />
           </PopoverTrigger>
@@ -416,6 +689,8 @@ export function RecentProjects({ instances, groups, notify }: Props) {
             <PinList
               projects={projects}
               pins={pins}
+              closed={closed}
+              restore={restore}
               save={save}
               loading={loading}
               failed={failed}

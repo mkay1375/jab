@@ -61,6 +61,7 @@ import { Button } from './components/ui/button.tsx';
 import { SettingsDialog } from './components/settings-dialog.tsx';
 import { TodoLane } from './components/todo-lane.tsx';
 import { filterTodos } from './lib/todo-view.ts';
+import { parsePins } from './lib/project-pins.ts';
 import { RecentProjects } from './components/recent-projects.tsx';
 import { ProjectFinder } from './components/project-finder.tsx';
 import {
@@ -342,6 +343,10 @@ export function BoardApp() {
   const projects = useProjectCollapse();
   const statusFilter = useStatusFilterState();
   const tags = useTagControls(board, applyBoard);
+  // Keep the board's Undo live across Graph, which unmounts the shortcuts.
+  const [closedProjects, setClosedProjects] = useState(() =>
+    parsePins(preferenceStorage.getItem('jab-closed-projects')),
+  );
   const [selectedProject, setSelectedProject] = useState('');
   const [instance, setInstance] = useState('');
   const [origin, setOrigin] = useState('');
@@ -1953,6 +1958,19 @@ export function BoardApp() {
                 )}
               {!graphActive && (
                 <RecentProjects
+                  closed={closedProjects}
+                  saveClosed={(next) => {
+                    preferenceStorage.setItem(
+                      'jab-closed-projects',
+                      JSON.stringify([...next.values()]),
+                    );
+                    setClosedProjects(next);
+                  }}
+                  dismissUndo={(undo) =>
+                    setToast((current) =>
+                      current?.undo === undo ? null : current,
+                    )
+                  }
                   instances={board?.instances || []}
                   groups={groups}
                   notify={notify}
