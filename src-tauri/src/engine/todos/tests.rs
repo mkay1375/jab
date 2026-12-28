@@ -660,11 +660,11 @@ fn loading_history_before_or_after_promotion_keeps_the_linked_task_open() -> Res
         let mut b = e.lock();
         let earlier = b.since() - 86400;
         if load_first {
-            b.load_more_history()?;
+            b.load_more_history(None)?;
         }
         b.merge(&b.profiles[0],vec![json!({"threadId":THREAD,"title":"Previous chat","updatedAt":earlier,"userMessageCount":1})],&HashMap::new())?;
         if !load_first {
-            b.load_more_history()?;
+            b.load_more_history(None)?;
         }
         assert_eq!(b.task_column(&b.find(ID)?), "open");
     }

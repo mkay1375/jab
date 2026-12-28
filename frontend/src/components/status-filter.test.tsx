@@ -7,6 +7,7 @@ import {
   StatusFilterChips,
   StatusNoResults,
 } from './status-filter.tsx';
+import { useDateFilter } from '../lib/date-filter.ts';
 import { TagContext, useTags } from '../lib/task-tags.ts';
 import type { TaskEntry } from '../lib/types.ts';
 
@@ -45,6 +46,14 @@ function Harness({
   initial?: string[] | null;
   snapshot?: TaskEntry[];
 }) {
+  const dates = useDateFilter(
+    0,
+    { historySince: 0 },
+    {
+      load: async () => {},
+      busy: false,
+    },
+  );
   const [statuses, setStatuses] = useState(initial);
   const [today, setToday] = useState(false);
   const [instance, setInstance] = useState('');
@@ -54,6 +63,8 @@ function Harness({
   return (
     <>
       <StatusFilter
+        dates={dates}
+        dateEntries={snapshot}
         entries={snapshot}
         visibleCount={visibleCount}
         statuses={statuses}
@@ -74,6 +85,7 @@ function Harness({
         }}
       />
       <StatusFilterChips
+        dates={dates}
         statuses={statuses}
         visibleCount={visibleCount}
         onChange={setStatuses}
@@ -257,55 +269,68 @@ it('counts each filter group once and resets status, instance, and today togethe
   expect(el('status-panel').hidden).toBe(false);
 });
 
-it('keeps tag counts independent of the selected tags and restores keyboard focus after removing a chip', async () => {
-  const tags = [
-    { id: 'api', name: 'API', color: 'Teal' },
-    { id: 'bug', name: 'Bug', color: 'Red' },
-  ];
-  const tagEntries = [
-    { ...entries[0], task: { ...entries[0].task, tagIds: ['api', 'bug'] } },
-    { ...entries[1], task: { ...entries[1].task, tagIds: ['bug'] } },
-    entries[2],
-  ];
-  function TaggedHarness() {
-    const defaults = useTags();
-    const [tagIds, setTags] = useState(['api', 'bug']);
-    return (
-      <TagContext.Provider
-        value={{
-          ...defaults,
-          tags,
-          tagEntries,
-          tagIds,
-          chooseTag: (id) => setTags(tagIds.filter((value) => value !== id)),
-        }}
-      >
-        <Harness />
-      </TagContext.Provider>
-    );
-  }
-  await act(() => root.render(<TaggedHarness />));
-  await click('status-trigger');
-  expect(el('status-trigger').getAttribute('aria-label')).toBe(
-    'Filters, 1 active',
-  );
-  expect(
-    Array.from(
-      container.querySelectorAll('.filter-tags .option-count'),
-      (node) => node.textContent,
-    ),
-  ).toEqual(['1', '2', '1']);
-  await click('done-status');
-  for (const id of ['api', 'bug']) {
-    await act(() =>
-      container
-        .querySelector<HTMLButtonElement>(`[data-remove-tag="${id}"]`)!
-        .click(),
-    );
-    if (id === 'api')
-      expect(document.activeElement?.getAttribute('data-remove-tag')).toBe(
-        'bug',
+it.each([false, true])(
+  'keeps independent tag counts and restores focus after removing chips with an active date filter set to %s',
+  async (withDate) => {
+    const tags = [
+      { id: 'api', name: 'API', color: 'Teal' },
+      { id: 'bug', name: 'Bug', color: 'Red' },
+    ];
+    const tagEntries = [
+      { ...entries[0], task: { ...entries[0].task, tagIds: ['api', 'bug'] } },
+      { ...entries[1], task: { ...entries[1].task, tagIds: ['bug'] } },
+      entries[2],
+    ];
+    function TaggedHarness() {
+      const defaults = useTags();
+      const [tagIds, setTags] = useState(['api', 'bug']);
+      return (
+        <TagContext.Provider
+          value={{
+            ...defaults,
+            tags,
+            tagEntries,
+            tagIds,
+            chooseTag: (id) => setTags(tagIds.filter((value) => value !== id)),
+          }}
+        >
+          <Harness />
+        </TagContext.Provider>
       );
-  }
-  expect(document.activeElement?.id).toBe('status-trigger');
-});
+    }
+    await act(() => root.render(<TaggedHarness />));
+    await click('status-trigger');
+    expect(el('status-trigger').getAttribute('aria-label')).toBe(
+      'Filters, 1 active',
+    );
+    expect(
+      Array.from(
+        container.querySelectorAll('.filter-tags .option-count'),
+        (node) => node.textContent,
+      ),
+    ).toEqual(['1', '2', '1']);
+    if (withDate) {
+      await click('date-row');
+      await act(() =>
+        container
+          .querySelector<HTMLButtonElement>('.preset-dates button')!
+          .click(),
+      );
+    }
+    await click('done-status');
+    for (const id of ['api', 'bug']) {
+      await act(() =>
+        container
+          .querySelector<HTMLButtonElement>(`[data-remove-tag="${id}"]`)!
+          .click(),
+      );
+      if (id === 'api')
+        expect(document.activeElement?.getAttribute('data-remove-tag')).toBe(
+          'bug',
+        );
+    }
+    expect(document.activeElement?.id).toBe(
+      withDate ? 'edit-dates' : 'status-trigger',
+    );
+  },
+);
