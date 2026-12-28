@@ -76,14 +76,18 @@ impl Archive {
     pub fn baseline(&self) -> Option<i64> {
         self.memory["last"]["at"].as_i64()
     }
-    fn prior(&self, plan: &Plan) -> &Value {
-        if !plan.advance {
-            return &Value::Null;
-        }
-        if plan.replace.is_some() {
+    pub(super) fn checkpoint(&self, replace: Option<i64>) -> &Value {
+        if replace.is_some() {
             &self.memory["before"]
         } else {
             &self.memory["last"]
+        }
+    }
+    fn prior(&self, plan: &Plan) -> &Value {
+        if plan.advance {
+            self.checkpoint(plan.replace)
+        } else {
+            &Value::Null
         }
     }
     pub fn previous_states(&self, plan: &Plan) -> &Value {

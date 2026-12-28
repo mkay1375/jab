@@ -1,7 +1,7 @@
 //! Evidence for on-demand briefings. Keep board decisions separate from
 //! timestamps describing activity in the linked Codex thread or GitHub.
 use super::*;
-use crate::briefing::{Settings as BriefingSettings, Window};
+use crate::briefing::{Comparison, Settings as BriefingSettings, Window};
 use std::{
     cmp::Reverse,
     collections::hash_map::DefaultHasher,
@@ -154,7 +154,7 @@ fn period_item(
     let request_checkpoint = previous;
     // A recap can use the age of a matching request, but task activity
     // must come only from the dates in the recap.
-    let previous = if window.compare {
+    let previous = if window.compare != Comparison::Dates {
         previous
     } else {
         &Value::Null
@@ -204,13 +204,16 @@ fn period_item(
         .and_then(|e| e["at"].as_i64())
         .filter(|at| range.contains(at));
     let at = merge_at.or(manual);
+    let incremental = window.compare == Comparison::Incremental;
+    let signature_changed = previous.is_object() && previous["signature"] != current["signature"];
     let changed = at.is_some()
         || !recent_events.is_empty()
-        || if previous.is_object() {
-            previous["signature"] != current["signature"]
-        } else {
-            range.contains(&updated)
-        };
+        || signature_changed
+        || ((!incremental || !previous.is_object()) && range.contains(&updated))
+        || (!incremental
+            && previous["editObservedAt"]
+                .as_i64()
+                .is_some_and(|t| range.contains(&t)));
     // A task edited after a past window has no reliable lane or request status
     // for that period. Keep dated activity, including a later reopened merge,
     // without borrowing the current task's evidence.
@@ -243,7 +246,15 @@ fn period_item(
         .into_iter()
         .flatten()
         .any(|at| range.contains(&at));
-    if activity_only && !reopened && !newly_resolved && !dated_activity {
+    // Board placement and the underlying turn can differ. Auto-resolution
+    // must not hide a still-running turn on subsequent snapshots.
+    let running = !newer
+        && !window.historical
+        && matches!(
+            text(&task["codexStatus"]),
+            "Codex running" | "Last recorded turn is in progress"
+        );
+    if activity_only && !running && !reopened && !newly_resolved && !dated_activity {
         return None;
     }
     let status = if activity_only {
@@ -275,7 +286,7 @@ fn period_item(
         .as_i64()
         .filter(|&at| same_request && at <= window.to)
         .unwrap_or(updated);
-    let request_new = if window.compare {
+    let request_new = if incremental {
         changed && !same_request
     } else {
         range.contains(&request_at)
@@ -285,14 +296,6 @@ fn period_item(
     } else {
         &task["title"]
     };
-    // Board placement and the underlying turn can differ, especially for
-    // auto-resolved generated tasks. A past report has no live running tasks.
-    let running = !newer
-        && !window.historical
-        && matches!(
-            text(&task["codexStatus"]),
-            "Codex running" | "Last recorded turn is in progress"
-        );
     let mut item = json!({
         "id":task["id"], "title":clipped(title,240), "state":status,
         "lane":if newer { "unknown" } else { lane }, "running":running,
@@ -394,6 +397,15 @@ impl Board {
                 continue;
             };
             if !window.historical {
+                // Remember an observed edit separately from the chat's real
+                // update time so repeated full windows keep the same activity.
+                if window.compare != Comparison::Dates && previous[id].is_object() {
+                    if previous[id]["signature"] != current["signature"] {
+                        current["editObservedAt"] = json!(window.to);
+                    } else if previous[id]["editObservedAt"].is_number() {
+                        current["editObservedAt"] = previous[id]["editObservedAt"].clone();
+                    }
+                }
                 current["activityAt"] = item["updatedAt"].clone();
                 current["requestAt"] = item["requestAt"].clone();
                 states[id] = current;
@@ -431,20 +443,19 @@ impl Board {
                 changed,
                 item["updatedAt"].as_i64(),
             ));
-            let context = !window.historical
-                && item["lane"] != "unknown"
-                && (changed || window.earlier && item["held"] == false);
+            let live = !window.historical && item["lane"] != "unknown";
+            let context = live && (changed || window.earlier && item["held"] == false);
             let note = (context && settings.notes && task["note"].is_string())
                 .then(|| clipped(&task["note"], 600));
             let read_chat = if settings.context {
-                matches!(lane, "open" | "resolved")
-                    && (changed || attention == 2 || item["running"] == true)
+                live && matches!(lane, "open" | "resolved")
+                    && (changed || window.earlier && attention == 2 || item["running"] == true)
             } else {
-                settings.chats && lane == "open" && item["state"] != "Activity recorded"
+                context && settings.chats && lane == "open" && item["state"] != "Activity recorded"
             };
             let thread = task["threadId"]
                 .as_str()
-                .filter(|_| context && read_chat)
+                .filter(|_| read_chat)
                 .map(str::to_owned);
             rows.push((priority, item, source, thread, note));
         }
@@ -674,7 +685,7 @@ mod tests {
             to: now(),
             earlier: true,
             historical: false,
-            compare: true,
+            compare: Comparison::Incremental,
         }
     }
 
@@ -707,7 +718,7 @@ mod tests {
             from: yesterday,
             to: today - 1,
             historical: true,
-            compare: false,
+            compare: Comparison::Dates,
             earlier: true,
         };
         let snapshot = b.briefing(&settings, "", &period, &Value::Null)?.finish();
@@ -788,6 +799,45 @@ mod tests {
     }
 
     #[test]
+    fn daily_snapshots_retain_both_dated_activity_and_undated_edits() -> Result<()> {
+        let (_dir, b, mut settings) = fixture()?;
+        settings.notes = true;
+        let mut window = Window {
+            compare: Comparison::Dates,
+            ..live()
+        };
+        let mut task = json!({"id":"a","instanceId":"work","note":"one","updatedAt":1});
+        b.store.put(&task)?;
+        b.store
+            .put(&json!({"id":"b","instanceId":"work","updatedAt":window.to/1000}))?;
+        let first = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        assert_eq!(first["tasks"][1]["changed"], false);
+        task["note"] = json!("two");
+        b.store.put(&task)?;
+        window.compare = Comparison::Overlapping;
+        let mut states = first["states"].clone();
+        for _ in 0..2 {
+            window.to += 1_000;
+            let next = b.briefing(&settings, "", &window, &states)?.finish();
+            let rows = next["tasks"].as_array().unwrap();
+            assert_eq!(rows.len(), 2);
+            assert!(rows.iter().all(|t| t["changed"] == true));
+            assert!(rows.iter().any(|t| t["id"] == "a" && t["note"] == "two"));
+            states = next["states"].clone();
+        }
+        window.compare = Comparison::Incremental;
+        window.from = window.to + 1;
+        window.to += 1_000;
+        let since = b.briefing(&settings, "", &window, &states)?.finish();
+        assert!(since["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["changed"] == false));
+        Ok(())
+    }
+
+    #[test]
     fn historical_period_excludes_later_state_and_undated_context() -> Result<()> {
         let (_dir, b, mut settings) = fixture()?;
         settings.notes = true;
@@ -797,7 +847,7 @@ mod tests {
             from: 2000,
             to: 3000,
             historical: true,
-            compare: false,
+            compare: Comparison::Dates,
             earlier: true,
         };
         for (id, created, updated) in [
@@ -995,6 +1045,19 @@ mod tests {
         assert_eq!(item["replies"], json!(["Attempt 52", "گ".repeat(600)]));
         assert!(item["messages"].is_null() && item["note"].is_null());
         assert!(!data["states"].to_string().contains("approaches"));
+        let next = Window {
+            from: data["asOf"].as_i64().unwrap() + 1,
+            to: now() + 1_000,
+            earlier: false,
+            ..live()
+        };
+        let second = b.briefing(&settings, "", &next, &data["states"])?.finish();
+        let ongoing = &second["tasks"][0];
+        assert_eq!(ongoing["lane"], "resolved");
+        assert_eq!(ongoing["running"], true);
+        assert_eq!(ongoing["changed"], false);
+        assert_eq!(ongoing["done"], false);
+        assert_eq!(ongoing["original"], "Try both approaches");
         let mut held = sample.clone();
         place(&mut held, "later");
         b.store.put(&held)?;
@@ -1161,7 +1224,7 @@ mod tests {
         assert_eq!(item["requestNew"], false);
         assert_eq!(item["requestAt"], 1000);
         let mut recap = live();
-        recap.compare = false;
+        recap.compare = Comparison::Dates;
         recap.earlier = false;
         let within_day = b
             .briefing(&settings, "", &recap, &second["states"])?
@@ -1193,7 +1256,7 @@ mod tests {
             from: yesterday,
             to: yesterday + 60000,
             historical: true,
-            compare: false,
+            compare: Comparison::Dates,
             earlier: false,
         };
         let data = b.briefing(&settings, "", &window, &Value::Null)?.finish();

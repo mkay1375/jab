@@ -109,6 +109,9 @@ fn digest(id: usize, t: &Value, earlier: bool) -> Result<Value> {
     if let Some(request) = latest.filter(|_| include_chat) {
         row["latest"] = json!(request);
     }
+    if t["reopened"] == true {
+        row["reopenedThisPeriod"] = json!(true);
+    }
     if t["pr"].is_u64() {
         row["pr"] = t["pr"].clone();
         row["pullState"] = t["pullState"].clone();
@@ -140,18 +143,20 @@ pub(super) fn prepare<'a>(
         let group = *by_source
             .get(text(&t["sourceId"]))
             .context("Unknown task project.")?;
-        let (index, rank) = indexes.entry(group).or_insert_with(|| {
+        let (index, rank, has_change) = indexes.entry(group).or_insert_with(|| {
             projects.push(Project {
                 id: group + 1,
                 name: &groups[group].name,
                 tasks: vec![],
                 lookup: HashMap::new(),
             });
-            (projects.len() - 1, 0usize)
+            (projects.len() - 1, 0usize, false)
         });
-        // Preserve at least one task for every project and every running
-        // task. Then prefer direct requests, interleaving busy projects.
-        let tier = if *rank == 0 || t["running"] == true {
+        // An older request may sort ahead of all recent activity. Reserve
+        // the first actual change as well as every running task.
+        let first_change = !*has_change && t["changed"] == true;
+        *has_change |= first_change;
+        let tier = if *rank == 0 || first_change || t["running"] == true {
             0
         } else if waiting(t) {
             1

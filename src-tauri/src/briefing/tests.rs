@@ -120,7 +120,8 @@ fn time_ranges_use_calendar_dates_and_reject_invalid_bounds() -> Result<()> {
     let daily = plan(&a, now, json!({}))?;
     assert_eq!(daily.window.from, Board::day_start(yesterday));
     assert_eq!(daily.window.to, now.timestamp_millis());
-    assert!(daily.advance && !daily.window.compare && !daily.window.historical);
+    assert!(daily.advance && !daily.window.historical);
+    assert_eq!(daily.window.compare, Comparison::Dates);
     let day = plan(&a, now, json!({"range":"yesterday"}))?;
     assert_eq!(day.window.from, Board::day_start(yesterday));
     assert_eq!(day.window.to + 1, Board::day_start(now.date_naive()));
@@ -169,11 +170,21 @@ fn daily_window_repeats_in_full_and_sets_the_since_checkpoint() -> Result<()> {
         let p = plan(&archive, later, request)?;
         assert_eq!(p.window.from, first["reports"][0]["from"]);
         assert_eq!(p.window.to, later.timestamp_millis());
-        assert!(!p.window.compare && p.advance);
+        assert!(p.advance);
+        assert_eq!(
+            p.window.compare,
+            if p.replace.is_some() {
+                Comparison::Dates
+            } else {
+                Comparison::Overlapping
+            }
+        );
     }
     let since = plan(&archive, later, json!({"range":"since"}))?;
     assert_eq!(since.window.from, at.timestamp_millis() + 1);
-    assert!(since.window.compare);
+    assert_eq!(since.window.compare, Comparison::Incremental);
+    let distant = plan(&archive, later + Duration::days(3), json!({}))?;
+    assert_eq!(distant.window.compare, Comparison::Dates);
     Ok(())
 }
 
@@ -202,7 +213,7 @@ fn regular_runs_advance_only_on_success_and_regenerate_uses_original_checkpoint(
         later + Duration::minutes(11),
         json!({"range":"day"}),
     )?;
-    assert!(!recent.window.compare);
+    assert_eq!(recent.window.compare, Comparison::Dates);
     assert_eq!(
         saved.previous_states(&recent)["private"],
         later.timestamp_millis()

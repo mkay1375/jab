@@ -6,7 +6,7 @@ import type { BoardSnapshot, TaskEntry } from '../lib/types.ts';
 import type { TaskActions } from '../lib/task-actions.ts';
 import { TaskCard, TaskListEntry } from './task-card.tsx';
 import { BriefingProjects } from './briefing-projects.tsx';
-import { copyText } from './briefing-report.tsx';
+import { copyText, groupUpdates } from './briefing-report.tsx';
 import {
   AutoResolveControl,
   InlineEditor,
@@ -157,6 +157,13 @@ it('keeps ranked cards for ongoing work and shows one live row for a merged task
   expect(container.textContent).not.toContain('PR #1');
   expect(copyText(report)).toMatch(/Web updated[\s\S]+API updated/);
   expect(copyText(report)).not.toContain('Saved evidence');
+  const regrouped = {
+    ...report,
+    groups: report.groups.map((g) => ({ ...g, card: undefined })),
+  };
+  expect(groupUpdates(regrouped).quiet).toHaveLength(0);
+  expect(copyText(regrouped)).toContain('۱ تسک در حال اجرا بود.');
+  expect(copyText(regrouped)).not.toContain('Web updated');
 });
 
 describe('task Markdown parity', () => {

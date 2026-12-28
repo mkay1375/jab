@@ -29,12 +29,19 @@ pub struct Generation {
     regenerate: Option<i64>,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Comparison {
+    Dates,
+    Incremental,
+    Overlapping,
+}
+
 pub(crate) struct Window {
     pub from: i64,
     pub to: i64,
     pub earlier: bool,
     pub historical: bool,
-    pub compare: bool,
+    pub compare: Comparison,
 }
 pub(super) struct Plan {
     pub window: Window,
@@ -112,6 +119,19 @@ impl Generation {
             from > 0 && from <= to && to <= at,
             "Invalid briefing period. Check your dates or system clock."
         );
+        // An overlapping daily run keeps all dated activity, plus changes
+        // such as note edits observed since a snapshot inside this window.
+        let compare = if advance && range == Range::Since {
+            Comparison::Incremental
+        } else if advance
+            && archive.checkpoint(self.regenerate)["at"]
+                .as_i64()
+                .is_some_and(|at| (from..=to).contains(&at))
+        {
+            Comparison::Overlapping
+        } else {
+            Comparison::Dates
+        };
         Ok(Plan {
             range,
             advance,
@@ -121,9 +141,7 @@ impl Generation {
                 to,
                 earlier: self.earlier,
                 historical: to < at,
-                // A fresh daily view always includes the full calendar window,
-                // even if an earlier run already observed those changes.
-                compare: advance && range == Range::Since,
+                compare,
             },
         })
     }

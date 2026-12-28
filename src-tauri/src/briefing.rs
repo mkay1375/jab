@@ -22,7 +22,7 @@ pub use history::{history, regroup, GroupEdit};
 pub(crate) use models::effort as valid_effort;
 pub use models::{models, ModelRequest};
 pub use period::Generation;
-pub(crate) use period::Window;
+pub(crate) use period::{Comparison, Window};
 static GENERATING: Mutex<()> = Mutex::new(());
 const CONFIG: &str = "briefing";
 

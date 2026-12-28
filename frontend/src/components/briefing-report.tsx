@@ -80,6 +80,7 @@ export function groupUpdates(report: DailyBriefing) {
     } as CSSProperties,
     done: new Set<string>(),
     changed: new Set<string>(),
+    running: new Set<string>(),
     items: [] as BriefingItem[],
   }));
   const bySource = new Map(
@@ -89,16 +90,33 @@ export function groupUpdates(report: DailyBriefing) {
     const group = bySource.get(item.sourceId!);
     group?.done.add(item.id);
     group?.changed.add(item.id);
+    if (item.running) group?.running.add(item.id);
     group?.items.push(item);
   }
   for (const item of report.open) {
     const group = bySource.get(item.sourceId!);
     if (item.changed) group?.changed.add(item.id);
+    if (item.running) group?.running.add(item.id);
     group?.items.push(item);
   }
+  // A split or merge invalidates the prose, but live work still belongs
+  // in the active list and in the copied report.
+  for (const group of groups) {
+    if (!group.card && group.running.size) {
+      const count = group.running.size.toLocaleString('fa-IR');
+      group.summary = [
+        group.summary,
+        `هنگام تهیهٔ گزارش، ${count} تسک در حال اجرا بود.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+  }
+  const active = (g: (typeof groups)[number]) =>
+    !!(g.card || g.changed.size || g.running.size);
   return {
-    active: groups.filter((g) => g.card || g.changed.size),
-    quiet: groups.filter((g) => !g.card && !g.changed.size),
+    active: groups.filter(active),
+    quiet: groups.filter((g) => !active(g)),
     bySource,
   };
 }

@@ -128,12 +128,13 @@ fn pipeline_isolates_writers_reviews_shared_evidence_and_orders_verified_cards()
 fn dated_merge_is_visible_even_when_task_remains_open() -> Result<()> {
     let tasks = [
         json!({"id":"one","title":"Export","sourceId":"s","changed":true,
-        "state":"Open","lane":"open","codexStatus":"Last turn interrupted","events":[{"event":"reopened","at":1201}],
+        "state":"Open","lane":"open","codexStatus":"Last turn interrupted","reopened":true,"events":[{"event":"reopened","at":1201}],
         "done":false,"at":1200,"mergedAt":1200,"pr":7,"updatedAt":1201}),
     ];
     let groups = separate(&tasks)?;
     let (projects, _) = projects::prepare(&tasks, &groups, false)?;
     assert_eq!(projects[0].tasks[0]["mergedThisPeriod"], true);
+    assert_eq!(projects[0].tasks[0]["reopenedThisPeriod"], true);
     assert_eq!(projects[0].tasks[0]["lane"], "Open");
     let report = assemble(&tasks, &groups, "");
     assert_eq!(report["done"][0]["state"], "Merged");
@@ -212,6 +213,21 @@ fn evidence_budget_is_shared_across_projects_after_grouping() -> Result<()> {
             .len(),
         tasks.len()
     );
+    Ok(())
+}
+
+#[test]
+fn older_requests_cannot_crowd_out_the_first_change() -> Result<()> {
+    let mut tasks = vec![
+        json!({"sourceId":"web","project":"Shop","state":"Waiting for approval",
+            "changed":false,"updatedAt":1000,"note":"a".repeat(600)});
+        500
+    ];
+    tasks.push(json!({"sourceId":"web","changed":true,"updatedAt":2000,"title":"Reopened order"}));
+    let groups = separate(&tasks)?;
+    let (projects, warning) = projects::prepare(&tasks, &groups, true)?;
+    assert!(!warning.is_empty());
+    assert_eq!(projects[0].tasks[0]["label"], "Reopened order");
     Ok(())
 }
 

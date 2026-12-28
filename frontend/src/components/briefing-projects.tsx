@@ -358,7 +358,8 @@ export function BriefingProjects({
       links={links}
       onCopy={onCopy}
       initialOpen={
-        settings?.style === 'detailed' && !!(group.card || group.changed.size)
+        settings?.style === 'detailed' &&
+        !!(group.card || group.changed.size || group.running.size)
       }
       query={query}
     />
