@@ -19,6 +19,7 @@ import {
   Menu,
   Monitor,
   GitMerge,
+  PanelLeft,
   PanelRight,
   Pencil,
   Plus,
@@ -62,6 +63,7 @@ const icons: Record<string, LucideIcon> = {
   filter: SlidersHorizontal,
   sort: ArrowDownWideNarrow,
   menu: Menu,
+  sidebar: PanelLeft,
   link: Link,
   undo: Undo2,
 };
