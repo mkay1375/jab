@@ -1,0 +1,104 @@
+{
+  "type": "object",
+  "properties": {
+    "threads": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "refs": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "refs"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "card": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer"
+        },
+        "done": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          },
+          "required": [
+            "text",
+            "refs"
+          ],
+          "additionalProperties": false
+        },
+        "doing": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          },
+          "required": [
+            "text",
+            "refs"
+          ],
+          "additionalProperties": false
+        },
+        "next": {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "refs": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            }
+          },
+          "required": [
+            "text",
+            "refs"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "id",
+        "done",
+        "doing",
+        "next"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "threads",
+    "card"
+  ],
+  "additionalProperties": false
+}

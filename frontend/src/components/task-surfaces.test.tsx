@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardSnapshot, TaskEntry } from '../lib/types.ts';
 import type { TaskActions } from '../lib/task-actions.ts';
 import { TaskCard, TaskListEntry } from './task-card.tsx';
+import { BriefingProjects } from './briefing-projects.tsx';
+import { copyText, groupUpdates } from './briefing-report.tsx';
 import {
   AutoResolveControl,
   InlineEditor,
@@ -84,6 +86,115 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('keeps ranked cards for ongoing work and shows one live row for a merged task that stayed open', async () => {
+  const item = {
+    id: 'sample',
+    sourceId: 'api',
+    project: 'API',
+    title: 'Check response',
+    state: 'Open',
+    detail: 'Open',
+    evidence: 'Saved evidence',
+    at: null,
+  };
+  const group = (name: string, id: string) => ({
+    name,
+    summary: '',
+    sources: [{ id, label: name }],
+    card: {
+      done: { text: name + ' updated', refs: [] },
+      doing: { text: 'Still active', refs: [id] },
+      next: { text: 'Check again', refs: [] },
+    },
+  });
+  const report = {
+    narrative: true,
+    date: '2026-03-10',
+    generatedAt: 1,
+    instance: 'Demo',
+    heading: '',
+    lead: '',
+    warning: '',
+    groups: [group('Web', 'web'), group('API', 'api')],
+    done: [{ ...item, state: 'Merged', title: 'PR #1 · Check response' }],
+    open: [
+      item,
+      {
+        ...item,
+        sourceId: 'web',
+        id: 'running',
+        running: true,
+        changed: false,
+        state: 'Marked resolved',
+        title: 'Still running',
+      },
+    ],
+    next: [],
+  };
+  await act(() =>
+    root.render(
+      <BriefingProjects
+        report={report}
+        entries={[entry()]}
+        actions={actions()}
+        busy={false}
+        cardClick="details"
+        onOpenDetails={vi.fn()}
+        onSelect={vi.fn()}
+        onCopy={vi.fn()}
+        onGroup={vi.fn()}
+      />,
+    ),
+  );
+  expect(
+    [...container.querySelectorAll('h2')].map((h) => h.textContent),
+  ).toEqual(['Web', 'API']);
+  expect(container.querySelector('.brief-quiet')).toBeNull();
+  expect(container.querySelectorAll('.story-task')).toHaveLength(2);
+  expect(container.querySelector('.story-task')?.textContent).toContain(
+    'در حال اجرا',
+  );
+  expect(container.textContent).not.toContain('PR #1');
+  const search = container.querySelector<HTMLInputElement>(
+    '[aria-label="Search briefing tasks"]',
+  )!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!.call(search, 'PR #1');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(container.querySelectorAll('.story-task')).toHaveLength(1);
+  expect(container.querySelector('.story-task')?.textContent).toContain(
+    'Check response',
+  );
+  expect(copyText(report)).toMatch(/Web updated[\s\S]+API updated/);
+  expect(copyText(report)).not.toContain('Saved evidence');
+  const regrouped = {
+    ...report,
+    groups: report.groups.map((g) => ({ ...g, card: undefined })),
+  };
+  expect(groupUpdates(regrouped).quiet).toHaveLength(0);
+  expect(copyText(regrouped)).toContain('۱ تسک در حال اجرا بود.');
+  expect(copyText(regrouped)).not.toContain('Web updated');
+  const pending = {
+    ...regrouped,
+    earlier: true,
+    done: [],
+    open: [
+      { ...item, changed: false, pending: true, state: 'Waiting for approval' },
+    ],
+  };
+  expect(groupUpdates(pending).active.map((g) => g.name)).toEqual(['API']);
+  expect(copyText(pending)).toContain('۱ تسک منتظر پاسخ یا تأیید بود.');
+  expect(
+    groupUpdates({ ...pending, open: [{ ...pending.open[0], pending: false }] })
+      .active,
+  ).toHaveLength(0);
+  expect(groupUpdates({ ...pending, earlier: false }).active).toHaveLength(0);
 });
 
 describe('task Markdown parity', () => {

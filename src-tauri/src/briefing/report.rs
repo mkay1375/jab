@@ -2,16 +2,21 @@ use super::{codex, Settings};
 use crate::board::{field, text};
 use anyhow::{ensure, Context, Result};
 use chrono::{Local, TimeZone};
+use codex::{Answer, Stage};
+use projects::Project;
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
+mod cards;
 mod groups;
+mod projects;
 pub(super) use groups::regroup;
 use groups::Group;
 
-// Bound the two inputs separately. The catalog allocates each source a
-// place before its work samples. The synthesis pass balances project detail.
+// Budget separately for the catalog and project evidence. The reviewer
+// receives the same sample plus checked drafts.
 const MAX_INPUT: usize = 192 * 1024;
+const MAX_REVIEW: usize = MAX_INPUT + 128 * 1024;
 
 // Keep status, references, evidence and timestamps under board control.
 fn evidence(t: &Value) -> String {
@@ -59,150 +64,11 @@ fn evidence(t: &Value) -> String {
 fn item(t: &Value, detail: &str) -> Value {
     json!({"id":t["id"],"title":t["title"],"project":t["project"],"detail":detail,
         "sourceId":t["sourceId"], "changed":t["changed"], "updatedAt":t["updatedAt"],
+        "running":t["running"] == true,"pending":projects::waiting(t),
         "state":t["state"],"at":t["at"],"evidence":evidence(t)})
 }
-// Use numeric references scoped to this request. A model cannot substitute
-// a task outside the evidence sample or change its identity, state or group.
-struct Brief<'a> {
-    input: Value,
-    included: Vec<&'a Value>,
-    active: HashSet<usize>,
-    warning: String,
-}
 
-fn synthesis<'a>(snapshot: &Value, tasks: &'a [Value], groups: &[Group]) -> Result<Brief<'a>> {
-    let by_source: HashMap<_, _> = groups
-        .iter()
-        .enumerate()
-        .flat_map(|(i, g)| g.sources.iter().map(move |s| (s.id.as_str(), i)))
-        .collect();
-    let mut active = HashSet::new();
-    let mut ranks = HashMap::new();
-    let mut candidates = vec![];
-    for t in tasks {
-        let group = by_source[text(&t["sourceId"])];
-        let changed = t["changed"] == true;
-        if changed {
-            active.insert(group);
-        } else if snapshot["earlier"] != true || t["held"] == true {
-            continue;
-        }
-        let rank = ranks.entry((group, changed)).or_insert(0usize);
-        // First include a changed task per active group. The board sorts
-        // direct requests first, then recent changes, then quiet work.
-        let priority = if changed && *rank == 0 {
-            0
-        } else if matches!(
-            text(&t["state"]),
-            "Waiting for input" | "Waiting for approval"
-        ) {
-            1
-        } else if changed {
-            2
-        } else {
-            3
-        };
-        candidates.push((priority, *rank, group, t));
-        *rank += 1;
-    }
-    candidates.sort_by_key(|&(priority, rank, _, _)| (priority, rank));
-    let active_groups: Vec<_> = groups
-        .iter()
-        .enumerate()
-        .filter(|(i, _)| active.contains(i))
-        .map(|(i, g)| json!({"group":i,"name":g.name}))
-        .collect();
-    let mut input = json!({"from":snapshot["from"],"to":snapshot["to"],"earlier":snapshot["earlier"],
-        "previous":snapshot["previous"],"activeGroups":active_groups,"tasks":[]});
-    let mut size = serde_json::to_vec(&input)?.len();
-    ensure!(
-        size <= MAX_INPUT,
-        "Too many active projects. Choose a smaller range."
-    );
-    let mut included = vec![];
-    let count = candidates.len();
-    let rows = input["tasks"].as_array_mut().unwrap();
-    for (_, _, group, t) in candidates {
-        let mut row = t.clone();
-        let data = row.as_object_mut().context("Malformed briefing input.")?;
-        data.remove("id");
-        data.remove("sourceId");
-        row["task"] = json!(rows.len());
-        row["group"] = json!(group);
-        size += serde_json::to_vec(&row)?.len() + 1;
-        if size > MAX_INPUT {
-            break;
-        }
-        included.push(t);
-        rows.push(row);
-    }
-    ensure!(
-        included.len() >= active.len(),
-        "Too many active projects. Choose a smaller range."
-    );
-    let warning = if included.len() < count {
-        format!(
-            "Codex reviewed details for {} of {count} eligible tasks. All tasks remain listed.",
-            included.len()
-        )
-    } else {
-        String::new()
-    };
-    Ok(Brief {
-        input,
-        included,
-        active,
-        warning,
-    })
-}
-
-pub(super) fn generate(
-    home: &str,
-    cfg: &Settings,
-    snapshot: &Value,
-    check: impl Fn() -> Result<()>,
-) -> Result<Value> {
-    let tasks = snapshot["tasks"].as_array().context("Missing tasks.")?;
-    let inferred = groups::infer(home, cfg, snapshot, tasks)?;
-    let mut groups = if cfg.group {
-        groups::combine(&inferred, &snapshot["overrides"])
-    } else {
-        inferred.clone()
-    };
-    let brief = synthesis(snapshot, tasks, &groups)?;
-    check()?;
-    let answer = codex::run(home, cfg, codex::Stage::Briefing, &brief.input)?;
-    let mut report = assemble(tasks, &mut groups, brief, &answer.body)?;
-    if let Some(model) = answer.model {
-        report["model"] = json!(model);
-    }
-    if cfg.group {
-        report["suggestedGroups"] = groups::summarized(&report, &groups, inferred);
-    }
-    Ok(report)
-}
-
-fn assemble(
-    tasks: &[Value],
-    groups: &mut [Group],
-    mut brief: Brief<'_>,
-    answer: &Value,
-) -> Result<Value> {
-    for row in answer["summaries"]
-        .as_array()
-        .context("Missing project summaries.")?
-    {
-        let index = row["group"].as_u64().context("Invalid group reference.")? as usize;
-        ensure!(
-            brief.active.remove(&index),
-            "Invalid or duplicate project summary."
-        );
-        groups[index].summary = field(&row["summary"], 400)?.into();
-    }
-    ensure!(
-        brief.active.is_empty(),
-        "Codex omitted a project summary. Try generating again."
-    );
+fn assemble(tasks: &[Value], groups: &[Group], warning: &str) -> Value {
     let mut done = vec![];
     let mut open = vec![];
     for t in tasks {
@@ -226,40 +92,155 @@ fn assemble(
         }
     }
     done.sort_by_key(|row| std::cmp::Reverse(row["at"].as_i64()));
-    let mut next = vec![];
-    let mut seen = HashSet::new();
-    for step in answer["next"].as_array().context("Missing next steps.")? {
-        let index = step["task"].as_u64().context("Invalid task reference.")? as usize;
-        let t = brief
-            .included
-            .get(index)
-            .context("Unknown task reference.")?;
+    json!({"narrative":true, "heading":"", "lead":"", "groups":groups,
+      "done":done, "open":open, "next":[], "warning":warning})
+}
+
+pub(super) fn generate(
+    home: &str,
+    cfg: &Settings,
+    snapshot: &Value,
+    check: impl Fn() -> Result<()> + Sync,
+) -> Result<Value> {
+    generate_with(cfg, snapshot, |stage, input| {
+        // Consent may have changed since the preceding call.
+        check()?;
+        codex::run(home, cfg, stage, input)
+    })
+}
+
+type Agent<'a> = dyn Fn(Stage, &Value) -> Result<Answer> + Sync + 'a;
+
+fn generate_with(
+    cfg: &Settings,
+    snapshot: &Value,
+    run: impl Fn(Stage, &Value) -> Result<Answer> + Sync,
+) -> Result<Value> {
+    let tasks = snapshot["tasks"].as_array().context("Missing tasks.")?;
+    let mut inferred = groups::infer(cfg.group, snapshot, tasks, |input| {
+        Ok(run(Stage::Grouping, input)?.body)
+    })?;
+    let mut groups = if cfg.group {
+        groups::combine(&inferred, &snapshot["overrides"])
+    } else {
+        inferred.clone()
+    };
+    let earlier = snapshot["earlier"] == true;
+    let (projects, warning) = projects::prepare(tasks, &groups, earlier)?;
+    let mut model = None;
+    if !projects.is_empty() {
+        let from = projects::timestamp(&snapshot["from"])?;
+        let to = projects::timestamp(&snapshot["to"])?;
+        let drafts = write_drafts(&projects, earlier, &from, &to, &run)?;
+        let review = json!({"from":from,"to":to,"projects":projects,"drafts":drafts});
         ensure!(
-            next.len() < 3
-                && seen.insert(index)
-                && matches!(text(&step["level"]), "Confirmed" | "Likely"),
-            "Invalid next step."
+            serde_json::to_vec(&review)?.len() <= MAX_REVIEW,
+            "Project drafts too large. Choose a project or a smaller period."
         );
-        ensure!(
-            t["done"] == false && t["held"] != true && t["state"] != "Activity recorded",
-            "Next step must reference an open task."
-        );
-        // A task can have a new update but an old request. Keep the
-        // update in its project even when the reader excludes carryover.
-        if brief.input["earlier"] != true && t["requestNew"] == false {
-            continue;
+        let answer = run(Stage::Reviewer, &review)?;
+        model = answer.model;
+        let cards = cards::reviewed(answer.body, &projects, earlier)?;
+        let order = rank(&projects, &cards, &from, &to, &run)?;
+        // Bind before sorting since IDs reference the original group indexes.
+        let bound: Vec<_> = projects
+            .iter()
+            .map(|p| (p.id, cards[&p.id].bind(p)))
+            .collect();
+        for (id, card) in bound {
+            groups[id - 1].card = Some(card);
         }
-        let mut row = item(t, field(&step["detail"], 240)?);
-        row["requestNew"] = t["requestNew"].clone();
-        row["requestAt"] = t["requestAt"].clone();
-        row["title"] = json!(field(&step["title"], 140)?);
-        row["level"] = step["level"].clone();
-        next.push(row);
+        let mut indices: Vec<_> = groups.into_iter().enumerate().collect();
+        indices.sort_by_key(|(i, _)| order.get(&(i + 1)).copied().unwrap_or(usize::MAX));
+        groups = indices.into_iter().map(|(_, g)| g).collect();
     }
-    Ok(
-        json!({"heading":field(&answer["heading"],160)?,"lead":field(&answer["lead"],320)?,
-      "groups":groups,"done":done,"open":open,"next":next,"warning":brief.warning}),
-    )
+    let mut report = assemble(tasks, &groups, &warning);
+    if let Some(model) = model {
+        report["model"] = json!(model);
+    }
+    if cfg.group {
+        // Preserve the AI order on reset, even after a manual rename.
+        let positions: HashMap<_, _> = groups
+            .iter()
+            .enumerate()
+            .flat_map(|(i, g)| g.sources.iter().map(move |s| (&s.id, i)))
+            .collect();
+        inferred.sort_by_key(|g| g.sources.iter().map(|s| positions[&s.id]).min());
+        report["suggestedGroups"] = groups::summarized(&report, &groups, inferred);
+    }
+    Ok(report)
+}
+
+fn write_drafts(
+    projects: &[Project],
+    earlier: bool,
+    from: &str,
+    to: &str,
+    run: &Agent,
+) -> Result<Vec<cards::Draft>> {
+    let write = |p: &Project| {
+        let input = json!({"from":from,"to":to,"project":p});
+        cards::draft(run(Stage::Writer, &input)?.body, p, earlier)
+    };
+    // Two independent projects at a time. Join all in-flight calls before
+    // returning an error so a retry never leaves orphaned CLI processes.
+    let mut drafts = vec![];
+    for pair in projects.chunks(2) {
+        if let [a, b] = pair {
+            std::thread::scope(|scope| -> Result<()> {
+                let worker = std::thread::Builder::new().spawn_scoped(scope, || write(b))?;
+                let first = write(a);
+                let second = worker
+                    .join()
+                    .map_err(|_| anyhow::anyhow!("Briefing writer stopped."))?;
+                drafts.push(first?);
+                drafts.push(second?);
+                Ok(())
+            })?;
+        } else {
+            drafts.push(write(&pair[0])?);
+        }
+    }
+    Ok(drafts)
+}
+
+fn rank(
+    projects: &[Project],
+    cards: &HashMap<usize, cards::Card>,
+    from: &str,
+    to: &str,
+    run: &Agent,
+) -> Result<HashMap<usize, usize>> {
+    if projects.len() == 1 {
+        return Ok(HashMap::from([(projects[0].id, 0)]));
+    }
+    let summaries: Vec<_> = projects
+        .iter()
+        .map(|p| cards[&p.id].for_ranking(p))
+        .collect();
+    let answer = run(
+        Stage::Ranker,
+        &json!({"from":from,"to":to,"projects":summaries}),
+    )?;
+    let mut order = HashMap::new();
+    let rows = answer.body["ranking"]
+        .as_array()
+        .context("Missing briefing ranking.")?;
+    for (index, row) in rows.iter().enumerate() {
+        let id = row["id"]
+            .as_u64()
+            .and_then(|n| usize::try_from(n).ok())
+            .context("Invalid project rank.")?;
+        field(&row["reason"], 600)?;
+        ensure!(
+            cards.contains_key(&id) && order.insert(id, index).is_none(),
+            "Invalid or duplicate project rank."
+        );
+    }
+    ensure!(
+        order.len() == projects.len(),
+        "Codex omitted a project from the ranking."
+    );
+    Ok(order)
 }
 
 #[cfg(test)]

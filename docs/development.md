@@ -10,7 +10,11 @@ After queue confirmation, a background worker queries the selected profile’s `
 
 JAB binds saved destinations to directory identities. It records the native ID when thread creation succeeds. **Queue prompt** can finish that handoff only before the first queue attempt. Once an attempt is recorded, recovery can only wake the selected thread. Discovery promotes the draft to a task when it sees activity on that thread in the same profile, even outside the loaded date range. Board snapshots omit full prompt records. Untitled drafts expose a preview of up to 60 characters, which can include the entire text of a short prompt.
 
-Daily briefing is opt-in. JAB runs ephemeral Codex CLI jobs with fixed prompts and schemas for project grouping and synthesis. It keeps task states, permissions and time ranges under native control. JAB never posts into tracked chats. Schema v3 removes legacy Todo storage. Keep old drafts out of imports and snapshots.
+Daily briefing is opt-in. The native worker uses the prompts and output schemas in `src-tauri/src/briefing/prompts/`. A grouping pass sees workspace metadata and task titles. Each writer sees only its project's sampled evidence. The reviewer checks drafts against the same sample. The ranker receives reviewed paragraphs and activity indicators. Each role runs in a separate ephemeral Codex CLI session. At most two project writers run at once. The worker skips unnecessary grouping or ranking calls for a single source or active project.
+
+JAB owns task identity, status, permissions and dates. Model references are request-local numbers. Only checked references are mapped back to task IDs. The archive stores the final cards and task evidence after a scope check. A failed stage leaves the previous report and checkpoint intact. Older reports retain their original format. JAB never posts into tracked chats.
+
+Schema v3 removes legacy Todo storage. Keep old drafts out of imports and snapshots.
 
 The packaged executable embeds frontend/dist. Tauri uses the system WebView. The window listens for a committed revision before requesting a snapshot. Every invalidation fetches a full snapshot, so gaps and wake-ups converge without replay. The web transport is for development and tests only. Run `npm run dev:fixture` and `npm run dev:frontend` in separate terminals for a synthetic board.
 

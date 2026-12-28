@@ -22,7 +22,7 @@ pub use history::{history, regroup, GroupEdit};
 pub(crate) use models::effort as valid_effort;
 pub use models::{models, ModelRequest};
 pub use period::Generation;
-pub(crate) use period::Window;
+pub(crate) use period::{Comparison, Window};
 static GENERATING: Mutex<()> = Mutex::new(());
 const CONFIG: &str = "briefing";
 
@@ -32,6 +32,8 @@ pub struct Settings {
     pub instance_id: String,
     pub notes: bool,
     pub chats: bool,
+    #[serde(default)]
+    pub context: bool,
     pub other: bool,
     #[serde(default)]
     pub model: String,
@@ -61,6 +63,7 @@ impl Default for Settings {
             instance_id: String::new(),
             notes: false,
             chats: false,
+            context: false,
             other: false,
             model: String::new(),
             reasoning: medium(),
@@ -113,7 +116,13 @@ pub(crate) fn binding(board: &Board, cfg: &Settings) -> Value {
             sources.insert(text(&p["id"]), json!([p["home"], p["distro"], p["socket"]]));
         }
     }
-    json!({"config":{"instanceId":cfg.instance_id,"notes":cfg.notes,"chats":cfg.chats,"other":cfg.other},"sources":sources})
+    let mut config =
+        json!({"instanceId":cfg.instance_id,"notes":cfg.notes,"chats":cfg.chats,"other":cfg.other});
+    // Omit false to preserve the scope of reports saved before project context.
+    if cfg.context {
+        config["context"] = json!(true);
+    }
+    json!({"config":config,"sources":sources})
 }
 pub fn settings(board: &Board) -> Result<Settings> {
     let saved = board.store.setting(CONFIG)?;
@@ -167,7 +176,7 @@ pub fn generate(engine: &Engine, request: Generation) -> Result<Value> {
         &cfg,
         &request.project,
         &plan.window,
-        history.previous_states(&plan),
+        &history.evidence_states(&plan),
     )?;
     drop(board);
     let mut snapshot = input.finish();

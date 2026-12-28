@@ -1,6 +1,6 @@
 //! Grouping sees project metadata and work titles only. Assignments operate
 //! on project references, never individual tasks or filesystem paths.
-use super::{codex, Settings, MAX_INPUT};
+use super::MAX_INPUT;
 use crate::board::{field, text};
 use anyhow::{ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -17,6 +17,8 @@ pub(super) struct Group {
     pub name: String,
     pub summary: String,
     pub sources: Vec<Source>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub card: Option<Value>,
 }
 
 fn catalog(tasks: &[Value], hints: &Value) -> Result<(Vec<Group>, Vec<Value>)> {
@@ -30,11 +32,12 @@ fn catalog(tasks: &[Value], hints: &Value) -> Result<(Vec<Group>, Vec<Value>)> {
             let index = projects.len();
             let label = text(&t["project"]).to_owned();
             let hinted = hints[id].as_str().unwrap_or(&label);
-            projects.push(json!({"source":index, "project":label,
+            projects.push(json!({"source":index+1, "project":label,
                 "repository":t["repository"], "hint":hints[id], "work":[]}));
             groups.push(Group {
                 name: hinted.to_owned(),
                 summary: String::new(),
+                card: None,
                 sources: vec![Source {
                     id: id.into(),
                     label,
@@ -42,7 +45,9 @@ fn catalog(tasks: &[Value], hints: &Value) -> Result<(Vec<Group>, Vec<Value>)> {
             });
             (index, 0)
         });
-        titles.push((*rank, *index, t));
+        if *rank < 14 {
+            titles.push((*rank, *index, t));
+        }
         *rank += 1;
     }
     // Reserve room for every project before sampling any titles. Even
@@ -54,7 +59,7 @@ fn catalog(tasks: &[Value], hints: &Value) -> Result<(Vec<Group>, Vec<Value>)> {
     );
     titles.sort_by_key(|&(rank, _, _)| rank);
     for (_, index, t) in titles {
-        let work = json!([t["title"], t["pullTitle"]]);
+        let work = json!(text(&t["title"]));
         size += serde_json::to_vec(&work)?.len() + 1;
         if size > MAX_INPUT {
             break;
@@ -72,7 +77,8 @@ fn assign(groups: &mut [Group], answer: &Value) -> Result<()> {
     {
         let index = entry["source"]
             .as_u64()
-            .context("Invalid source reference.")? as usize;
+            .and_then(|id| usize::try_from(id).ok()?.checked_sub(1))
+            .context("Invalid source reference.")?;
         ensure!(seen.insert(index), "Duplicate Codex project assignment.");
         let group = groups.get_mut(index).context("Unknown Codex project.")?;
         let name = field(&entry["name"], 120)?.trim();
@@ -90,21 +96,21 @@ fn assign(groups: &mut [Group], answer: &Value) -> Result<()> {
 }
 
 pub(super) fn infer(
-    home: &str,
-    cfg: &Settings,
+    enabled: bool,
     snapshot: &Value,
     tasks: &[Value],
+    run: impl FnOnce(&Value) -> Result<Value>,
 ) -> Result<Vec<Group>> {
     let (mut groups, projects) = catalog(tasks, &snapshot["hints"])?;
-    if !cfg.group {
+    if !enabled {
         for g in &mut groups {
             g.name.clone_from(&g.sources[0].label);
         }
         return Ok(groups);
     }
     if groups.len() > 1 {
-        let answer = codex::run(home, cfg, codex::Stage::Grouping, &Value::Array(projects))?;
-        assign(&mut groups, &answer.body)?;
+        let answer = run(&json!({"catalog": projects}))?;
+        assign(&mut groups, &answer)?;
     }
     Ok(combine(&groups, &Value::Null))
 }
@@ -129,6 +135,7 @@ fn combine_sources(original: &[Group], names: &Value, editing: bool) -> Vec<Grou
                 groups.push(Group {
                     name: name.into(),
                     summary: String::new(),
+                    card: None,
                     sources: vec![],
                 });
                 groups.len() - 1
@@ -162,6 +169,7 @@ pub(super) fn summarized(report: &Value, original: &[Group], mut groups: Vec<Gro
     for g in &mut groups {
         if let Some(old) = original.iter().find(|old| old.sources == g.sources) {
             g.summary.clone_from(&old.summary);
+            g.card.clone_from(&old.card);
         } else {
             let total: usize = g
                 .sources
@@ -188,11 +196,12 @@ mod tests {
         tasks.push(json!({"sourceId":"api","project":"API","title":"Shop orders"}));
         let (mut groups, catalog) = catalog(&tasks, &json!({"web":"Shop"}))?;
         assert_eq!(catalog[0]["hint"], "Shop");
-        assert_eq!(catalog[1]["work"][0][0], "Shop orders");
+        assert_eq!(catalog[1]["work"][0], "Shop orders");
+        assert_eq!(catalog[0]["work"].as_array().unwrap().len(), 14);
         let input = serde_json::to_string(&catalog)?;
         assert!(input.len() <= MAX_INPUT);
         assert!(!input.contains("private") && !input.contains("hidden"));
-        for bad in [vec![0], vec![0, 0], vec![0, 3]] {
+        for bad in [vec![1], vec![1, 1], vec![1, 3], vec![0, 1]] {
             let entries: Vec<_> = bad
                 .iter()
                 .map(|n| json!({"source":n,"name":"Shop"}))
@@ -201,7 +210,7 @@ mod tests {
         }
         assign(
             &mut groups,
-            &json!({"assignments":[{"source":1,"name":"Shop"},{"source":0,"name":"Shop"}]}),
+            &json!({"assignments":[{"source":2,"name":"Shop"},{"source":1,"name":"Shop"}]}),
         )?;
         let merged = combine(&groups, &Value::Null);
         assert_eq!(merged.len(), 1);

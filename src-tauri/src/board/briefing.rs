@@ -1,15 +1,18 @@
 //! Evidence for on-demand briefings. Keep board decisions separate from
 //! timestamps describing activity in the linked Codex thread or GitHub.
 use super::*;
-use crate::briefing::{Settings as BriefingSettings, Window};
+use crate::briefing::{Comparison, Settings as BriefingSettings, Window};
 use std::{
     cmp::Reverse,
     collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
+    sync::LazyLock,
 };
 
 const MAX_NOTES: usize = 60;
 const MAX_CHATS: usize = 12;
+const MAX_PROJECT_CHATS: usize = 160;
+const MAX_PAGES: usize = 6;
 
 impl Board {
     pub(super) fn record_resolution(&self, old: &Value, task: &mut Value, at: i64) {
@@ -45,6 +48,7 @@ pub(crate) fn source_key(profile: &Value) -> Option<Value> {
 pub(crate) struct BriefingInput {
     snapshot: Value,
     chats: Vec<(usize, Value, String)>,
+    context: bool,
     warnings: Vec<String>,
 }
 
@@ -143,14 +147,20 @@ fn period_item(
     task: &Value,
     lane: &str,
     columns: &[crate::columns::Column],
+    in_coverage: bool,
     window: &Window,
     previous: &Value,
     current: &Value,
 ) -> Option<Value> {
-    let request_checkpoint = previous;
+    let original = previous;
+    let request_checkpoint = if previous["replaced"]["signature"] == current["signature"] {
+        &previous["replaced"]
+    } else {
+        previous
+    };
     // A recap can use the age of a matching request, but task activity
     // must come only from the dates in the recap.
-    let previous = if window.compare {
+    let previous = if window.compare != Comparison::Dates && previous["signature"].is_string() {
         previous
     } else {
         &Value::Null
@@ -176,10 +186,23 @@ fn period_item(
         .iter()
         .filter(|e| e["at"].as_i64().is_some_and(|at| range.contains(&at)))
         .collect();
+    // A GitHub warning can bump statusChangedAt without changing the task.
+    // On a matching checkpoint retain the last meaningful timestamp.
+    // Even an older matching checkpoint can rule out a warning-only refresh.
+    // It cannot date an edit that happened before this window started.
+    let unchanged =
+        request_checkpoint.is_object() && request_checkpoint["signature"] == current["signature"];
+    let same_refresh = request_checkpoint["observedStatusAt"].is_number()
+        && request_checkpoint["observedStatusAt"] == task["statusChangedAt"];
+    let status_at = if (unchanged || same_refresh) && !window.historical {
+        request_checkpoint["activityAt"].as_i64()
+    } else {
+        millis(&task["statusChangedAt"])
+    };
     let dates = [
         created,
         millis(&task["updatedAt"]),
-        millis(&task["statusChangedAt"]),
+        status_at,
         task["turn"]["startedAt"].as_i64(),
         task["turn"]["completedAt"].as_i64(),
         merged,
@@ -200,13 +223,16 @@ fn period_item(
         .and_then(|e| e["at"].as_i64())
         .filter(|at| range.contains(at));
     let at = merge_at.or(manual);
+    let incremental = window.compare == Comparison::Incremental;
+    let signature_changed = previous.is_object() && previous["signature"] != current["signature"];
     let changed = at.is_some()
         || !recent_events.is_empty()
-        || if previous.is_object() {
-            previous["signature"] != current["signature"]
-        } else {
-            range.contains(&updated)
-        };
+        || signature_changed
+        || ((!incremental || !previous.is_object()) && range.contains(&updated))
+        || (!incremental
+            && previous["editObservedAt"]
+                .as_i64()
+                .is_some_and(|t| range.contains(&t)));
     // A task edited after a past window has no reliable lane or request status
     // for that period. Keep dated activity, including a later reopened merge,
     // without borrowing the current task's evidence.
@@ -229,17 +255,25 @@ fn period_item(
     let newly_resolved = previous.is_object() && previous["lane"] != "resolved";
     // Loading history places older chats in Resolved without a resolution event.
     // Preserve dated chat activity without inferring a completed outcome.
-    let dated_activity = changed
-        && [
-            millis(&task["createdAt"]),
-            millis(&task["updatedAt"]),
-            task["turn"]["startedAt"].as_i64(),
-            task["turn"]["completedAt"].as_i64(),
-        ]
-        .into_iter()
-        .flatten()
-        .any(|at| range.contains(&at));
-    if activity_only && !reopened && !newly_resolved && !dated_activity {
+    let dated_chat = [
+        millis(&task["createdAt"]),
+        millis(&task["updatedAt"]),
+        task["turn"]["startedAt"].as_i64(),
+        task["turn"]["completedAt"].as_i64(),
+    ]
+    .into_iter()
+    .flatten()
+    .any(|at| range.contains(&at));
+    let dated_activity = changed && (dated_chat || (!incremental && !recent_events.is_empty()));
+    // Board placement and the underlying turn can differ. Auto-resolution
+    // must not hide a still-running turn on subsequent snapshots.
+    let in_progress = matches!(
+        text(&task["codexStatus"]),
+        "Codex running" | "Last recorded turn is in progress"
+    );
+    let running = !newer && !window.historical && in_progress && in_coverage;
+    let unverified = in_progress && !in_coverage && !window.historical;
+    if activity_only && !running && !reopened && !newly_resolved && !dated_activity {
         return None;
     }
     let status = if activity_only {
@@ -250,8 +284,10 @@ fn period_item(
         } else {
             "Marked resolved".into()
         }
-    } else if newer {
+    } else if newer || (window.historical && in_progress && lane == "open") {
         "Activity recorded".into()
+    } else if unverified && lane == "open" {
+        "Execution unverified".into()
     } else {
         state(task, lane, columns)
     };
@@ -265,14 +301,16 @@ fn period_item(
         text(&task["codexStatus"]),
         "Waiting for input" | "Waiting for approval"
     );
-    let same_request = request_checkpoint["request"] == current["request"]
-        && (waiting || request_checkpoint["pullState"] == current["pullState"]);
+    let same_request = |snapshot: &Value| {
+        snapshot["request"] == current["request"]
+            && (waiting || snapshot["pullState"] == current["pullState"])
+    };
     let request_at = request_checkpoint["requestAt"]
         .as_i64()
-        .filter(|&at| same_request && at <= window.to)
+        .filter(|&at| same_request(request_checkpoint) && at <= window.to)
         .unwrap_or(updated);
-    let request_new = if window.compare {
-        changed && !same_request
+    let request_new = if incremental && previous.is_object() {
+        changed && !same_request(original)
     } else {
         range.contains(&request_at)
     };
@@ -283,6 +321,8 @@ fn period_item(
     };
     let mut item = json!({
         "id":task["id"], "title":clipped(title,240), "state":status,
+        "historical":window.historical, "unverified":unverified,
+        "lane":if newer { "unknown" } else { lane }, "running":running,
         "done":resolved && !activity_only,"changed":changed,"held":!newer && lane!="open" && !resolved,
         "at":at, "updatedAt":updated, "mergedAt":merged,"events":recent_events,
         "reopened":reopened, "requestNew":request_new, "requestAt":request_at,
@@ -291,7 +331,9 @@ fn period_item(
         item["createdAt"] = json!(created);
     }
     if !newer {
-        item["codexStatus"] = task["codexStatus"].clone();
+        if !(window.historical && in_progress || unverified) {
+            item["codexStatus"] = task["codexStatus"].clone();
+        }
         item["pullState"] = task["pullState"].clone();
         item["pr"] = task["pull"]["number"].clone();
         item["pullTitle"] = json!(clipped(&task["pullTitle"], 240));
@@ -375,12 +417,37 @@ impl Board {
             let lane = self.task_column(&task);
             let id = text(&task["id"]);
             let mut current = checkpoint(&task, lane, settings.notes);
-            let Some(mut item) =
-                period_item(&task, lane, &columns, window, &previous[id], &current)
-            else {
+            // Discovery filters on the thread timestamp, not board activity.
+            // An older cached turn can have completed while JAB was closed.
+            let in_coverage = task["updatedAt"].as_f64().is_some_and(|at| at >= since)
+                && self
+                    .scanned_running
+                    .get(text(&task["instanceId"]))
+                    .is_some_and(|threads| threads.contains(text(&task["threadId"])));
+            let Some(mut item) = period_item(
+                &task,
+                lane,
+                &columns,
+                in_coverage,
+                window,
+                &previous[id],
+                &current,
+            ) else {
                 continue;
             };
             if !window.historical {
+                // Remember an observed edit separately from the chat's real
+                // update time so repeated full windows keep the same activity.
+                if window.compare != Comparison::Dates && previous[id]["signature"].is_string() {
+                    if previous[id]["signature"] != current["signature"]
+                        && previous[id]["activityAt"] == item["updatedAt"]
+                    {
+                        current["editObservedAt"] = json!(window.to);
+                    } else if previous[id]["editObservedAt"].is_number() {
+                        current["editObservedAt"] = previous[id]["editObservedAt"].clone();
+                    }
+                }
+                current["observedStatusAt"] = task["statusChangedAt"].clone();
                 current["activityAt"] = item["updatedAt"].clone();
                 current["requestAt"] = item["requestAt"].clone();
                 states[id] = current;
@@ -418,19 +485,26 @@ impl Board {
                 changed,
                 item["updatedAt"].as_i64(),
             ));
-            let context =
-                !window.historical && (changed || window.earlier && item["held"] == false);
+            let live = !window.historical && item["lane"] != "unknown";
+            let context = live && (changed || window.earlier && item["held"] == false);
             let note = (context && settings.notes && task["note"].is_string())
                 .then(|| clipped(&task["note"], 600));
+            let read_chat = if settings.context {
+                live && matches!(lane, "open" | "resolved")
+                    && (changed || window.earlier && attention == 2 || item["running"] == true)
+            } else {
+                context && settings.chats && lane == "open" && item["state"] != "Activity recorded"
+            };
             let thread = task["threadId"]
                 .as_str()
-                .filter(|_| {
-                    context
-                        && settings.chats
-                        && lane == "open"
-                        && item["state"] != "Activity recorded"
-                })
+                .filter(|_| read_chat)
                 .map(str::to_owned);
+            if settings.context && thread.is_some() {
+                item["expectedRequests"] = task["userMessageCount"].clone();
+                if task["turn"]["completedAt"].is_number() {
+                    item["expectedTurn"] = task["turn"]["id"].clone();
+                }
+            }
             rows.push((priority, item, source, thread, note));
         }
         if unverified {
@@ -451,12 +525,17 @@ impl Board {
         // Keep every project eligible. Limit only the richer, optional context.
         let mut tasks = vec![];
         let mut chats = vec![];
+        let chat_limit = if settings.context {
+            MAX_PROJECT_CHATS
+        } else {
+            MAX_CHATS
+        };
         let mut chat_count = 0;
         let mut note_count = 0;
         for (_, mut item, source, thread, note) in rows {
             if let Some(thread) = thread {
                 chat_count += 1;
-                if chats.len() < MAX_CHATS {
+                if chats.len() < chat_limit {
                     chats.push((tasks.len(), source.clone(), thread));
                 }
             }
@@ -468,8 +547,13 @@ impl Board {
             }
             tasks.push(item);
         }
-        if chat_count > MAX_CHATS {
-            warnings.push(format!("Chat context limited to {MAX_CHATS} open tasks."));
+        if chat_count > chat_limit {
+            let scope = if settings.context {
+                "tasks"
+            } else {
+                "open tasks"
+            };
+            warnings.push(format!("Chat context limited to {chat_limit} {scope}."));
         }
         if note_count > MAX_NOTES {
             warnings.push(format!("Notes limited to {MAX_NOTES} tasks."));
@@ -478,8 +562,137 @@ impl Board {
             snapshot: json!({"from":window.from,"asOf":window.to,"tasks":tasks,"states":states}),
             warnings,
             chats,
+            context: settings.context,
         })
     }
+}
+
+// Trim attachment boilerplate before clipping. Remove common local paths,
+// links and credential forms from project excerpts before sending to Codex.
+fn excerpt(message: &str) -> Option<String> {
+    // Drop the whole message before splitting or clipping. A key may be
+    // embedded in a code block or have no closing delimiter.
+    if message.contains("-----BEGIN ") || message.contains("-----END ") {
+        return None;
+    }
+    static PRIVATE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r#"(?ix)
+            (?:https?|file|codex|plugin)://[^\s)]+
+          | (?:~?/|[a-z]:\\|\\\\)[^\s/\\]+[/\\][^\s)]*
+          | [\w.+-]+@[\w.-]+\.\w+
+          | \b(?:sk-|gh[pousr]_|github_pat_)[a-z0-9_-]+
+          | \b[a-z0-9_-]{36,}\b
+          | \b(?:bearer\s+|[\w-]*(?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*).*
+        "#,
+        )
+        .unwrap()
+    });
+    let message = message.rsplit("## My request:").next()?.trim();
+    if message.is_empty()
+        || message == "Attachment"
+        || [
+            "# Files mentioned by the user:",
+            "::browser-complete",
+            "<environment_context>",
+            "<send_user_message",
+        ]
+        .iter()
+        .any(|prefix| message.starts_with(prefix))
+    {
+        return None;
+    }
+    let prefix = &message[..message.floor_char_boundary(message.len().min(8192))];
+    Some(PRIVATE.replace_all(prefix, "…").chars().take(600).collect())
+}
+
+// Read newest pages first. A truncated conversation can supply recent
+// evidence, but its oldest visible request is not necessarily the original.
+fn project_context(
+    item: &mut Value,
+    deadline: Instant,
+    mut read: impl FnMut(Option<&str>) -> Result<Value>,
+) -> bool {
+    let mut cursor = None;
+    let mut latest = None;
+    let mut requests = 0u64;
+    let mut original = None;
+    let mut replies = Vec::new();
+    let mut reply_count = 0;
+    let mut complete = false;
+    for _ in 0..MAX_PAGES {
+        if Instant::now() >= deadline {
+            break;
+        }
+        let Ok(page) = read(cursor.as_deref()) else {
+            break;
+        };
+        let Some(messages) = page["messages"].as_array().filter(|rows| !rows.is_empty()) else {
+            break;
+        };
+        for m in messages.iter().rev() {
+            let body = text(&m["text"]).trim();
+            match text(&m["role"]) {
+                "You" => {
+                    // Choose positions before redaction. An excluded request
+                    // never grants permission to substitute a middle message.
+                    original = excerpt(body);
+                    requests += 1;
+                    if requests == 1 {
+                        latest.clone_from(&original);
+                    }
+                }
+                "Codex" => {
+                    reply_count += 1;
+                    if reply_count <= 2 {
+                        replies.push(excerpt(body));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let next = match page.get("nextCursor") {
+            Some(Value::Null) => {
+                complete = true;
+                break;
+            }
+            Some(Value::String(next)) if !next.trim().is_empty() => next.as_str(),
+            _ => break,
+        };
+        if cursor.as_deref() == Some(next) {
+            break;
+        }
+        cursor = Some(next.to_owned());
+    }
+    // A rollout can be ahead of the history index. In that case neither
+    // endpoint can be trusted, even if the index returned a terminal page.
+    if item["expectedRequests"]
+        .as_u64()
+        .is_some_and(|expected| expected != requests)
+    {
+        return false;
+    }
+    // The final item ID can independently establish the most recent reply.
+    // Require a matching rollout count before trusting the preceding one.
+    // Keep redacted slots until after applying the limit.
+    let matched = item["expectedReplies"]
+        .as_u64()
+        .is_none_or(|n| complete && n == reply_count);
+    if !matched {
+        replies.truncate(1);
+    }
+    let mut replies: Vec<_> = replies.into_iter().flatten().collect();
+    replies.dedup();
+    let available = latest.is_some() || (complete && original.is_some()) || !replies.is_empty();
+    if complete && original.is_some() {
+        item["original"] = json!(original);
+    }
+    if latest.is_some() && (!complete || latest != original) {
+        item["latest"] = json!(latest);
+    }
+    replies.reverse();
+    item["replies"] = json!(replies);
+    complete && available && matched
 }
 
 impl BriefingInput {
@@ -487,7 +700,52 @@ impl BriefingInput {
     /// history may need a socket round-trip or a WSL process.
     pub(crate) fn finish(mut self) -> Value {
         let mut missing = false;
+        // Bound follow-up reads even on a large board with an offline socket
+        // or WSL instance. Each in-flight request has its own transport timeout.
+        let deadline = Instant::now() + Duration::from_secs(15);
         for (index, source, thread) in self.chats {
+            if self.context {
+                // The WSL helper only returns individual pages. It cannot
+                // verify positions against one unfiltered history snapshot.
+                if source["distro"].is_string() {
+                    missing = true;
+                    continue;
+                }
+                if Instant::now() >= deadline {
+                    missing = true;
+                    break;
+                }
+                let task = &mut self.snapshot["tasks"][index];
+                if !source["socket"].is_string() && task["expectedRequests"].as_u64().is_none() {
+                    missing = true;
+                    continue;
+                }
+                let (complete, verified) = if source["socket"].is_string() {
+                    let complete = project_context(task, deadline, |cursor| {
+                        discovery::project_conversation(&source, &thread, cursor)
+                    });
+                    (complete, true)
+                } else {
+                    let turn = text(&task["expectedTurn"]).to_owned();
+                    discovery::project_history(&source, &thread, &turn, |pages, replies| {
+                        task["expectedReplies"] = json!(replies);
+                        project_context(task, deadline, pages)
+                    })
+                    .unwrap_or((false, false))
+                };
+                missing |= !complete;
+                // Request counts cannot establish the position of assistant
+                // replies when the local index trails the last completed turn.
+                if !verified
+                    && task["replies"]
+                        .as_array()
+                        .is_some_and(|rows| !rows.is_empty())
+                {
+                    task["replies"] = json!([]);
+                    missing = true;
+                }
+                continue;
+            }
             let read = if source["distro"].is_string() {
                 crate::wsl::conversation
             } else {
@@ -541,7 +799,7 @@ mod tests {
             to: now(),
             earlier: true,
             historical: false,
-            compare: true,
+            compare: Comparison::Incremental,
         }
     }
 
@@ -574,7 +832,7 @@ mod tests {
             from: yesterday,
             to: today - 1,
             historical: true,
-            compare: false,
+            compare: Comparison::Dates,
             earlier: true,
         };
         let snapshot = b.briefing(&settings, "", &period, &Value::Null)?.finish();
@@ -635,6 +893,26 @@ mod tests {
         };
         assert_eq!(snapshot()?["changed"], false);
         assert_eq!(snapshot()?["updatedAt"], 1000);
+        let daily = Window {
+            compare: Comparison::Overlapping,
+            ..window
+        };
+        let repeated = b.briefing(&settings, "", &daily, previous)?.finish();
+        assert_eq!(repeated["tasks"][0]["changed"], false);
+        assert_eq!(repeated["tasks"][0]["updatedAt"], 1000);
+        let after_gap = Window {
+            compare: Comparison::Dates,
+            ..daily
+        };
+        let later = b.briefing(&settings, "", &after_gap, previous)?.finish();
+        assert_eq!(later["tasks"][0]["changed"], false);
+        let mut renamed = task.clone();
+        renamed["customTitle"] = json!("Renamed");
+        b.store.put(&renamed)?;
+        let edited = b
+            .briefing(&settings, "", &daily, &later["states"])?
+            .finish();
+        assert_eq!(edited["states"]["a"]["editObservedAt"], daily.to);
         for (field, value) in [
             ("later", json!(true)),
             ("pullState", json!("closed")),
@@ -655,15 +933,121 @@ mod tests {
     }
 
     #[test]
+    fn daily_snapshots_retain_both_dated_activity_and_undated_edits() -> Result<()> {
+        let (_dir, b, mut settings) = fixture()?;
+        settings.notes = true;
+        let mut window = Window {
+            compare: Comparison::Dates,
+            ..live()
+        };
+        let mut task = json!({"id":"a","instanceId":"work","note":"one","updatedAt":1});
+        b.store.put(&task)?;
+        b.store
+            .put(&json!({"id":"b","instanceId":"work","updatedAt":window.to/1000}))?;
+        let first = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        assert_eq!(first["tasks"][1]["changed"], false);
+        task["note"] = json!("two");
+        b.store.put(&task)?;
+        window.compare = Comparison::Overlapping;
+        let mut states = first["states"].clone();
+        for _ in 0..2 {
+            window.to += 1_000;
+            let next = b.briefing(&settings, "", &window, &states)?.finish();
+            let rows = next["tasks"].as_array().unwrap();
+            assert_eq!(rows.len(), 2);
+            assert!(rows.iter().all(|t| t["changed"] == true));
+            assert!(rows.iter().any(|t| t["id"] == "a" && t["note"] == "two"));
+            states = next["states"].clone();
+        }
+        window.compare = Comparison::Incremental;
+        window.from = window.to + 1;
+        window.to += 1_000;
+        let since = b.briefing(&settings, "", &window, &states)?.finish();
+        assert!(since["tasks"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["changed"] == false));
+        Ok(())
+    }
+
+    #[test]
+    fn observed_time_does_not_extend_a_dated_change_into_the_next_day() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        let mut window = Window {
+            from: 1_000,
+            to: 2_000,
+            compare: Comparison::Dates,
+            ..live()
+        };
+        let mut task = json!({"id":"a","instanceId":"work","updatedAt":1});
+        b.store.put(&task)?;
+        let first = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        window.compare = Comparison::Overlapping;
+        window.to = 5_000;
+        task["updatedAt"] = json!(3);
+        b.store.put(&task)?;
+        let second = b
+            .briefing(&settings, "", &window, &first["states"])?
+            .finish();
+        assert_eq!(second["tasks"][0]["changed"], true);
+        window.from = 4_000;
+        window.to = 6_000;
+        let third = b
+            .briefing(&settings, "", &window, &second["states"])?
+            .finish();
+        assert_eq!(third["tasks"][0]["changed"], false);
+        Ok(())
+    }
+
+    #[test]
+    fn out_of_coverage_cached_turns_are_not_live() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        b.store.put(
+            &json!({"id":"old","instanceId":"work","updatedAt":1,"codexStatus":"Codex running"}),
+        )?;
+        let data = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        let item = &data["tasks"][0];
+        assert_eq!(item["running"], false);
+        assert_eq!(item["changed"], false);
+        assert_eq!(item["unverified"], true);
+        assert_ne!(item["state"], "Running");
+        assert!(item["codexStatus"].is_null());
+        Ok(())
+    }
+
+    #[test]
+    fn a_past_window_does_not_save_a_live_running_status() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        b.store.put(
+            &json!({"id":"a","instanceId":"work","updatedAt":2,"codexStatus":"Codex running"}),
+        )?;
+        let window = Window {
+            from: 1000,
+            to: 3000,
+            historical: true,
+            compare: Comparison::Dates,
+            earlier: true,
+        };
+        let data = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        let task = &data["tasks"][0];
+        assert_eq!(task["running"], false);
+        assert_eq!(task["state"], "Activity recorded");
+        assert!(task["codexStatus"].is_null());
+        Ok(())
+    }
+
+    #[test]
     fn historical_period_excludes_later_state_and_undated_context() -> Result<()> {
         let (_dir, b, mut settings) = fixture()?;
         settings.notes = true;
         settings.chats = true;
+        settings.context = true;
         let window = Window {
             from: 2000,
             to: 3000,
             historical: true,
-            compare: false,
+            compare: Comparison::Dates,
             earlier: true,
         };
         for (id, created, updated) in [
@@ -695,6 +1079,9 @@ mod tests {
             .any(|t| t["id"] == "before" && t["changed"] == false));
         let item = items.iter().find(|t| t["id"] == "reopened").unwrap();
         assert_eq!(item["done"], true);
+        assert_eq!(item["lane"], "unknown");
+        assert_eq!(item["running"], false);
+        assert_eq!(item["historical"], true);
         assert_eq!(item["updatedAt"], 2500);
         assert_eq!(item["events"].as_array().unwrap().len(), 1);
         assert!(items.iter().any(|t| t["title"] == "Test"));
@@ -799,6 +1186,266 @@ mod tests {
     }
 
     #[test]
+    fn project_context_skips_unverified_wsl_pages() {
+        let input = BriefingInput {
+            snapshot: json!({"tasks":[{"expectedRequests":2}]}),
+            chats: vec![(
+                0,
+                json!({"distro":"sample","socket":"test"}),
+                "sample".into(),
+            )],
+            context: true,
+            warnings: vec![],
+        };
+        let result = input.finish();
+        assert_eq!(result["tasks"][0], json!({"expectedRequests":2}));
+        assert!(text(&result["warning"]).contains("unavailable"));
+    }
+
+    #[test]
+    fn project_context_requires_opt_in_and_respects_scope_and_turn_status() -> Result<()> {
+        let (dir, mut b, mut settings) = fixture()?;
+        let history = rusqlite::Connection::open(dir.path().join("thread_history_1.sqlite"))?;
+        history.execute_batch(
+            "CREATE TABLE thread_items(thread_id,rollout_ordinal,item_type,item_json);",
+        )?;
+        let row = |index, item: Value| {
+            history.execute(
+                "INSERT INTO thread_items VALUES('thread',?1,?2,?3)",
+                (index, text(&item["type"]), item.to_string()),
+            )
+        };
+        row(
+            1,
+            json!({"type":"userMessage","content":[{"type":"text","text":"# Files mentioned by the user:\n## /workspace/test/data\n## My request:\nTry both approaches"}]}),
+        )?;
+        for i in 2..53 {
+            row(
+                i,
+                json!({"type":"agentMessage","text":format!("Attempt {i}")}),
+            )?;
+        }
+        row(
+            53,
+            json!({"type":"userMessage","content":[{"type":"text","text":"Recheck the second"}]}),
+        )?;
+        row(54, json!({"type":"agentMessage","text":"گ".repeat(700)}))?;
+        let sample = json!({
+            "id":"a","instanceId":"work","threadId":"thread","updatedAt":now()/1000,
+            "project":"Example","codexStatus":"Codex running","note":"not granted","userMessageCount":2,
+            "codexGenerated":true,"autoResolve":{"state":"resolved"}
+        });
+        b.store.put(&sample)?;
+        settings.chats = true;
+        b.settings.show_generated = true;
+        assert!(b
+            .briefing(&settings, "", &live(), &Value::Null)?
+            .chats
+            .is_empty());
+        settings.chats = false;
+        settings.context = true;
+        b.settings.show_generated = false;
+        assert!(b
+            .briefing(&settings, "", &live(), &Value::Null)?
+            .chats
+            .is_empty());
+        b.settings.show_generated = true;
+        assert!(b
+            .briefing(&settings, "Other", &live(), &Value::Null)?
+            .chats
+            .is_empty());
+        let stale = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        assert_eq!(stale["tasks"][0]["running"], false);
+        let partial = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        assert!(partial["tasks"][0]["original"].is_null());
+        assert!(partial["tasks"][0]["latest"].is_null());
+        assert!(partial["tasks"][0]["replies"].is_null());
+        let state = rusqlite::Connection::open(dir.path().join("state_1.sqlite"))?;
+        state.execute_batch("CREATE TABLE threads(id,archived,rollout_path)")?;
+        let path = dir.path().join("thread.jsonl");
+        state.execute(
+            "INSERT INTO threads VALUES ('thread',0,?1)",
+            [path.to_str().unwrap()],
+        )?;
+        let request = "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\"}}\n";
+        let reply = "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\"}}\n";
+        let rollout = [
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"thread\"}}\n",
+            request, &reply.repeat(51), request, reply,
+            "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"final\"}}\n",
+        ].concat();
+        std::fs::write(&path, &rollout)?;
+        b.scanned_running
+            .entry("work".into())
+            .or_default()
+            .insert("thread".into());
+        let data = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        let item = &data["tasks"][0];
+        assert_eq!(item["lane"], "resolved");
+        assert_eq!(item["running"], true);
+        assert_eq!(item["original"], "Try both approaches");
+        assert_eq!(item["latest"], "Recheck the second");
+        assert_eq!(item["replies"], json!([]));
+        assert!(text(&data["warning"]).contains("Some chat excerpts were unavailable"));
+        assert!(item["messages"].is_null() && item["note"].is_null());
+        assert!(!data["states"].to_string().contains("approaches"));
+        let next = Window {
+            from: data["asOf"].as_i64().unwrap() + 1,
+            to: now() + 1_000,
+            earlier: false,
+            ..live()
+        };
+        let second = b.briefing(&settings, "", &next, &data["states"])?.finish();
+        let ongoing = &second["tasks"][0];
+        assert_eq!(ongoing["lane"], "resolved");
+        assert_eq!(ongoing["running"], true);
+        assert_eq!(ongoing["changed"], false);
+        assert_eq!(ongoing["done"], false);
+        assert_eq!(ongoing["original"], "Try both approaches");
+        history.execute_batch(
+            "ALTER TABLE thread_items ADD COLUMN item_id INTEGER;
+            UPDATE thread_items SET item_id=rollout_ordinal;
+            CREATE TABLE thread_turns(thread_id,turn_id,status,final_agent_item_id,rollout_ordinal);
+            INSERT INTO thread_turns VALUES('thread','final','completed',54,1);",
+        )?;
+        let mut completed = sample.clone();
+        completed["codexStatus"] = json!("Last turn completed");
+        completed["turn"] = json!({"id":"final","completedAt":now()-1000});
+        b.store.put(&completed)?;
+        let verified = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        assert_eq!(
+            verified["tasks"][0]["replies"],
+            json!(["Attempt 52", "گ".repeat(600)])
+        );
+        history.execute("DELETE FROM thread_items WHERE item_id=52", [])?;
+        let partial = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        assert_eq!(partial["tasks"][0]["replies"], json!(["گ".repeat(600)]));
+        assert!(text(&partial["warning"]).contains("Some chat excerpts were unavailable"));
+        // The next request can arrive before either board discovery or
+        // SQLite catches up. Do not send what is now a middle request.
+        let queued = b.briefing(&settings, "", &live(), &Value::Null)?;
+        std::fs::write(&path, rollout + request)?;
+        let lagged = queued.finish();
+        assert!(lagged["tasks"][0]["original"].is_null());
+        assert!(lagged["tasks"][0]["latest"].is_null());
+        assert!(lagged["tasks"][0]["replies"].is_null());
+        let mut held = sample.clone();
+        place(&mut held, "later");
+        b.store.put(&held)?;
+        assert!(b
+            .briefing(&settings, "", &live(), &Value::Null)?
+            .chats
+            .is_empty());
+        let mut future = sample;
+        future["createdAt"] = future["updatedAt"].clone();
+        future["updatedAt"] = json!(now() / 1000 + 60);
+        b.store.put(&future)?;
+        let input = b.briefing(&settings, "", &live(), &Value::Null)?;
+        assert!(input.chats.is_empty());
+        assert_eq!(input.snapshot["tasks"][0]["running"], false);
+        Ok(())
+    }
+
+    #[test]
+    fn filtered_endpoints_do_not_expose_intermediate_messages() {
+        let mut item = json!({});
+        let deadline = Instant::now() + Duration::from_secs(10);
+        assert!(project_context(&mut item, deadline, |_| Ok(
+            json!({"nextCursor":null,"messages":[
+                {"role":"You","text":"First request"},
+                {"role":"Codex","text":"Intermediate reply"},
+                {"role":"You","text":"Intermediate request"},
+                {"role":"Codex","text":"Latest safe answer"},
+                {"role":"You","text":"Excluded\n-----BEGIN PRIVATE KEY-----"},
+                {"role":"Codex","text":"Excluded\n-----BEGIN PRIVATE KEY-----"}
+            ]})
+        )));
+        assert_eq!(item["original"], "First request");
+        assert!(item["latest"].is_null());
+        assert_eq!(item["replies"], json!(["Latest safe answer"]));
+        assert!(!item.to_string().contains("Intermediate"));
+    }
+
+    #[test]
+    fn incomplete_pages_keep_only_recent_sanitized_evidence() {
+        assert!(excerpt("Please check this\n-----BEGIN PRIVATE KEY-----\nfixture").is_none());
+        assert!(excerpt("Example\n-----BEGIN OPENSSH PRIVATE KEY-----\nfixture\n-----END OPENSSH PRIVATE KEY-----").is_none());
+        let mut task = json!({});
+        let mut pages = 0;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let complete = project_context(&mut task, deadline, |_| {
+            pages += 1;
+            Ok(json!({"nextCursor":pages.to_string(),"messages":[
+                {"role":"You","text":"Compare /workspace/demo/a and C:\\demo\\b"},
+                {"role":"Codex","text":"See https://example.invalid/path\nAPI_KEY=private"},
+                {"role":"You","text":"<send_user_message_question_reply>"},
+                {"role":"Codex","text":"::browser-complete"}
+            ]}))
+        });
+        assert_eq!(pages, MAX_PAGES);
+        assert!(!complete && task["original"].is_null());
+        // Even a message resembling a tool marker consumes its position.
+        assert!(task["latest"].is_null());
+        assert_eq!(task["replies"], json!(["See …\n…"]));
+        assert!(!project_context(&mut task, Instant::now(), |_| panic!(
+            "past deadline"
+        )));
+    }
+
+    #[test]
+    fn incomplete_history_cannot_establish_request_positions() {
+        for page in [
+            json!({"messages":[{"role":"You","text":"Middle"},{"role":"You","text":"Last"}]}),
+            json!({"nextCursor":null,"messages":[{"role":"You","text":"First"},{"role":"You","text":"Middle"}]}),
+            json!({"nextCursor":null,"messages":[{"role":"You","text":"Middle"},{"role":"You","text":"Last"}]}),
+        ] {
+            let mut item = json!({"expectedRequests":3});
+            let deadline = Instant::now() + Duration::from_secs(10);
+            assert!(!project_context(&mut item, deadline, |_| Ok(page.clone())));
+            assert!(item["original"].is_null() && item["latest"].is_null());
+        }
+        let mut item = json!({});
+        let deadline = Instant::now() + Duration::from_secs(10);
+        assert!(!project_context(&mut item, deadline, |_| Ok(json!({
+            "messages":[{"role":"You","text":"Middle"},{"role":"You","text":"Last"}]
+        }))));
+        assert!(item["original"].is_null());
+    }
+
+    #[test]
+    fn interrupted_pagination_never_promotes_a_middle_request() {
+        let mut malformed = json!({});
+        let deadline = Instant::now() + Duration::from_secs(10);
+        assert!(!project_context(&mut malformed, deadline, |_| Ok(json!({
+            "nextCursor":42,"messages":[
+                {"role":"You","text":"Intermediate"},
+                {"role":"You","text":"Latest"}
+            ]
+        }))));
+        assert!(malformed["original"].is_null());
+        assert_eq!(malformed["latest"], "Latest");
+        for empty in [true, false] {
+            let mut item = json!({});
+            let deadline = Instant::now() + Duration::from_secs(10);
+            assert!(!project_context(&mut item, deadline, |cursor| {
+                if cursor.is_none() {
+                    return Ok(json!({"nextCursor":"opaque","messages":[
+                        {"role":"You","text":"Intermediate"},
+                        {"role":"You","text":"Latest"}
+                    ]}));
+                }
+                if empty {
+                    Ok(json!({"messages":[],"nextCursor":null}))
+                } else {
+                    anyhow::bail!("Disconnected")
+                }
+            }));
+            assert!(item["original"].is_null());
+            assert_eq!(item["latest"], "Latest");
+        }
+    }
+
+    #[test]
     fn child_threads_and_orphans_do_not_consume_briefing_slots() -> Result<()> {
         let (_dir, b, mut settings) = fixture()?;
         settings.chats = true;
@@ -870,6 +1517,34 @@ mod tests {
     }
 
     #[test]
+    fn full_windows_keep_dated_auto_resolutions_without_claiming_delivery() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        let mut window = Window {
+            compare: Comparison::Dates,
+            ..live()
+        };
+        let task = json!({"id":"old","instanceId":"work","updatedAt":1,
+            "autoResolve":{"state":"resolved"},"resolutionEvents":[{"event":"auto-resolved","at":window.to-10}]});
+        b.store.put(&task)?;
+        let first = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        assert_eq!(first["tasks"][0]["done"], false);
+        window.compare = Comparison::Overlapping;
+        let second = b
+            .briefing(&settings, "", &window, &first["states"])?
+            .finish();
+        assert_eq!(second["tasks"][0]["changed"], true);
+        assert_eq!(second["tasks"][0]["done"], false);
+        window.compare = Comparison::Incremental;
+        window.from = window.to + 1;
+        window.to += 1_000;
+        let since = b
+            .briefing(&settings, "", &window, &second["states"])?
+            .finish();
+        assert_eq!(since["tasks"], json!([]));
+        Ok(())
+    }
+
+    #[test]
     fn auto_resolution_after_checkpoint_is_an_update_only_once() -> Result<()> {
         let (_dir, b, mut settings) = fixture()?;
         settings.chats = true;
@@ -924,7 +1599,7 @@ mod tests {
         assert_eq!(item["requestNew"], false);
         assert_eq!(item["requestAt"], 1000);
         let mut recap = live();
-        recap.compare = false;
+        recap.compare = Comparison::Dates;
         recap.earlier = false;
         let within_day = b
             .briefing(&settings, "", &recap, &second["states"])?
@@ -956,7 +1631,7 @@ mod tests {
             from: yesterday,
             to: yesterday + 60000,
             historical: true,
-            compare: false,
+            compare: Comparison::Dates,
             earlier: false,
         };
         let data = b.briefing(&settings, "", &window, &Value::Null)?.finish();

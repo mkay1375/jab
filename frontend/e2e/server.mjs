@@ -257,8 +257,8 @@ export async function startFixtureServer(port = 4199) {
       }
       if (url.pathname === '/api/briefing/settings') {
         if (
-          ['instanceId', 'notes', 'chats', 'other'].some(
-            (key) => board.briefing?.[key] !== data[key],
+          ['instanceId', 'notes', 'chats', 'context', 'other'].some(
+            (key) => (board.briefing?.[key] ?? false) !== (data[key] ?? false),
           )
         )
           reports.clear();

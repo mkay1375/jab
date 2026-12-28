@@ -66,7 +66,7 @@ Choose a **Model** and **Reasoning effort** in the same panel. Auto uses the CLI
 
 ### Choose a period
 
-Select **Daily briefing → New briefing**. **Since last briefing** covers changes since the last successful regular snapshot for the same sidebar project and sharing choices. The first run covers 24 hours. **All projects** has its own history. Other board filters do not apply.
+Select **Daily briefing → New briefing**. **Start of yesterday to now** includes the full period from midnight yesterday in your local time zone, even when you generate another report on the same day. **Since last briefing** starts after the last successful regular report or covers 24 hours if there is none. Both choices set the next starting point for **Since last briefing**. Each sidebar project and sharing selection has its own history, including **All projects**. Other board filters do not apply.
 
 - Use **Yesterday**, **Last 24 hours**, **Last 7 days** or **Custom dates** for a separate recap. Custom dates include both local calendar days through the end date or the current time, whichever comes first. Recaps and failed runs leave the regular starting point unchanged.
 - Leave **Include earlier requests** on to see decisions still waiting for input. Switch it off to focus on changes in the period.
@@ -76,13 +76,19 @@ Use **Load previous 7 days** on the board if coverage is incomplete. JAB compare
 
 ### Read and adjust the report
 
-**Project updates** summarizes related work across Codex workspaces. Expand a project for task details. **Detailed** opens changed projects by default. **Show unchanged projects** expands the quiet list. **Needs your input** highlights up to three requests or significant blockers. Select **View evidence** to check a source. **Copy** copies the concise report as Markdown.
+Each active project gets a card in Persian. Codex orders the cards by what needs attention. Read **انجام‌شده** for the goal, attempts and results, **در حال انجام** for work still running, and **گام پیشنهادی** for a possible next step. Suggestions never start work. Use **Copy** for the whole report or the copy button on one card.
+
+Search across projects or expand a task list to filter by the tasks cited in the card or the tasks still running. **Detailed** expands changed projects by default. **Show unchanged projects** expands the quiet list. Selecting a task follows the board's click preference for Codex or the sidebar. Use the other action beside the task or check its saved evidence. If a task is no longer available on the board, the saved evidence still opens.
 
 Choose **Grouped by Codex** to correct assignments. Use the same name to merge projects, or a different name to split them. Edits apply to this report and future grouped briefings for this scope. The task board stays unchanged. After a split or merge, JAB shows counts until the next generation can summarize the new groups. **Reset** restores the original suggestions for this report. Turn off **Group related projects** to keep Codex projects separate.
 
 ### Data and history
 
-Generation can consume Codex usage. For multiple projects, automatic grouping runs a separate pass over project names, repository names and work titles. JAB represents every eligible project before sampling details for the summary. It sends task titles (which may come from the first user message for unnamed chats), instance names, statuses, events, PR details, group names and relevant prior briefing context through the chosen account. Notes, recent chat excerpts and including other syncing instances require separate opt-ins. JAB can include up to 60 notes and two messages per chat from up to 12 unfinished tasks, each clipped to 600 characters. Check the report for coverage warnings.
+Generation can consume Codex usage. JAB uses the selected account to group related workspaces, write each active project's card separately, check the cards against the evidence and order them. Four active projects with automatic grouping can use seven calls. JAB can send workspace and repository names, task titles (including first-message titles for unnamed chats), statuses, activity times and PR information. Check coverage warnings when the report samples a large board.
+
+- **Task notes** includes up to 60 board notes. **Include other instances** expands the source selection to other syncing instances.
+- **Recent chat excerpts** includes up to two recent messages from each of up to 12 open tasks.
+- **Project context** is a separate opt-in. It can include the original request, latest request and up to two recent replies for each of up to 160 open or resolved chats. It takes precedence over **Recent chat excerpts**. Each excerpt and note is limited to 600 characters. JAB omits excerpts when it cannot verify their positions. For local database reads, replies require a matching completed turn. A configured socket must be available. WSL tasks can contribute board activity, but their chat excerpts are omitted in this mode. The new excerpts inform the text of the report without being saved as raw messages in it.
 
 The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation never posts to an existing chat. JAB stores up to 30 reports across all scopes in its private database, including source evidence and comparison snapshots. Changing sharing choices or turning briefings off hides previous reports. Changing enabled sources or homes can require selecting the generator again.
 

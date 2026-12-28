@@ -13,7 +13,7 @@ A native macOS, Windows and Linux board for Codex chats and GitHub pull requests
 - 💬 **Chat details** — Read transcripts, rename tasks and [add searchable notes](docs/images/compact-notes-editor-dark.jpg) without changing the underlying conversation.
 - 🔗 **GitHub PRs** — Match pull requests automatically, review [suggested links](docs/images/pr-suggestions-dark.jpg) or link a PR manually.
 - ✅ **Auto-resolution** — Resolve short completed tasks and closed or merged PRs after a configurable countdown. Cancel a countdown to keep the task open. Use the clock icon to override the board default for one task, then **Use Settings** in task details to restore it.
-- 📰 **[Daily briefing](docs/usage.md#daily-briefing)** — Catch up since your last briefing or choose dates. Codex groups related projects, summarizes changes and highlights decisions that need your input.
+- 📰 **[Daily briefing](docs/usage.md#daily-briefing)** — Read a Persian update for each project in priority order. See what changed, what's running and a suggested follow-up, then open a task in Codex or the sidebar.
 - 🖥️ **Multiple Codex instances** — Follow work across profiles including individually selected WSL distributions.
 - 💻 **Terminal access** — Open Terminal in a task’s working directory, including its worktree.
 - 🔌 **[Read-only MCP](docs/mcp.md)** — Let Codex search selected projects, inspect tasks and optionally read notes, conversation history and saved briefings.

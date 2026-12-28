@@ -19,6 +19,7 @@ import { post, request } from '../lib/api.ts';
 import { useNativeDialog } from '../lib/native-dialog.ts';
 import type {
   BriefingSettings,
+  CardClickPreference,
   BriefingHistory,
   BriefingItem,
   BriefingStep,
@@ -27,6 +28,8 @@ import type {
   TaskEntry,
 } from '../lib/types.ts';
 import { Icon } from './icon.tsx';
+import type { TaskActions } from '../lib/task-actions.ts';
+import { BriefingProjects } from './briefing-projects.tsx';
 import { BriefingLandscape } from './briefing-landscape.tsx';
 import {
   BriefingReport,
@@ -50,6 +53,8 @@ interface Props {
   project: string;
   projectName?: string;
   entries: TaskEntry[];
+  actions: TaskActions;
+  cardClick: CardClickPreference;
   openDetails: (entry: TaskEntry) => void;
   openSettings: () => void;
   notify: (message: string) => void;
@@ -81,6 +86,8 @@ export function BriefingView({
   project,
   projectName,
   entries,
+  actions,
+  cardClick,
   openDetails,
   openSettings,
   notify,
@@ -88,6 +95,7 @@ export function BriefingView({
   const instance = instances.find(
     (i) => i.id === settings?.instanceId && i.enabled,
   );
+  const [manualCopy, setManualCopy] = useState('');
   const [stamp, setStamp] = useState<number>();
   const [panel, setPanel] = useState<Dialog>(null);
   const close = () => setPanel(null);
@@ -101,6 +109,7 @@ export function BriefingView({
     settings?.instanceId,
     settings?.notes,
     settings?.chats,
+    settings?.context ?? false,
     settings?.other,
     project,
     instances,
@@ -142,7 +151,9 @@ export function BriefingView({
     (settings?.other ? 'All enabled projects' : 'This instance’s projects');
   const context = [
     settings?.notes && 'task notes',
-    settings?.chats && 'recent chat excerpts',
+    settings?.context
+      ? 'excerpts from open and resolved chats'
+      : settings?.chats && 'recent chat excerpts',
   ]
     .filter(Boolean)
     .join(' and ');
@@ -155,16 +166,21 @@ export function BriefingView({
     close();
     mutation.mutate(body);
   }
-  async function copy() {
+  async function copy(value: string) {
     try {
-      await navigator.clipboard.writeText(copyText(report));
+      await navigator.clipboard.writeText(value);
       notify('Briefing copied.');
     } catch {
+      setManualCopy(value);
       setPanel('copy');
     }
   }
   return (
-    <main className="main briefing">
+    <main
+      className={
+        report?.narrative ? 'main briefing briefing-narrative' : 'main briefing'
+      }
+    >
       <div className="brief-toolbar">
         <h1>Daily briefing</h1>
         {report && (
@@ -201,7 +217,7 @@ export function BriefingView({
             <button
               className="btn"
               aria-label="Copy briefing"
-              onClick={() => void copy()}
+              onClick={() => void copy(copyText(report))}
             >
               <Copy size={15} />
               Copy
@@ -249,43 +265,45 @@ export function BriefingView({
           )}
         </p>
       )}
-      <section className="brief-summary">
-        <div className="brief-scenery">
-          <BriefingLandscape />
-        </div>
-        <div>
-          {report && (
-            <div className="brief-byline">
-              <Clock size={14} />
-              <time
-                title={
-                  'Generated ' + new Date(report.generatedAt).toLocaleString()
-                }
-              >
-                {report.from != null && report.to != null
-                  ? period(report.from, report.to)
-                  : 'Generated at ' + time(report.generatedAt)}
-              </time>
-            </div>
-          )}
-          <h2>
-            {report?.heading ||
-              (!instance
-                ? 'Set up your daily briefing'
-                : busy
-                  ? 'Generating your briefing…'
-                  : history.isPending
-                    ? 'Loading briefings…'
-                    : 'Ready for today’s briefing?')}
-          </h2>
-          <p>
-            {report?.lead ||
-              (!instance
-                ? 'Choose a Codex instance and the context to include.'
-                : `Your first briefing covers the last 24 hours. ${instance.name} will use task activity${context ? ' and ' + context : ''}.`)}
-          </p>
-        </div>
-      </section>
+      {!report?.narrative && (
+        <section className="brief-summary">
+          <div className="brief-scenery">
+            <BriefingLandscape />
+          </div>
+          <div>
+            {report && (
+              <div className="brief-byline">
+                <Clock size={14} />
+                <time
+                  title={
+                    'Generated ' + new Date(report.generatedAt).toLocaleString()
+                  }
+                >
+                  {report.from != null && report.to != null
+                    ? period(report.from, report.to)
+                    : 'Generated at ' + time(report.generatedAt)}
+                </time>
+              </div>
+            )}
+            <h2>
+              {report?.heading ||
+                (!instance
+                  ? 'Set up your daily briefing'
+                  : busy
+                    ? 'Generating your briefing…'
+                    : history.isPending
+                      ? 'Loading briefings…'
+                      : 'Ready for today’s briefing?')}
+            </h2>
+            <p>
+              {report?.lead ||
+                (!instance
+                  ? 'Choose a Codex instance and the context to include.'
+                  : `The default range starts at midnight yesterday. ${instance.name} will use task activity${context ? ' and ' + context : ''}.`)}
+            </p>
+          </div>
+        </section>
+      )}
       {report && (
         <>
           {report.warning && (
@@ -293,14 +311,30 @@ export function BriefingView({
               {report.warning}
             </p>
           )}
-          <BriefingReport
-            key={report.generatedAt}
-            report={report}
-            settings={settings}
-            busy={busy}
-            onSelect={setPanel}
-            onGroup={() => setPanel('groups')}
-          />
+          {report.narrative ? (
+            <BriefingProjects
+              key={report.generatedAt}
+              report={report}
+              settings={settings}
+              busy={busy}
+              entries={entries}
+              actions={actions}
+              cardClick={cardClick}
+              onOpenDetails={openDetails}
+              onSelect={setPanel}
+              onCopy={copy}
+              onGroup={() => setPanel('groups')}
+            />
+          ) : (
+            <BriefingReport
+              key={report.generatedAt}
+              report={report}
+              settings={settings}
+              busy={busy}
+              onSelect={setPanel}
+              onGroup={() => setPanel('groups')}
+            />
+          )}
         </>
       )}
       <footer>
@@ -391,7 +425,7 @@ export function BriefingView({
               readOnly
               aria-label="Copy briefing manually"
               rows={10}
-              value={copyText(report)}
+              value={manualCopy}
               onFocus={(e) => e.currentTarget.select()}
               onClick={(e) => e.currentTarget.select()}
             />
