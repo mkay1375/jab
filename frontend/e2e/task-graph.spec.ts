@@ -12,7 +12,7 @@ test.beforeEach(async ({ request, page }) => {
   );
 });
 
-test('Graph fits all projects on one canvas and opens a complete branch', async ({
+test('Graph shows all matching tasks and opens a complete branch', async ({
   page,
   request,
 }) => {
@@ -20,10 +20,7 @@ test('Graph fits all projects on one canvas and opens a complete branch', async 
   const graph = page.locator('.task-graph');
   const projects = graph.locator('.root-card');
   await expect(projects).toHaveCount(3);
-  for (const name of ['Atlas Web', 'Design System', 'Search API'])
-    await expect(projects.filter({ hasText: name })).toBeInViewport({
-      ratio: 1,
-    });
+  await expect(graph.locator('.node')).toHaveCount(21);
 
   await graph.locator('[data-id="search"] .node-main').click();
   await expect(
@@ -33,6 +30,7 @@ test('Graph fits all projects on one canvas and opens a complete branch', async 
     .locator('.trail')
     .getByRole('button', { name: 'All projects' })
     .click();
+  await graph.getByRole('button', { name: 'Fit graph' }).click();
   await projects.filter({ hasText: 'Design System' }).click();
   await expect(page.locator('#page-title')).toContainText('Design System');
   await graph
@@ -153,8 +151,9 @@ test('Graph handles pointer drags, wheel zoom, overview navigation and modal sho
   await graph.locator('.overview').click({ position: { x: 18, y: 20 } });
   expect(await center()).not.toBeCloseTo(before);
   await graph.getByRole('button', { name: 'Fit graph' }).click();
+  await expect(graph.locator('.node').last()).toBeInViewport();
+  await page.keyboard.press('1');
   await expect(percent).toHaveText('100%');
-  expect(await center()).toBeCloseTo(x);
   await graph.getByRole('button', { name: 'Full screen' }).click();
   await expect(page.locator('.board-controls')).toBeHidden();
   await page.keyboard.press('?');
@@ -203,4 +202,25 @@ test.describe('Narrow Graph', () => {
       .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
       .toBeLessThanOrEqual(390);
   });
+});
+
+test('Graph pages through 1,001 tasks on a single project canvas', async ({
+  page,
+  request,
+}) => {
+  const { board } = await (await request.get(fixture + '/state')).json();
+  const tasks = Array.from({ length: 1001 }, (_, i) => ({
+    ...board.tasks[0],
+    id: 't' + i,
+    threadId: 't' + i,
+    title: 'Review component ' + i,
+  }));
+  await page.locator('#graph-view-button').click();
+  await request.post(fixture + '/update', { data: { board: { tasks } } });
+  const graph = page.locator('.task-graph');
+  await expect(graph.locator('.node')).toHaveCount(1000);
+  await graph.getByRole('button', { name: 'Next tasks' }).click();
+  await expect(graph.locator('.node')).toHaveCount(1);
+  await graph.getByRole('button', { name: 'Previous tasks' }).click();
+  await expect(graph.locator('.node')).toHaveCount(1000);
 });

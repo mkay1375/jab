@@ -113,7 +113,7 @@ export function createGraphCamera(el: HTMLElement, toolbar: HTMLElement) {
     el.style.backgroundSize = `${spacing}px ${spacing}px`;
     el.style.backgroundPosition = `${x + 4}px ${y + 4}px`;
     head?.classList.toggle('over', !initial);
-    const value = Math.round(z * 100) + '%';
+    const value = z < 0.01 ? '<1%' : Math.round(z * 100) + '%';
     if (percent.textContent !== value) percent.textContent = value;
     minus.disabled = z <= minZoom;
     plus.disabled = z >= maxZoom;
@@ -238,7 +238,12 @@ export function createGraphCamera(el: HTMLElement, toolbar: HTMLElement) {
       lastH !== worldH ||
       before?.w !== next.w ||
       before?.h !== next.h;
-    if (changed || !oldCenter || before?.group !== next.group) {
+    if (
+      changed ||
+      !oldCenter ||
+      before?.group !== next.group ||
+      (next.group === null && before?.page !== next.page)
+    ) {
       cancel();
       restore();
       if (next.mobile) locate(scene.querySelector('.located'));
