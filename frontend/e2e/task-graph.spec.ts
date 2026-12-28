@@ -1,0 +1,145 @@
+import { expect, test } from '@playwright/test';
+import { graphFixture } from './graph-fixture.ts';
+
+const fixture = 'http://127.0.0.1:4199/__fixture';
+test.beforeEach(async ({ request, page }) => {
+  const snapshot = await (await request.post(fixture + '/reset')).json();
+  const board = graphFixture(snapshot);
+  await request.post(fixture + '/update', { data: { board } });
+  await page.goto('/');
+  await expect(page.locator('#task-total')).toContainText(
+    board.tasks.length + ' tasks',
+  );
+});
+
+test('Graph reveals a nested task from Board and List and follows live creation links', async ({
+  page,
+  request,
+}) => {
+  const graph = page.locator('.task-graph');
+  const drawer = page.locator('#detail-dialog');
+  await page
+    .locator('#board')
+    .getByRole('button', { name: 'Show in graph: Support a custom date range' })
+    .click();
+  await expect(graph.locator('.selected')).toContainText('Add filters');
+  await expect(graph.locator('.located')).toContainText('custom date range');
+  await graph.locator('.located .node-main').click();
+  await drawer.getByRole('button', { name: /Created by Add filters/ }).click();
+  await drawer.getByText('Created tasks (2)').click();
+  await drawer
+    .getByRole('button', { name: /Clear all active filters/ })
+    .click();
+  await drawer
+    .getByRole('button', { name: 'Show in graph', exact: true })
+    .click();
+  await expect(graph.locator('.located')).toContainText(
+    'Clear all active filters',
+  );
+  await page.keyboard.press('Alt+ArrowLeft');
+  await expect(graph.locator('.selected')).toContainText('Build the search');
+  await graph.getByRole('button', { name: 'Next created tasks' }).click();
+  await expect(graph.locator('.child').last()).toContainText(
+    'Measure search latency',
+  );
+  await page.locator('#list-view-button').click();
+  await page
+    .locator('#list-view')
+    .getByRole('button', { name: 'Show in graph: Measure search latency' })
+    .click();
+  await expect(graph.locator('.located')).toContainText(
+    'Measure search latency',
+  );
+  await graph.getByRole('button', { name: 'Zoom in' }).click();
+  await request.post(fixture + '/update', {
+    data: {
+      task: {
+        id: 'analytics',
+        title: 'Measure response time',
+        codexStatus: 'Waiting for input',
+      },
+    },
+  });
+  await expect(graph.locator('.located')).toContainText(
+    'Measure response time',
+  );
+  await expect(graph.locator('.located')).toContainText('Waiting for input');
+  await expect(graph.locator('.percentage')).toHaveText('110%');
+  await request.post(fixture + '/update', {
+    data: { task: { id: 'plain', createdByTaskId: 'analytics' } },
+  });
+  await graph.locator('.located .node-main').click();
+  await expect(graph.locator('.child')).toContainText('Review the help menu');
+});
+
+test('Graph handles pointer drags, wheel zoom, overview navigation and modal shortcuts', async ({
+  page,
+}) => {
+  await page.locator('#graph-view-button').click();
+  const graph = page.locator('.task-graph');
+  const percent = graph.locator('.percentage');
+  const center = async () =>
+    graph
+      .locator('.selected')
+      .evaluate((el) => el.getBoundingClientRect().x + el.clientWidth / 2);
+  const x = await center();
+  const point = await graph.locator('.selected .node-main').boundingBox();
+  await page.mouse.move(x, point!.y + 25);
+  await page.mouse.down();
+  await page.mouse.move(x + 72, point!.y + 60, { steps: 5 });
+  await page.mouse.up();
+  expect(await center()).toBeGreaterThan(x + 50);
+  await expect(page.locator('#detail-dialog')).toBeHidden();
+  await page.mouse.wheel(0, -100);
+  await expect(percent).not.toHaveText('100%');
+  await graph.getByRole('button', { name: 'Overview map' }).click();
+  const before = await center();
+  await graph.locator('.overview').click({ position: { x: 18, y: 20 } });
+  expect(await center()).not.toBeCloseTo(before);
+  await graph.getByRole('button', { name: 'Fit graph' }).click();
+  await expect(percent).toHaveText('100%');
+  expect(await center()).toBeCloseTo(x);
+  await graph.getByRole('button', { name: 'Full screen' }).click();
+  await expect(page.locator('.board-controls')).toBeHidden();
+  await page.keyboard.press('?');
+  const guide = page.locator('.graph-guide');
+  await guide.getByRole('button', { name: 'Pan', exact: true }).click();
+  await page.keyboard.press('Escape');
+  await expect(guide).toBeHidden();
+  await expect(
+    graph.getByRole('button', { name: 'Exit full screen' }),
+  ).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.board-controls')).toBeVisible();
+  await page.keyboard.press('/');
+  await expect(page.locator('#search')).toBeFocused();
+  await page.keyboard.type('custom date');
+  await expect(graph.locator('.located')).toContainText('custom date range');
+  await page.locator('#search').clear();
+  await page.keyboard.press('Control+k');
+  await page.locator('#project-query').fill('search api');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#page-title')).toContainText('Search API');
+  await expect(graph.locator('.located')).toContainText('Rank autocomplete');
+});
+
+test.describe('Narrow Graph', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+  test('keeps the active child on screen after switching from a search result to a touch gesture', async ({
+    page,
+  }) => {
+    await page.locator('#graph-view-button').tap();
+    const graph = page.locator('.task-graph');
+    await page.locator('#search').fill('custom date');
+    const child = graph.locator('.located .node-main');
+    await expect(child).toBeInViewport({ ratio: 0.9 });
+    await child.tap();
+    await expect(page.locator('#detail-dialog')).toBeVisible();
+    await page.getByRole('button', { name: 'Close task details' }).tap();
+    await graph.getByRole('button', { name: 'Zoom in' }).tap();
+    await expect(graph.locator('.percentage')).toHaveText('110%');
+    await expect
+      .poll(() => page.evaluate(() => document.documentElement.scrollWidth))
+      .toBeLessThanOrEqual(390);
+  });
+});

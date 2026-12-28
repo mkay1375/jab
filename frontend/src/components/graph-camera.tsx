@@ -21,7 +21,11 @@ import {
 import { useNativeDialog } from '../lib/native-dialog.ts';
 import './graph-camera.css';
 
-interface CameraProps extends CameraLayout {
+export interface CameraPreferences {
+  wheel: WheelMode;
+  setWheel: (value: WheelMode) => void;
+}
+interface CameraProps extends CameraLayout, CameraPreferences {
   full: boolean;
   setFull: (value: boolean) => void;
 }
@@ -125,7 +129,7 @@ export function useCamera(
   frame: RefObject<HTMLElement | null>,
   options: CameraProps,
 ) {
-  const [wheel, setWheel] = useState<WheelMode>('auto');
+  const { wheel, setWheel } = options;
   const [mapOpen, setMapOpen] = useState(false);
   const [guide, setGuide] = useState(false);
   const toolbar = useRef<HTMLDivElement>(null);
@@ -140,7 +144,6 @@ export function useCamera(
     }
     camera.current?.layout({
       ...options,
-      wheel,
       help: () => setGuide(true),
       toggleMap: () => setMapOpen((v) => !v),
     });

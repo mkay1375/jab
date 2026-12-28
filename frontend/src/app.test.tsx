@@ -695,3 +695,36 @@ it('announces a linked Todo once its task can render after editing', async () =>
   await act(() => el('[data-task-id="first"] .cancel').click());
   expect(el('#toast-text').textContent).toContain('Todo moved to Open.');
 });
+
+it('keeps Graph usable without links and scopes the linked filter to Graph', async () => {
+  const board = snapshot();
+  data.board = board;
+  await render();
+  await act(() => el('#graph-view-button').click());
+  expect(el('.task-graph')).toBeTruthy();
+  expect(container.querySelector('.linked-chip')).toBeNull();
+  expect(el('#task-total').textContent).toMatch(/^2 tasks/);
+  data.board = {
+    ...board,
+    tasks: [
+      board.tasks[0],
+      { ...board.tasks[1], createdByTaskId: 'first' },
+      { ...board.tasks[0], id: 'independent', later: true },
+    ],
+  };
+  await render();
+  expect(el('.node.child').textContent).toContain('Review settings');
+  expect(el('#task-total').textContent).toMatch(/^2 tasks/);
+  await act(() => el('.linked-chip').click());
+  expect(el('#task-total').textContent).toMatch(/^3 tasks/);
+  await act(() => el('#status-trigger').click());
+  const openOnly = [...container.querySelectorAll('label')].find(
+    (label) => label.textContent === 'Open column only',
+  )!;
+  await act(() => openOnly.click());
+  expect(el('#task-total').textContent).toMatch(/^2 tasks/);
+  await act(() => el('#close-status').click());
+  await act(() => el('#list-view-button').click());
+  expect(el<HTMLInputElement>('#today-only').checked).toBe(true);
+  expect(container.querySelectorAll('.list-entry')).toHaveLength(3);
+});

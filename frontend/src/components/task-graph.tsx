@@ -28,10 +28,10 @@ import {
 } from '../lib/task-graph.ts';
 import type { BoardSnapshot, TaskEntry } from '../lib/types.ts';
 import { StatusView, TaskMarkdown } from './task-shared.tsx';
-import { useCamera } from './graph-camera.tsx';
+import { useCamera, type CameraPreferences } from './graph-camera.tsx';
 import './task-graph.css';
 
-interface GraphProps {
+interface GraphProps extends CameraPreferences {
   entries: TaskEntry[];
   relations: Pick<TaskGraphModel, 'parent' | 'children'>;
   matches: TaskEntry[];
@@ -286,6 +286,8 @@ function GraphCanvas({
   onDetails,
   full,
   setFull,
+  wheel,
+  setWheel,
 }: GraphProps & { graph: TaskGraphModel }) {
   const [selection, setSelection] = useState(() => locateTask(graph, located));
   const current = refreshSelection(graph, selection);
@@ -321,6 +323,8 @@ function GraphCanvas({
     page: kidPage,
     full,
     setFull,
+    wheel,
+    setWheel,
   });
 
   function select(entry: TaskEntry, child?: TaskEntry) {

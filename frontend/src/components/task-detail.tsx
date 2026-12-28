@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Network, Sparkles } from 'lucide-react';
 import { TaskColumnSelect, TaskMoveButton } from './task-column.tsx';
 import { CardTags, TagPicker } from './task-tags.tsx';
 import { useEffect, useRef, useState, type MutableRefObject } from 'react';
@@ -29,7 +29,14 @@ import {
   usePendingFocus,
 } from './task-shared.tsx';
 
+interface TaskConnections {
+  parent?: TaskEntry;
+  children: TaskEntry[];
+  show: (entry: TaskEntry) => void;
+  inspect: (entry: TaskEntry) => void;
+}
 export interface TaskDetailProps {
+  graph?: TaskConnections;
   entry: TaskEntry | null;
   board: BoardSnapshot;
   actions: TaskActions;
@@ -41,6 +48,7 @@ export function TaskDetail({
   board,
   actions,
   onClose,
+  graph,
   onEditingChange,
 }: TaskDetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -87,6 +95,7 @@ export function TaskDetail({
           open={Boolean(entry)}
           board={board}
           actions={actions}
+          graph={graph}
           guard={guard}
           close={close}
           onEditingChange={onEditingChange}
@@ -102,6 +111,7 @@ function TaskDetailContent({
   actions,
   guard,
   close,
+  graph,
   onEditingChange,
 }: {
   entry: TaskEntry;
@@ -109,6 +119,7 @@ function TaskDetailContent({
   board: BoardSnapshot;
   actions: TaskActions;
   close: () => void;
+  graph?: TaskConnections;
   guard: MutableRefObject<() => boolean>;
   onEditingChange?: (active: boolean) => void;
 }) {
@@ -303,6 +314,45 @@ function TaskDetailContent({
             />
           )}
         </div>
+        {graph && (
+          <section className="detail-graph" aria-label="Task connections">
+            <button
+              type="button"
+              disabled={Boolean(pending || editing)}
+              onClick={() => graph.show(entry)}
+            >
+              <Network size={15} className="graph-icon" aria-hidden="true" />
+              Show in graph
+            </button>
+            {graph.parent && (
+              <button
+                type="button"
+                disabled={Boolean(pending || editing)}
+                onClick={() => graph.parent && graph.inspect(graph.parent)}
+              >
+                Created by <span dir="auto">{graph.parent.task.title}</span>
+              </button>
+            )}
+            {graph.children.length > 0 && (
+              <details>
+                <summary>Created tasks ({graph.children.length})</summary>
+                <div className="related-tasks">
+                  {graph.children.map((child) => (
+                    <button
+                      key={entryKey(child)}
+                      type="button"
+                      disabled={Boolean(pending || editing)}
+                      onClick={() => graph.inspect(child)}
+                    >
+                      <span dir="auto">{child.task.title}</span>
+                      <StatusView entry={child} board={board} />
+                    </button>
+                  ))}
+                </div>
+              </details>
+            )}
+          </section>
+        )}
         {status.attention && (
           <div className="attention-callout">
             <strong>{status.label}</strong>
