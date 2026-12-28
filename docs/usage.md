@@ -100,7 +100,9 @@ Existing reports remain readable without a migration. The latest matching legacy
 
 ## Following tasks in Graph
 
-Select **Graph** beside **Board** and **List**, or use **Show in graph** on a task or in its details. **All projects** shows every matching project on one canvas, including projects with standalone tasks or work created elsewhere. Each project previews one or two tasks and a child from each branch. Select a project to browse its tasks, or select a branch count to see all its children. Choose **All projects** above the graph to return.
+Select **Graph** beside **Board** and **List** to browse projects. To locate a specific task from a [Board card](images/board-task-actions.png) or [List row](images/list-task-actions.png), open its details and select **Show in graph**.
+
+**All projects** shows every matching project on one canvas, including projects with standalone tasks or work created elsewhere. Each project previews one or two tasks and a child from each branch. Select a project to browse its tasks, or select a branch count to see all its children. Choose **All projects** above the graph to return.
 
 ![Three projects and their task creation links](images/task-graph-light.png)
 
