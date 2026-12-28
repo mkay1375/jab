@@ -123,6 +123,31 @@ describe('task creation graph', () => {
     expect(results.map((p) => p.key)).toEqual(['api', 'notes']);
   });
 
+  it('shows each match once across pages, including nested and separated siblings', () => {
+    const tasks = [
+      entry('child', 'root'),
+      entry('root'),
+      entry('a', 'child'),
+      entry('b', 'child'),
+      ...Array.from({ length: 996 }, (_, i) => entry(String(i))),
+      entry('last', 'root'),
+    ];
+    const graph = buildTaskGraph(tasks, tasks, true);
+    const ids = (page: number) =>
+      projectOverview(graph, page).flatMap((group) =>
+        group.rows.flatMap(({ entry, child }) =>
+          child ? [entry.task.id, child.task.id] : [entry.task.id],
+        ),
+      );
+    expect(ids(0).sort()).toEqual(
+      tasks
+        .slice(0, 1000)
+        .map((e) => e.task.id)
+        .sort(),
+    );
+    expect(ids(1)).toEqual(['last']);
+  });
+
   it('keeps a located task visible across new or missing creation links', () => {
     const next = [entry('parent'), entry('new'), entry('child', 'new')];
     const live = buildTaskGraph(next, next, false);

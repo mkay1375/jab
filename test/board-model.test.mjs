@@ -106,6 +106,14 @@ test('project display names use spaces and familiar acronyms without changing id
   assert.equal(task.projectFolder, '/Projects/jab');
 });
 
+test('multiple PRs leave the task status and attention unchanged', () => {
+  for (const match of ['Multiple attached PRs', 'Multiple PRs created in chat', 'Multiple PRs match this branch']) {
+    for (const codexStatus of ['Last turn completed', 'Last turn failed', 'Waiting for input']) {
+      assert.deepEqual(taskStatus({ match, codexStatus }), taskStatus({ codexStatus }));
+    }
+  }
+});
+
 test('waiting and failed tasks stay visible for attention even when a PR is open', () => {
   assert.equal(taskStatus({ codexStatus: 'Waiting for approval', pullState: 'open' }).attention, true);
   assert.equal(taskStatus({ codexStatus: 'Last turn failed', pullState: 'open' }).attention, true);

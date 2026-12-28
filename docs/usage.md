@@ -102,7 +102,7 @@ Existing reports remain readable without a migration. The latest matching legacy
 
 Select **Graph** beside **Board** and **List** to browse projects. To locate a specific task from a [Board card](images/board-task-actions.png) or [List row](images/list-task-actions.png), open its details and select **Show in graph**.
 
-**All projects** shows every matching project on one canvas, including projects with standalone tasks or work created elsewhere. Each project previews one or two tasks and a child from each branch. Select a project to browse its tasks, or select a branch count to see all its children. Choose **All projects** above the graph to return.
+**All projects** shows up to 1,000 matching tasks per page, grouped by project. Use the arrows beside **Tasks** to browse more results. A project can appear on several pages, with its count showing tasks on the current page. Select a project to browse its tasks, or select a branch count to see all its children. Choose **All projects** above the graph to return.
 
 ![Three projects and their task creation links](images/task-graph-light.png)
 
@@ -112,7 +112,7 @@ Select **Graph** beside **Board** and **List** to browse projects. To locate a s
 
 JAB connects two loaded tasks when Codex records a successful `create_thread` result for the same instance and environment. Attached chats, forks and subagents alone don’t establish creation links. Missing history can leave tasks unlinked. Try **Load previous 7 days** or enable **Board settings → General → Show Codex-generated chats** to include automated work.
 
-[Follow a nested branch in dark mode](images/task-graph-dark.png) · [See the narrow layout](images/task-graph-phone.png)
+[Browse a page of 1,000 tasks](images/task-graph-pagination.png) · [Follow a nested branch in dark mode](images/task-graph-dark.png) · [See the narrow layout](images/task-graph-phone.png)
 
 ## Opening chats and projects
 

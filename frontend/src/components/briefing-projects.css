@@ -1,15 +1,5 @@
-/* Arabic-script subset from @fontsource-variable/vazirmatn 6.0.1 (see fonts/Vazirmatn-OFL.txt). */
-@font-face {
-  font-family: 'Vazirmatn';
-  src: url('/fonts/vazirmatn-arabic-wght-normal.woff2') format('woff2');
-  font-weight: 100 900;
-  font-display: swap;
-  unicode-range:
-    U+0600-06FF, U+0750-077F, U+200C-200D, U+FB50-FDFF, U+FE70-FEFF;
-}
 .main.briefing.briefing-narrative {
   max-width: 1050px;
-  font-family: Vazirmatn, 'Avenir Next', 'Segoe UI', sans-serif;
   --story-muted: color-mix(in srgb, var(--muted) 80%, var(--ink));
 }
 .story-tools,
