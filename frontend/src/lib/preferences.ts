@@ -65,6 +65,13 @@ export function usePreferences() {
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = preferences.theme;
   }, [preferences.theme]);
+  // Lifted cards move outside the app root during a drag.
+  useLayoutEffect(() => {
+    document.body.dataset.hoverActions = String(preferences.hoverActions);
+    return () => {
+      delete document.body.dataset.hoverActions;
+    };
+  }, [preferences.hoverActions]);
   const onSaved = useCallback((next: BrowserPreferences) => {
     document.documentElement.dataset.theme = next.theme;
     setPreferences(next);

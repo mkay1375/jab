@@ -716,6 +716,11 @@ test('cancels a lifted pointer drag without moving the task', async ({
     { steps: 4 },
   );
   await expect(page.locator('.card-is-dragging')).toHaveCount(1);
+  await expect(handle).toHaveCSS('opacity', '1');
+  await expect(page.locator('.card-is-dragging .card-actions')).toHaveCSS(
+    'opacity',
+    '0',
+  );
   await request.post(`${fixtureUrl}/__fixture/update`, {
     data: { board: { lastSync: Date.now() } },
   });

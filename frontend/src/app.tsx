@@ -1151,11 +1151,7 @@ export function BoardApp() {
       >
         {actions.announcement}
       </p>
-      <div
-        className="app"
-        ref={root}
-        data-hover-actions={preferences.hoverActions}
-      >
+      <div className="app" ref={root}>
         <aside
           className="rail"
           id="rail"
