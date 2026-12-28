@@ -273,6 +273,19 @@ fn exclude_earlier_requests_without_losing_project_activity() -> Result<()> {
 }
 
 #[test]
+fn past_reports_do_not_assert_a_live_execution_state() -> Result<()> {
+    let tasks = [json!({"id":"a","sourceId":"web","changed":true,
+        "updatedAt":1500,"historical":true,"running":false})];
+    let groups = separate(&tasks)?;
+    let (projects, _) = projects::prepare(&tasks, &groups, false)?;
+    let checked = cards::reviewed(json!({"cards":[card(1,1,false)]}), &projects, false)?;
+    let bound = checked[&1].bind(&projects[0]);
+    assert!(text(&bound["doing"]["text"]).contains("نمی‌توان تشخیص داد"));
+    assert_eq!(bound["doing"]["refs"], json!([]));
+    Ok(())
+}
+
+#[test]
 fn no_citations_never_preserve_unsupported_claims() -> Result<()> {
     let tasks = [json!({"id":"a","sourceId":"s","changed":true,
         "state":"Open","lane":"open","updatedAt":1500})];

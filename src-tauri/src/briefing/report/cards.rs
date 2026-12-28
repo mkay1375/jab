@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 
 const NO_RESULT: &str = "برای این بازه نتیجهٔ مشخصی در گزارش ثبت نشده است.";
 const IDLE: &str = "هنگام تهیهٔ گزارش، تسکی در حال اجرا نبود.";
+const HISTORICAL: &str = "از داده‌های این بازه نمی‌توان تشخیص داد کدام تسک‌ها در حال اجرا بودند.";
 const NO_ACTION: &str = "فعلاً پیگیری مشخصی پیشنهاد نمی‌شود.";
 
 #[derive(Deserialize, Serialize)]
@@ -88,7 +89,12 @@ impl Card {
             "Invalid running task reference in briefing."
         );
         if self.doing.refs.is_empty() {
-            self.doing.text = IDLE.into();
+            self.doing.text = if project.lookup.values().any(|t| t["historical"] == true) {
+                HISTORICAL
+            } else {
+                IDLE
+            }
+            .into();
         }
         // Keep the entire claim or none of it. Removing just one citation
         // could leave a request in the text that the user opted out of.

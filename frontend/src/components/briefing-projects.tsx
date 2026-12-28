@@ -192,17 +192,27 @@ function ProjectCard({
   const expanded = !!query || (open && tasks.length > 2);
   const latest = tasks.length && updated(tasks[0]);
   const term = normalized(search);
+  // A merged PR and its still-open task share an ID. Search both titles
+  // while displaying only the current task row.
+  const searchTerm = query || (expanded ? term : '');
+  const matches = searchTerm
+    ? new Set(
+        group.items
+          .filter((item) => normalized(item.title).includes(searchTerm))
+          .map((item) => item.id),
+      )
+    : null;
   let visible = tasks;
   if (query) {
-    if (!matchesProject(group, query)) {
-      visible = tasks.filter((t) => normalized(t.title).includes(query));
+    if (matches && !matchesProject(group, query)) {
+      visible = tasks.filter((t) => matches.has(t.id));
     }
   } else if (expanded) {
     visible = tasks.filter(
       (t) =>
         (filter === 'all' ||
           (filter === 'running' ? t.running : refs.has(t.id))) &&
-        normalized(t.title).includes(term),
+        (!matches || matches.has(t.id)),
     );
   } else {
     visible = tasks

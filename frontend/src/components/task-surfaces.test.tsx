@@ -88,7 +88,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-it('keeps ranked cards for ongoing work and shows one live row for a merged task that stayed open', () => {
+it('keeps ranked cards for ongoing work and shows one live row for a merged task that stayed open', async () => {
   const item = {
     id: 'sample',
     sourceId: 'api',
@@ -133,18 +133,20 @@ it('keeps ranked cards for ongoing work and shows one live row for a merged task
     ],
     next: [],
   };
-  container.innerHTML = renderToStaticMarkup(
-    <BriefingProjects
-      report={report}
-      entries={[entry()]}
-      actions={actions()}
-      busy={false}
-      cardClick="details"
-      onOpenDetails={vi.fn()}
-      onSelect={vi.fn()}
-      onCopy={vi.fn()}
-      onGroup={vi.fn()}
-    />,
+  await act(() =>
+    root.render(
+      <BriefingProjects
+        report={report}
+        entries={[entry()]}
+        actions={actions()}
+        busy={false}
+        cardClick="details"
+        onOpenDetails={vi.fn()}
+        onSelect={vi.fn()}
+        onCopy={vi.fn()}
+        onGroup={vi.fn()}
+      />,
+    ),
   );
   expect(
     [...container.querySelectorAll('h2')].map((h) => h.textContent),
@@ -155,6 +157,20 @@ it('keeps ranked cards for ongoing work and shows one live row for a merged task
     'در حال اجرا',
   );
   expect(container.textContent).not.toContain('PR #1');
+  const search = container.querySelector<HTMLInputElement>(
+    '[aria-label="Search briefing tasks"]',
+  )!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!.call(search, 'PR #1');
+    search.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  expect(container.querySelectorAll('.story-task')).toHaveLength(1);
+  expect(container.querySelector('.story-task')?.textContent).toContain(
+    'Check response',
+  );
   expect(copyText(report)).toMatch(/Web updated[\s\S]+API updated/);
   expect(copyText(report)).not.toContain('Saved evidence');
   const regrouped = {

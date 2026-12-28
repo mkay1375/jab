@@ -306,6 +306,7 @@ fn period_item(
     };
     let mut item = json!({
         "id":task["id"], "title":clipped(title,240), "state":status,
+        "historical":window.historical,
         "lane":if newer { "unknown" } else { lane }, "running":running,
         "done":resolved && !activity_only,"changed":changed,"held":!newer && lane!="open" && !resolved,
         "at":at, "updatedAt":updated, "mergedAt":merged,"events":recent_events,
@@ -408,7 +409,9 @@ impl Board {
                 // Remember an observed edit separately from the chat's real
                 // update time so repeated full windows keep the same activity.
                 if window.compare != Comparison::Dates && previous[id].is_object() {
-                    if previous[id]["signature"] != current["signature"] {
+                    if previous[id]["signature"] != current["signature"]
+                        && previous[id]["activityAt"] == item["updatedAt"]
+                    {
                         current["editObservedAt"] = json!(window.to);
                     } else if previous[id]["editObservedAt"].is_number() {
                         current["editObservedAt"] = previous[id]["editObservedAt"].clone();
@@ -530,6 +533,11 @@ impl Board {
 // Trim attachment boilerplate before clipping. Remove common local paths,
 // links and credential forms from project excerpts before sending to Codex.
 fn excerpt(message: &str) -> Option<String> {
+    // Drop the whole message before splitting or clipping. A key may be
+    // embedded in a code block or have no closing delimiter.
+    if message.contains("-----BEGIN ") || message.contains("-----END ") {
+        return None;
+    }
     static PRIVATE: LazyLock<regex::Regex> = LazyLock::new(|| {
         regex::Regex::new(
             r#"(?ix)
@@ -551,7 +559,6 @@ fn excerpt(message: &str) -> Option<String> {
             "::browser-complete",
             "<environment_context>",
             "<send_user_message",
-            "-----BEGIN ",
         ]
         .iter()
         .any(|prefix| message.starts_with(prefix))
@@ -853,6 +860,35 @@ mod tests {
     }
 
     #[test]
+    fn observed_time_does_not_extend_a_dated_change_into_the_next_day() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        let mut window = Window {
+            from: 1_000,
+            to: 2_000,
+            compare: Comparison::Dates,
+            ..live()
+        };
+        let mut task = json!({"id":"a","instanceId":"work","updatedAt":1});
+        b.store.put(&task)?;
+        let first = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        window.compare = Comparison::Overlapping;
+        window.to = 5_000;
+        task["updatedAt"] = json!(3);
+        b.store.put(&task)?;
+        let second = b
+            .briefing(&settings, "", &window, &first["states"])?
+            .finish();
+        assert_eq!(second["tasks"][0]["changed"], true);
+        window.from = 4_000;
+        window.to = 6_000;
+        let third = b
+            .briefing(&settings, "", &window, &second["states"])?
+            .finish();
+        assert_eq!(third["tasks"][0]["changed"], false);
+        Ok(())
+    }
+
+    #[test]
     fn historical_period_excludes_later_state_and_undated_context() -> Result<()> {
         let (_dir, b, mut settings) = fixture()?;
         settings.notes = true;
@@ -896,6 +932,7 @@ mod tests {
         assert_eq!(item["done"], true);
         assert_eq!(item["lane"], "unknown");
         assert_eq!(item["running"], false);
+        assert_eq!(item["historical"], true);
         assert_eq!(item["updatedAt"], 2500);
         assert_eq!(item["events"].as_array().unwrap().len(), 1);
         assert!(items.iter().any(|t| t["title"] == "Test"));
@@ -1092,6 +1129,8 @@ mod tests {
 
     #[test]
     fn incomplete_pages_keep_only_recent_sanitized_evidence() {
+        assert!(excerpt("Please check this\n-----BEGIN PRIVATE KEY-----\nfixture").is_none());
+        assert!(excerpt("Example\n-----BEGIN OPENSSH PRIVATE KEY-----\nfixture\n-----END OPENSSH PRIVATE KEY-----").is_none());
         let mut task = json!({});
         let mut pages = 0;
         let deadline = Instant::now() + Duration::from_secs(10);
