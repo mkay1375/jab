@@ -269,14 +269,29 @@ test('shows pending moves, rejects duplicate actions, and supports undo', async 
   ).toHaveLength(2);
 });
 
-test('keeps the footer in view on both long and short boards', async ({
+test('keeps the toolbar, headings and footer in view as columns scroll independently', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 640 });
   await openBoard(page);
   const history = page.getByRole('button', { name: 'Load previous 7 days' });
   await expect(history).toBeInViewport({ ratio: 1 });
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await page.locator('#lane-later .column-toggle').click();
+  await expect(taskCard(page, 'demo-later')).toBeInViewport();
+  const positions = () =>
+    page
+      .locator('.board-controls, .lane-header, #later .task-card')
+      .evaluateAll((elements) =>
+        elements.map((el) => el.getBoundingClientRect().top),
+      );
+  const initial = await positions();
+  const cards = page.locator('#lane-open-body');
+  await cards.hover();
+  await page.mouse.wheel(0, 400);
+  await expect
+    .poll(() => cards.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  expect(await positions()).toEqual(initial);
   await expect(history).toBeInViewport({ ratio: 1 });
 
   await page.locator('#search').fill('keyboard');
@@ -1000,9 +1015,10 @@ test('keeps mobile navigation, filters and card actions reachable on a narrow bo
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openBoard(page);
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const cards = page.locator('#lane-open-body');
+  await cards.evaluate((el) => el.scrollTo(0, el.scrollHeight));
   await expect
-    .poll(() => page.evaluate(() => window.scrollY))
+    .poll(() => cards.evaluate((el) => el.scrollTop))
     .toBeGreaterThan(0);
   await expect(page.locator('#mobile-menu')).toBeInViewport({ ratio: 1 });
   await expect(page.locator('#refresh')).toBeInViewport({ ratio: 1 });
@@ -1198,23 +1214,12 @@ test('windows long columns while retaining an active editor and drag across scro
   const lane = page.locator('#lane-open');
   const first = taskCard(page, 'window-0');
   const last = taskCard(page, 'window-99');
-  const end = () =>
-    page.evaluate(() =>
-      window.scrollTo(0, document.documentElement.scrollHeight),
-    );
+  const cards = lane.locator('.column-body');
+  const end = () => cards.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const start = () => cards.evaluate((el) => el.scrollTo(0, 0));
   await expect(lane.locator('.lane-count')).toHaveText('100');
   await expect(last).toHaveCount(0);
-  // Simulate content wrapping above the board without a React update or resize.
-  const controls = page.locator('.board-controls');
-  await controls.evaluate((element) => {
-    element.style.minHeight = '2500px';
-  });
-  await lane.evaluate((element) => element.scrollIntoView({ block: 'start' }));
   await expect(first).toBeInViewport();
-  await controls.evaluate((element) => {
-    element.style.minHeight = '';
-  });
-  await page.evaluate(() => window.scrollTo(0, 0));
   await first.locator('[data-rename]').click();
   const title = first.getByRole('textbox', { name: 'Task title' });
   await title.fill('Unsaved new title');
@@ -1222,7 +1227,7 @@ test('windows long columns while retaining an active editor and drag across scro
   await expect(last).toBeInViewport();
   await expect(title).toHaveValue('Unsaved new title');
   await expect(title).toBeFocused();
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await start();
   await expect(first).toBeInViewport();
   const toggle = lane.locator('.project-collapse');
   await toggle.click();
@@ -1240,7 +1245,7 @@ test('windows long columns while retaining an active editor and drag across scro
   await expect(last).toBeInViewport();
   await page.keyboard.press('Escape');
   await expect(lane.locator('.card-drag-handle').first()).toBeFocused();
-  await page.evaluate(() => window.scrollTo(0, 0));
+  await start();
   await expect(first).toBeInViewport();
   await expect(last).toHaveCount(0);
   await toggle.click();
