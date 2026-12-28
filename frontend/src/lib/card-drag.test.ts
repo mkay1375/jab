@@ -166,7 +166,7 @@ it('restores a held card before unmount and removes every listener', async () =>
   f.pointer('pointerdown');
   await vi.advanceTimersByTimeAsync(180);
   expect(f.controller.active).toBe(false);
-  expect(f.active.mock.calls).toEqual([[true], [false]]);
+  expect(f.active.mock.calls).toEqual([['chat:demo'], [undefined]]);
 });
 it('supports keyboard pickup and cancellation, and ignores unavailable destinations', () => {
   const f = fixture();

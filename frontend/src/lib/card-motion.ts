@@ -172,9 +172,9 @@ export function createCardMotion(
     document.body.append(ghost);
     return ghost;
   }
-  function flyToCollapsed(next: Positions) {
-    // A folded column retains its cards in a hidden body. Only animate an
-    // actual lane change, never a filter, deletion or a fold by itself.
+  function flyToCollapsed(next: Positions, entries: readonly TaskEntry[]) {
+    // Folded columns may have no mounted cards. Use the filtered model
+    // to distinguish a lane change from a filter, deletion or fold.
     for (const lane of root.querySelectorAll<HTMLElement>(
       '.lane.column-collapsed',
     )) {
@@ -182,9 +182,10 @@ export function createCardMotion(
       if (!count) continue;
       const target = count.getBoundingClientRect();
       if (!target.width || !target.height) continue;
-      for (const card of lane.querySelectorAll<HTMLElement>('.task-card')) {
-        const key = card.dataset.highlightKey;
-        const before = key && previous.get(key);
+      for (const entry of entries) {
+        if ('lane-' + entry.lane !== lane.id) continue;
+        const key = entry.kind + ':' + entry.task.id;
+        const before = previous.get(key);
         if (!before || next.has(key) || before.lane === lane.id) continue;
         const from = scrollAdjustedRect(before);
         const scale = Math.min(
@@ -225,7 +226,11 @@ export function createCardMotion(
       }
     }
   }
-  function update(contextKey: string, layoutKey: string) {
+  function update(
+    contextKey: string,
+    layoutKey: string,
+    entries: readonly TaskEntry[] = [],
+  ) {
     if (root.classList.contains('card-dragging')) return;
     const next = capture(root, reducedMotion.matches);
     const elements = [...new Set(next.values())];
@@ -246,7 +251,7 @@ export function createCardMotion(
       clear();
     else if (previous.size && previousLayout !== layoutKey && changed) {
       clear();
-      flyToCollapsed(next);
+      flyToCollapsed(next, entries);
       for (const position of elements) {
         const element = position.element;
         const before = previous.get(element.dataset.highlightKey || '');
@@ -366,6 +371,7 @@ export function useCardMotion(
   rootRef: RefObject<HTMLElement | null>,
   contextKey: string,
   layoutKey: string,
+  entries: readonly TaskEntry[],
 ) {
   const controller = useRef<ReturnType<typeof createCardMotion> | null>(null);
   useLayoutEffect(() => {
@@ -375,7 +381,7 @@ export function useCardMotion(
       controller.current?.destroy();
       controller.current = createCardMotion(root);
     }
-    controller.current.update(contextKey, layoutKey);
+    controller.current.update(contextKey, layoutKey, entries);
   });
   useLayoutEffect(
     () => () => {

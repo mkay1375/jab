@@ -533,9 +533,10 @@ it('lifts only the moved card into a collapsed count and tolerates a queued scro
   f.motion.update('all', 'open');
   f.motion.update('all', 'open');
   expect(clone).not.toHaveBeenCalled();
-  f.second.hidden = true;
-  f.second.append(f.card);
-  f.motion.update('all', 'later');
+  f.card.remove();
+  f.motion.update('all', 'later', [
+    { kind: 'chat', lane: 'later', task: { id: 'demo' } } as TaskEntry,
+  ]);
   expect(clone).toHaveBeenCalledTimes(1);
   const [flight] = f.playbacks;
   expect(flight.element.classList.contains('card-motion-ghost')).toBe(true);
@@ -562,6 +563,8 @@ it('does not fly a card when its own column folds', () => {
   vi.spyOn(count, 'getBoundingClientRect').mockReturnValue(
     new DOMRect(100, 50, 24, 20),
   );
-  f.motion.update('all', 'other-update');
+  f.motion.update('all', 'other-update', [
+    { kind: 'chat', lane: 'open', task: { id: 'demo' } } as TaskEntry,
+  ]);
   expect(f.playbacks).toHaveLength(0);
 });

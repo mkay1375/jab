@@ -1123,3 +1123,64 @@ test('offers a selected link when clipboard access fails', async ({
   await page.keyboard.press('Escape');
   await expect(page.locator('#detail-dialog')).toBeHidden();
 });
+
+test('windows long columns while retaining an active editor and drag across scrolls', async ({
+  page,
+  request,
+}) => {
+  const { board } = await (
+    await request.get(fixtureUrl + '/__fixture/state')
+  ).json();
+  const tasks = Array.from({ length: 100 }, (_, index) => ({
+    ...board.tasks[1],
+    id: 'window-' + index,
+    threadId: 'window-' + index,
+    title: 'Review navigation ' + index,
+    note: index % 2 ? 'Verify keyboard access and mouse input. '.repeat(5) : '',
+  }));
+  await request.post(fixtureUrl + '/__fixture/update', {
+    data: { board: { tasks } },
+  });
+  await page.goto('/');
+  const lane = page.locator('#lane-open');
+  const first = taskCard(page, 'window-0');
+  const last = taskCard(page, 'window-99');
+  const end = () =>
+    page.evaluate(() =>
+      window.scrollTo(0, document.documentElement.scrollHeight),
+    );
+  await expect(lane.locator('.lane-count')).toHaveText('100');
+  await expect(last).toHaveCount(0);
+  await first.locator('[data-rename]').click();
+  const title = first.getByRole('textbox', { name: 'Task title' });
+  await title.fill('Unsaved new title');
+  await end();
+  await expect(last).toBeInViewport();
+  await expect(title).toHaveValue('Unsaved new title');
+  await expect(title).toBeFocused();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(first).toBeInViewport();
+  const toggle = lane.locator('.project-collapse');
+  await toggle.click();
+  await expect(title).toBeHidden();
+  await toggle.click();
+  await expect(title).toHaveValue('Unsaved new title');
+  await lane.locator('.column-toggle').click();
+  await expect(title).toBeHidden();
+  await lane.locator('.column-toggle').click();
+  await expect(title).toHaveValue('Unsaved new title');
+  await title.press('Escape');
+  await first.locator('.card-drag-handle').press('Enter');
+  await expect(first).toHaveClass(/card-is-dragging/);
+  await end();
+  await expect(last).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(lane.locator('.card-drag-handle').first()).toBeFocused();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(first).toBeInViewport();
+  await expect(last).toHaveCount(0);
+  await toggle.click();
+  await expect(first).toHaveCount(0);
+  await toggle.click();
+  await expect(first).toBeInViewport();
+});
