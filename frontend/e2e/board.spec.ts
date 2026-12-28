@@ -506,12 +506,32 @@ test('saves board preferences only after saving settings', async ({
   await openBoard(page);
   const card = taskCard(page, 'demo-running');
   await expect(card.locator('.task-runtime-bar')).toBeVisible();
+  const actions = card.locator('.card-actions');
+  const grip = card.locator('.card-drag-handle');
+  const toggle = page.getByRole('switch', {
+    name: 'Show card actions on hover',
+  });
+  await expect(actions).toHaveCSS('opacity', '0');
+  await expect(grip).toHaveCSS('opacity', '1');
+  await card.scrollIntoViewIfNeeded();
+  const bounds = await card.boundingBox();
+  await card.hover();
+  await expect(actions).toHaveCSS('opacity', '1');
+  expect(await card.boundingBox()).toEqual(bounds);
+  await page.locator('#settings').hover();
+  await expect(actions).toHaveCSS('opacity', '0');
+  await grip.focus();
+  await page.keyboard.press('Tab');
+  await expect(actions).toHaveCSS('opacity', '1');
   await page.locator('#settings').click();
+  await toggle.uncheck();
   await page.locator('label:has(#theme-dark)').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await page.locator('#cancel-settings').click();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'system');
   await page.locator('#settings').click();
+  await expect(toggle).toBeChecked();
+  await toggle.uncheck();
   await page.locator('label:has(#card-click-details)').click();
   await page.getByRole('radio', { name: 'Bottom edge' }).check();
   await page.locator('label:has(#theme-dark)').click();
@@ -531,6 +551,7 @@ test('saves board preferences only after saving settings', async ({
   expect(state.preferences).toMatchObject({
     'jab-theme': 'dark',
     'jab-card-click': 'details',
+    'jab-hover-actions': 'false',
     'jab-runtime-indicator': 'edge',
   });
   expect(
@@ -542,6 +563,8 @@ test('saves board preferences only after saving settings', async ({
   await taskCard(page, 'demo-running').locator('.task-title-open').click();
   await expect(page.locator('#detail-dialog')).toBeVisible();
   await page.reload();
+  await page.locator('#settings').hover();
+  await expect(actions).toHaveCSS('opacity', '1');
   await expect(card.locator('.task-runtime-edge')).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
   await expect(card.locator('.card-actions .open-codex-link')).toBeVisible();
@@ -708,6 +731,11 @@ test('cancels a lifted pointer drag without moving the task', async ({
     { steps: 4 },
   );
   await expect(page.locator('.card-is-dragging')).toHaveCount(1);
+  await expect(handle).toHaveCSS('opacity', '1');
+  await expect(page.locator('.card-is-dragging .card-actions')).toHaveCSS(
+    'opacity',
+    '0',
+  );
   await request.post(`${fixtureUrl}/__fixture/update`, {
     data: { board: { lastSync: Date.now() } },
   });

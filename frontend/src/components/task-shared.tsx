@@ -350,7 +350,8 @@ export function StatusView({
           data-running-start={startedAt}
           title="Elapsed time since this turn started"
         >
-          · {formatRunningTime(startedAt, now)}
+          <span className="time-separator">· </span>
+          {formatRunningTime(startedAt, now)}
         </span>
       ) : changedAt ? (
         <span
@@ -358,7 +359,8 @@ export function StatusView({
           data-activity-at={changedAt}
           title={new Date(changedAt).toLocaleString()}
         >
-          · {formatTimeAgo(changedAt, now)}
+          <span className="time-separator">· </span>
+          {formatTimeAgo(changedAt, now)}
         </span>
       ) : null}
     </span>

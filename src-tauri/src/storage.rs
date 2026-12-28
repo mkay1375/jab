@@ -553,10 +553,11 @@ impl Store {
     }
 
     pub fn update_preferences(&self, body: &Value) -> Result<Value> {
-        const KEYS: [&str; 15] = [
+        const KEYS: [&str; 16] = [
             "jab-theme",
             "jab-sound",
             "jab-card-click",
+            "jab-hover-actions",
             "jab-runtime-indicator",
             "jab-sort",
             "jab-sidebar",
@@ -865,6 +866,7 @@ mod tests {
         let dir = tempdir()?;
         let defaults = json!({
             "jab-runtime-indicator": "edge",
+            "jab-hover-actions": "false",
             "jab-hide-projects": "true",
             "jab-closed-projects": r#"[["work","local","/workspace/demo"]]"#,
             "jab-pinned-projects": r#"[["work","local","/workspace/demo"],["personal","local","/workspace/demo"]]"#,
