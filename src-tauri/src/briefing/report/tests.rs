@@ -248,11 +248,16 @@ fn unedited_duplicate_names_remain_distinct() -> Result<()> {
 
 #[test]
 fn exclude_earlier_requests_without_losing_project_activity() -> Result<()> {
-    for (held, earlier) in [(false, false), (true, true), (false, true)] {
+    for (held, earlier, state) in [
+        (false, false, "Waiting for approval"),
+        (false, false, "Open"),
+        (true, true, "On Hold"),
+        (false, true, "Waiting for approval"),
+    ] {
         let allowed = !held && earlier;
         let input = json!({"from":1200,"to":6000,"earlier":earlier,"tasks":[
             {"id":"a","sourceId":"a","done":false,"changed":true,"lane":"open","held":held,
-            "state":"Waiting for approval","requestNew":false,"requestAt":1000,"updatedAt":5000,
+            "state":state,"requestNew":false,"requestAt":1000,"updatedAt":5000,
             "original":"older request","latest":"older reply","replies":["older follow-up"]}]});
         let report = generate_with(&Settings::default(), &input, |stage, input| {
             assert_eq!(input.to_string().contains("older"), allowed);

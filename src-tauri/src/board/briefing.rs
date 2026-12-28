@@ -182,9 +182,12 @@ fn period_item(
         .collect();
     // A GitHub warning can bump statusChangedAt without changing the task.
     // On a matching checkpoint retain the last meaningful timestamp.
-    let unchanged = previous.is_object() && previous["signature"] == current["signature"];
-    let status_at = if unchanged {
-        previous["activityAt"].as_i64()
+    // Even an older matching checkpoint can rule out a warning-only refresh.
+    // It cannot date an edit that happened before this window started.
+    let unchanged =
+        request_checkpoint.is_object() && request_checkpoint["signature"] == current["signature"];
+    let status_at = if unchanged && !window.historical {
+        request_checkpoint["activityAt"].as_i64()
     } else {
         millis(&task["statusChangedAt"])
     };
@@ -256,12 +259,11 @@ fn period_item(
     let dated_activity = changed && (dated_chat || (!incremental && !recent_events.is_empty()));
     // Board placement and the underlying turn can differ. Auto-resolution
     // must not hide a still-running turn on subsequent snapshots.
-    let running = !newer
-        && !window.historical
-        && matches!(
-            text(&task["codexStatus"]),
-            "Codex running" | "Last recorded turn is in progress"
-        );
+    let in_progress = matches!(
+        text(&task["codexStatus"]),
+        "Codex running" | "Last recorded turn is in progress"
+    );
+    let running = !newer && !window.historical && in_progress;
     if activity_only && !running && !reopened && !newly_resolved && !dated_activity {
         return None;
     }
@@ -273,7 +275,7 @@ fn period_item(
         } else {
             "Marked resolved".into()
         }
-    } else if newer {
+    } else if newer || (window.historical && in_progress && lane == "open") {
         "Activity recorded".into()
     } else {
         state(task, lane, columns)
@@ -316,7 +318,9 @@ fn period_item(
         item["createdAt"] = json!(created);
     }
     if !newer {
-        item["codexStatus"] = task["codexStatus"].clone();
+        if !(window.historical && in_progress) {
+            item["codexStatus"] = task["codexStatus"].clone();
+        }
         item["pullState"] = task["pullState"].clone();
         item["pr"] = task["pull"]["number"].clone();
         item["pullTitle"] = json!(clipped(&task["pullTitle"], 240));
@@ -578,8 +582,10 @@ fn project_context(
 ) -> bool {
     let mut cursor = None;
     let mut latest = None;
+    let mut saw_latest = false;
     let mut original = None;
     let mut replies = Vec::new();
+    let mut reply_count = 0;
     let mut complete = false;
     for _ in 0..MAX_PAGES {
         if Instant::now() >= deadline {
@@ -589,15 +595,26 @@ fn project_context(
             break;
         };
         for m in page["messages"].as_array().into_iter().flatten().rev() {
+            let body = text(&m["text"]).trim();
+            if body.starts_with("<send_user_message")
+                || body.starts_with("<environment_context>")
+                || body.starts_with("::browser-complete")
+            {
+                continue;
+            }
             match text(&m["role"]) {
                 "You" => {
-                    original = excerpt(text(&m["text"]));
-                    if latest.is_none() {
+                    // Choose positions before redaction. An excluded request
+                    // never grants permission to substitute a middle message.
+                    original = excerpt(body);
+                    if !saw_latest {
+                        saw_latest = true;
                         latest.clone_from(&original);
                     }
                 }
-                "Codex" if replies.len() < 2 => {
-                    if let Some(reply) = excerpt(text(&m["text"])) {
+                "Codex" if reply_count < 2 => {
+                    reply_count += 1;
+                    if let Some(reply) = excerpt(body) {
                         if !replies.contains(&reply) {
                             replies.push(reply);
                         }
@@ -615,7 +632,7 @@ fn project_context(
         }
         cursor = Some(next.to_owned());
     }
-    let available = latest.is_some() || !replies.is_empty();
+    let available = latest.is_some() || (complete && original.is_some()) || !replies.is_empty();
     if complete && original.is_some() {
         item["original"] = json!(original);
     }
@@ -801,6 +818,12 @@ mod tests {
         let repeated = b.briefing(&settings, "", &daily, previous)?.finish();
         assert_eq!(repeated["tasks"][0]["changed"], false);
         assert_eq!(repeated["tasks"][0]["updatedAt"], 1000);
+        let after_gap = Window {
+            compare: Comparison::Dates,
+            ..daily
+        };
+        let later = b.briefing(&settings, "", &after_gap, previous)?.finish();
+        assert_eq!(later["tasks"][0]["changed"], false);
         for (field, value) in [
             ("later", json!(true)),
             ("pullState", json!("closed")),
@@ -885,6 +908,27 @@ mod tests {
             .briefing(&settings, "", &window, &second["states"])?
             .finish();
         assert_eq!(third["tasks"][0]["changed"], false);
+        Ok(())
+    }
+
+    #[test]
+    fn a_past_window_does_not_save_a_live_running_status() -> Result<()> {
+        let (_dir, b, settings) = fixture()?;
+        b.store.put(
+            &json!({"id":"a","instanceId":"work","updatedAt":2,"codexStatus":"Codex running"}),
+        )?;
+        let window = Window {
+            from: 1000,
+            to: 3000,
+            historical: true,
+            compare: Comparison::Dates,
+            earlier: true,
+        };
+        let data = b.briefing(&settings, "", &window, &Value::Null)?.finish();
+        let task = &data["tasks"][0];
+        assert_eq!(task["running"], false);
+        assert_eq!(task["state"], "Activity recorded");
+        assert!(task["codexStatus"].is_null());
         Ok(())
     }
 
@@ -1125,6 +1169,26 @@ mod tests {
         assert!(input.chats.is_empty());
         assert_eq!(input.snapshot["tasks"][0]["running"], false);
         Ok(())
+    }
+
+    #[test]
+    fn filtered_endpoints_do_not_expose_intermediate_messages() {
+        let mut item = json!({});
+        let deadline = Instant::now() + Duration::from_secs(10);
+        assert!(project_context(&mut item, deadline, |_| Ok(
+            json!({"messages":[
+                {"role":"You","text":"First request"},
+                {"role":"Codex","text":"Intermediate reply"},
+                {"role":"You","text":"Intermediate request"},
+                {"role":"Codex","text":"Latest safe answer"},
+                {"role":"You","text":"Excluded\n-----BEGIN PRIVATE KEY-----"},
+                {"role":"Codex","text":"Excluded\n-----BEGIN PRIVATE KEY-----"}
+            ]})
+        )));
+        assert_eq!(item["original"], "First request");
+        assert!(item["latest"].is_null());
+        assert_eq!(item["replies"], json!(["Latest safe answer"]));
+        assert!(!item.to_string().contains("Intermediate"));
     }
 
     #[test]

@@ -76,18 +76,15 @@ impl Archive {
     pub fn baseline(&self) -> Option<i64> {
         self.memory["last"]["at"].as_i64()
     }
-    pub(super) fn checkpoint(&self, replace: Option<i64>) -> &Value {
-        if replace.is_some() {
+    fn prior(&self, plan: &Plan) -> &Value {
+        if !plan.advance {
+            &Value::Null
+        } else if plan.replace.is_some() && plan.range == super::period::Range::Since {
             &self.memory["before"]
         } else {
+            // Full daily windows retain their original start and compare
+            // undated edits to the most recent snapshot, even on refresh.
             &self.memory["last"]
-        }
-    }
-    fn prior(&self, plan: &Plan) -> &Value {
-        if plan.advance {
-            self.checkpoint(plan.replace)
-        } else {
-            &Value::Null
         }
     }
     pub fn previous_states(&self, plan: &Plan) -> &Value {

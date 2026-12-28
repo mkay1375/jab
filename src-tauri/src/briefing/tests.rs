@@ -171,13 +171,10 @@ fn daily_window_repeats_in_full_and_sets_the_since_checkpoint() -> Result<()> {
         assert_eq!(p.window.from, first["reports"][0]["from"]);
         assert_eq!(p.window.to, later.timestamp_millis());
         assert!(p.advance);
+        assert_eq!(p.window.compare, Comparison::Overlapping);
         assert_eq!(
-            p.window.compare,
-            if p.replace.is_some() {
-                Comparison::Dates
-            } else {
-                Comparison::Overlapping
-            }
+            archive.previous_states(&p)["private"],
+            at.timestamp_millis()
         );
     }
     let since = plan(&archive, later, json!({"range":"since"}))?;

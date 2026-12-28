@@ -44,7 +44,7 @@ fn waiting(t: &Value) -> bool {
 }
 
 pub(super) fn can_suggest(t: &Value, earlier: bool) -> bool {
-    t["held"] != true && (earlier || t["requestNew"] != false || !waiting(t))
+    t["held"] != true && (earlier || t["requestNew"] != false)
 }
 
 fn digest(id: usize, t: &Value, earlier: bool) -> Result<Value> {

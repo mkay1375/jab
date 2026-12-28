@@ -124,8 +124,8 @@ impl Generation {
         let compare = if advance && range == Range::Since {
             Comparison::Incremental
         } else if advance
-            && archive.checkpoint(self.regenerate)["at"]
-                .as_i64()
+            && archive
+                .baseline()
                 .is_some_and(|at| (from..=to).contains(&at))
         {
             Comparison::Overlapping
