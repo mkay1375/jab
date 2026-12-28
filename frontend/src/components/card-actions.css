@@ -23,6 +23,7 @@
     :is(
       .card-top-row > :not(.card-open, .card-drag-handle, dialog),
       .card-title-row > .icon-btn,
+      .card-footer > .pr-number,
       .card-actions,
       .draft-bottom > button,
       .task-note-more,
