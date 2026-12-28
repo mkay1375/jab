@@ -186,8 +186,9 @@
   }
 }
 @media (max-width: 760px), (max-height: 708px) {
-  .board-controls:has(.date-veil) {
+  .topbar.board-controls:has(.date-veil) {
     container-type: normal;
+    z-index: 41;
   }
   .date-veil {
     display: block;
@@ -218,11 +219,6 @@
   .date-heading,
   .date-heading ~ .status-panel-footer {
     padding-block: 7px;
-  }
-}
-@media (min-width: 761px) and (max-width: 1120px) and (min-height: 709px) {
-  .board-controls:has(.date-heading) .compact-toolbar {
-    flex-basis: 100%;
   }
 }
 .list-column-row:has(.matched-date) {
