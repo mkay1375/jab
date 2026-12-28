@@ -1093,7 +1093,13 @@ export function BoardApp() {
       );
     });
     if (!windowed) return groups;
-    return <VirtualLane rows={rows} pinned={pinned} />;
+    return (
+      <VirtualLane
+        rows={rows}
+        pinned={pinned}
+        collapsed={columns.collapsed.has(lane)}
+      />
+    );
   }
   const showTodos =
     !shown.filters.range &&

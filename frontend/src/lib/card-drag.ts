@@ -77,6 +77,7 @@ export function createCardDrag(
         ? lane
         : null,
     );
+    return lane;
   }
   function positionCard() {
     if (!drag) return;
@@ -96,8 +97,12 @@ export function createCardDrag(
       ),
       0,
     );
-    viewport.scrollBy(0, speed(drag.y, 0, viewport.innerHeight));
-    updatePointerTarget();
+    const body =
+      updatePointerTarget()?.querySelector<HTMLElement>('.column-body');
+    if (body && !body.hidden) {
+      const bounds = body.getBoundingClientRect();
+      body.scrollTop += speed(drag.y, bounds.top, bounds.bottom);
+    }
     frame = viewport.requestAnimationFrame(scroll);
   }
   function finish(drop = false, focus = true) {

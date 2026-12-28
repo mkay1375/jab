@@ -36,8 +36,33 @@
   max-height: 65dvh;
   overflow: auto;
 }
+/* Only card lists scroll vertically. Keep the toolbar and lane headers in place. */
+.content:has(.board-main:not([hidden]) .board:not([hidden])) {
+  height: 100dvh;
+}
+.board-main:has(.board:not([hidden])) {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.board-main > .board {
+  flex: 1 0 0;
+  min-height: 160px;
+}
 .board > .lane:not(.column-collapsed) {
+  display: flex;
+  flex-direction: column;
   min-width: 254px;
+}
+.lane > .lane-header {
+  flex-shrink: 0;
+}
+.lane > .column-body {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  /* Leave room for focus rings at the scroll boundary. */
+  margin: -3px;
+  padding: 3px;
 }
 .column-heading,
 .lane-heading {
