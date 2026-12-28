@@ -66,6 +66,57 @@ test('preserves search when clearing a project and switching to List', async ({
   await expect(page.locator('#list-view .list-entry')).toHaveCount(1);
 });
 
+test('keeps mixed Persian and English text left aligned in RTL reading order', async ({
+  page,
+  request,
+}) => {
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: {
+      task: {
+        id: 'demo-running',
+        title: 'جست‌وجو در **JAB**',
+        note: 'نسخهٔ ۲ را بررسی کنید.\nCheck the update.',
+      },
+    },
+  });
+  await openBoard(page);
+  const card = taskCard(page, 'demo-running');
+  const title = card.locator('.card-title-row h3');
+  await expect(title).toHaveCSS('direction', 'rtl');
+  // The final English word belongs to the left of the Persian words.
+  const positions = await title.evaluate((heading) => {
+    const range = document.createRange();
+    range.selectNodeContents(
+      heading.querySelector('.task-title-open')!.firstChild!,
+    );
+    return {
+      headingLeft: heading.getBoundingClientRect().left,
+      englishLeft: heading.querySelector('strong')!.getBoundingClientRect()
+        .left,
+      persian: range.getBoundingClientRect().left,
+      english: heading.querySelector('strong')!.getBoundingClientRect().right,
+    };
+  });
+  expect(Math.abs(positions.englishLeft - positions.headingLeft)).toBeLessThan(
+    2,
+  );
+  expect(positions.english).toBeLessThanOrEqual(positions.persian + 1);
+  const lines = await card.locator('.task-note p').evaluate((paragraph) => {
+    const range = document.createRange();
+    range.selectNodeContents(paragraph.firstChild!);
+    const first = range.getBoundingClientRect();
+    range.selectNodeContents(paragraph.lastChild!);
+    const last = range.getBoundingClientRect();
+    return { firstLeft: first.left, lastLeft: last.left };
+  });
+  expect(Math.abs(lines.firstLeft - lines.lastLeft)).toBeLessThan(2);
+  await cardAction(page, 'demo-running', 'Edit note');
+  const editor = card.getByRole('textbox', { name: 'Task note' });
+  await expect(editor).toHaveCSS('direction', 'rtl');
+  await editor.fill('Review JAB');
+  await expect(editor).toHaveCSS('direction', 'ltr');
+});
+
 test('keeps direct task actions and inline editing stable through pushed snapshots', async ({
   page,
   request,
@@ -243,6 +294,47 @@ test('keeps the footer in view on both long and short boards', async ({
   await history.click();
   await expect(history).toBeHidden();
   await expect(page.locator('#today-only')).not.toBeChecked();
+});
+
+test('loads task date history on Done and keeps the selected range in List', async ({
+  page,
+}) => {
+  const start = new Date();
+  await page.clock.setFixedTime(start);
+  start.setDate(start.getDate() - 6);
+  const history: unknown[] = [];
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/history/more'))
+      history.push([request.method(), request.postDataJSON()]);
+  });
+  await openBoard(page);
+  await page.locator('#lane-resolved .column-toggle').click();
+  await expect(taskCard(page, 'demo-resolved')).toBeVisible();
+
+  const filters = page.locator('#status-trigger');
+  await filters.click();
+  await page.locator('#date-row').click();
+  const week = page.getByRole('button', { name: 'Last 7 days', exact: true });
+  const done = page.locator('#done-status');
+  await week.press('Space');
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await expect(done).toBeInViewport();
+  expect(history).toHaveLength(0);
+  await done.press('Enter');
+  await expect(filters).toBeFocused();
+  await expect(taskCard(page, 'demo-history')).toBeVisible();
+
+  await page.locator('#list-view-button').click();
+  await expect(page.locator('#list-view')).toContainText(
+    'Review archived shortcuts',
+  );
+  await page.locator('#edit-dates').click();
+  await expect(week).toHaveAttribute('aria-pressed', 'true');
+  await done.click();
+  await expect(done).toBeHidden();
+  expect(history).toEqual([
+    ['POST', { since: start.toLocaleDateString('sv-SE') }],
+  ]);
 });
 
 test('reorders pinned projects in the shared menu and restores shortcuts after reload', async ({
@@ -855,6 +947,12 @@ test('keeps mobile navigation, filters and card actions reachable on a narrow bo
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openBoard(page);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect
+    .poll(() => page.evaluate(() => window.scrollY))
+    .toBeGreaterThan(0);
+  await expect(page.locator('#mobile-menu')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('#refresh')).toBeInViewport({ ratio: 1 });
   await page.locator('#mobile-menu').click();
   await expect(page.locator('#rail')).toHaveAttribute('aria-modal', 'true');
   await expect(page.locator('#go-to-project')).toBeFocused();

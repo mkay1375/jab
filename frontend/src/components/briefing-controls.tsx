@@ -10,6 +10,7 @@ import { period } from './briefing-report.tsx';
 
 const day = 86400000;
 export const ranges = {
+  yesterdayToNow: 'Start of yesterday to now',
   since: 'Since last briefing',
   day: 'Last 24 hours',
   yesterday: 'Yesterday',
@@ -52,23 +53,27 @@ export function GenerateBriefing({
   close,
   busy,
 }: GenerationProps) {
-  const [range, setRange] = useState<Generation['range']>('since');
+  const [range, setRange] = useState<Generation['range']>('yesterdayToNow');
   const [earlier, setEarlier] = useState(regenerate?.earlier ?? true);
   const [now] = useState(Date.now);
-  const today = new Date(history.today + 'T00:00:00');
+  // The history query may have run before midnight.
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  const localDate = today.toLocaleDateString('sv-SE');
   const yesterday = new Date(today);
   yesterday.setDate(yesterday.getDate() - 1);
   const [from, setFrom] = useState(() => yesterday.toLocaleDateString('sv-SE'));
-  const [to, setTo] = useState(history.today);
+  const [to, setTo] = useState(localDate);
   const custom = range === 'custom';
   const rolling = regenerate
     ? !!regenerate.baseline && regenerate.to === history.baseline
-    : range === 'since';
+    : range === 'since' || range === 'yesterdayToNow';
   const end = new Date(to + 'T23:59:59.999');
   const startAt =
     regenerate?.from ??
     {
-      since: history.baseline ?? now - day,
+      yesterdayToNow: +yesterday,
+      since: history.baseline ? history.baseline + 1 : now - day,
       day: now - day,
       week: now - day * 7,
       yesterday: +yesterday,
@@ -82,8 +87,7 @@ export function GenerateBriefing({
         : range === 'yesterday'
           ? +today - 1
           : now;
-  const valid =
-    startAt > 0 && startAt <= endAt && (!custom || to <= history.today);
+  const valid = startAt > 0 && startAt <= endAt && (!custom || to <= localDate);
   return (
     <form
       onSubmit={(e) => {
@@ -138,7 +142,7 @@ export function GenerateBriefing({
                 type="date"
                 required
                 value={from}
-                max={history.today}
+                max={localDate}
                 onChange={(e) => setFrom(e.target.value)}
               />
             </label>
@@ -149,7 +153,7 @@ export function GenerateBriefing({
                 required
                 value={to}
                 min={from}
-                max={history.today}
+                max={localDate}
                 onChange={(e) => setTo(e.target.value)}
               />
             </label>
@@ -163,8 +167,8 @@ export function GenerateBriefing({
               : 'Choose valid dates ending today or earlier.'}
           </strong>
           {rolling
-            ? 'Your next briefing will start from this update.'
-            : 'This recap won’t change where your next briefing starts.'}
+            ? '“Since last briefing” will start from this update.'
+            : 'This recap won’t change the start of “Since last briefing”.'}
         </div>
         <label className="brief-toggle">
           <span>
@@ -178,6 +182,14 @@ export function GenerateBriefing({
             onChange={(e) => setEarlier(e.target.checked)}
           />
         </label>
+        <p>
+          Codex will write one card per active project in Persian, then review
+          and prioritize the cards.
+          {endAt < now
+            ? ' Past reports use recorded activity only.'
+            : settings.context &&
+              ' Project context includes open and resolved chat excerpts.'}
+        </p>
         <div className="brief-config">
           <span>
             <Icon name="chatgpt" />

@@ -47,6 +47,7 @@ impl Engine {
             thread::spawn(move || {
                 let mut watches = watches::Watches::default();
                 let mut previous = vec![];
+                let mut last_scan = Instant::now();
                 let mut tick = 0;
                 let mut next_poll = Instant::now() + Duration::from_secs(60);
                 loop {
@@ -70,9 +71,15 @@ impl Engine {
                             let profiles = engine.lock().profiles.clone();
                             watches.update(&profiles, weak.clone());
                             let files = fingerprint(&profiles);
-                            if forced || files != previous || tick >= 15 || engine.due()? {
+                            if forced
+                                || files != previous
+                                || tick >= 15
+                                || discovery::rollout::active_changed(last_scan)
+                                || engine.due()?
+                            {
                                 previous = files;
                                 tick = 0;
+                                last_scan = Instant::now();
                                 engine.sync()?;
                                 if engine
                                     .refresh_remote
@@ -88,7 +95,7 @@ impl Engine {
                         if remote {
                             b.github = false
                         } else {
-                            b.syncing = false
+                            b.finish_sync(false);
                         }
                         b.sources[if remote { "github" } else { "board" }] = json!(match run {
                             Ok(Err(e)) => e.to_string(),
@@ -121,7 +128,7 @@ impl Engine {
     fn sync(&self) -> Result<()> {
         let (profiles, since, before, drafts) = {
             let mut b = self.lock();
-            b.syncing = true;
+            b.begin_sync();
             (
                 b.profiles.clone(),
                 b.since(),
@@ -130,6 +137,9 @@ impl Engine {
             )
         };
         let mut errors = vec![];
+        // A supplemental lookup for pending Todos can warn even when the
+        // main history scan has delivered all chats for the requested dates.
+        let mut history_complete = true;
         let enabled: Vec<_> = profiles.iter().filter(|p| p["enabled"] == true).collect();
         for batch in enabled.chunks(4) {
             thread::scope(|scope| -> Result<()> {
@@ -154,12 +164,24 @@ impl Engine {
                     if b.profiles != profiles {
                         break;
                     }
+                    b.scanned_running.remove(text(&p["id"]));
                     match result {
                         Ok((rows, warning)) => {
                             if let Some(message) = warning {
                                 errors.push(format!("{}: {message}", text(&p["name"])));
                             }
+                            let running = rows
+                                .iter()
+                                .filter(|row| {
+                                    matches!(
+                                        text(&row["codexStatus"]),
+                                        "Codex running" | "Last recorded turn is in progress"
+                                    )
+                                })
+                                .map(|row| text(&row["threadId"]).to_owned())
+                                .collect();
                             let result = b.merge(p, rows, &before)?;
+                            b.scanned_running.insert(text(&p["id"]).to_owned(), running);
                             for id in result.checks {
                                 b.schedule_pull(id, Instant::now());
                             }
@@ -170,14 +192,17 @@ impl Engine {
                                 (self.notify)()
                             }
                         }
-                        Err(e) => errors.push(format!("{}: {e}", text(&p["name"]))),
+                        Err(e) => {
+                            history_complete = false;
+                            errors.push(format!("{}: {e}", text(&p["name"])));
+                        }
                     }
                 }
                 Ok(())
             })?;
         }
         let mut b = self.lock();
-        b.syncing = false;
+        b.finish_sync(history_complete);
         b.sources["board"] = Value::Null;
         if b.profiles == profiles {
             b.sources["codex"] = if errors.is_empty() {
@@ -334,6 +359,7 @@ impl Engine {
                 let show = b.settings.show_generated;
                 b.configure(&v["autoResolve"])?;
                 if show != b.settings.show_generated {
+                    b.queue_history();
                     self.refresh();
                 }
             }
@@ -346,11 +372,12 @@ impl Engine {
                 let next = platform::profiles(Some(saved.clone()))?;
                 b.store.save_instances(&saved)?;
                 b.profiles = next;
+                b.queue_history();
                 reply = Some(json!({"instances":platform::public_profiles(&b.profiles)}));
                 self.refresh();
             }
             "history_more" => {
-                b.load_more_history()?;
+                b.load_more_history(v.get("since").map(|date| field(date, 10)).transpose()?)?;
                 self.refresh();
             }
             "refresh" => {

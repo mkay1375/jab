@@ -1,0 +1,235 @@
+/* Date filtering uses the same surfaces, focus rings and accent as Filters. */
+.status-panel {
+  width: min(348px, calc(100vw - 32px));
+  --date-border: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+.date-chip {
+  display: inline-flex;
+  align-items: stretch;
+  color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: var(--tint);
+  border-radius: 6px;
+  min-height: 29px;
+  overflow-wrap: anywhere;
+}
+.date-chip button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.date-chip svg {
+  flex: none;
+}
+.date-chip button:first-child {
+  padding-left: 9px;
+}
+.date-chip #remove-date {
+  padding-inline: 5px 7px;
+}
+.date-chip button:hover {
+  background: color-mix(in srgb, var(--accent) 10%, var(--tint));
+}
+.date-chip button:focus-visible {
+  outline-offset: 0;
+}
+.matched-date {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  white-space: nowrap;
+}
+.matched-date:before {
+  content: '·';
+  font-weight: 600;
+}
+.dates-section {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 12px;
+  margin-bottom: 13px;
+}
+#date-row {
+  display: flex;
+  width: 100%;
+  gap: 7px;
+  padding: 9px 10px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+  align-items: center;
+  text-align: left;
+}
+#date-row > span {
+  margin-inline-start: auto;
+  font-weight: 500;
+  text-align: right;
+  color: var(--muted);
+}
+#date-row svg {
+  color: var(--muted);
+  flex: none;
+}
+#date-row.with-date {
+  border-color: var(--date-border);
+  background: color-mix(in srgb, var(--tint) 62%, var(--surface));
+}
+#date-row.with-date :is(span, svg) {
+  color: var(--accent);
+}
+#date-row:hover {
+  border-color: var(--accent);
+}
+#date-row:focus-visible {
+  outline-offset: -2px;
+}
+.compact-toolbar .filter-panel-body .today:has(input:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+.today input:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.paused-date {
+  display: block;
+  font-size: 11px;
+  margin-top: 3px;
+}
+.date-heading {
+  gap: 6px;
+  padding: 13px 15px 11px;
+}
+.date-heading #back-to-filters {
+  margin: 0 0 0 -5px;
+}
+.date-heading .icon-btn {
+  height: 28px;
+  width: 28px;
+}
+.date-heading h2 {
+  font-size: 15px;
+}
+
+.date-veil {
+  display: none;
+}
+.status-panel:focus {
+  outline: none;
+}
+.date-coverage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  margin-top: 10px;
+}
+.date-coverage .icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.date-coverage.is-error {
+  color: var(--amber);
+}
+.date-coverage button {
+  color: var(--accent);
+  font-weight: 600;
+  padding: 3px;
+}
+.date-coverage button:hover {
+  text-decoration: underline;
+}
+.date-heading ~ .status-panel-footer .btn {
+  padding-inline: 14px;
+}
+.date-heading ~ .status-panel-footer .reset-statuses {
+  white-space: nowrap;
+}
+.date-hint-line {
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  background: var(--hover);
+  padding: 7px 16px;
+  font-size: 11.5px;
+}
+.date-hint-line svg {
+  flex: none;
+}
+.date-hint-line strong {
+  font-weight: 600;
+  color: var(--ink);
+}
+@media (max-width: 760px) {
+  .date-chip {
+    min-height: 33px;
+  }
+  .date-chip #remove-date {
+    padding-inline: 7px 10px;
+  }
+  .date-heading .icon-btn {
+    width: 33px;
+    height: 33px;
+  }
+}
+@media (max-width: 760px), (max-height: 708px) {
+  .board-controls:has(.date-veil) {
+    container-type: normal;
+  }
+  .date-veil {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 39;
+    background: var(--backdrop);
+    backdrop-filter: blur(2px);
+    -webkit-backdrop-filter: blur(2px);
+  }
+  .status-panel:has(.date-heading) {
+    position: fixed;
+    left: 50% !important;
+    top: 50% !important;
+    bottom: auto !important;
+    transform: translate(-50%, -50%);
+    max-height: calc(100dvh - 24px) !important;
+    width: min(360px, calc(100vw - 24px));
+  }
+  body:has(.date-veil) {
+    overflow: hidden;
+  }
+  .date-heading ~ .status-panel-footer .btn {
+    min-height: 36px;
+  }
+}
+@media (max-height: 748px) {
+  .date-heading,
+  .date-heading ~ .status-panel-footer {
+    padding-block: 7px;
+  }
+}
+@media (min-width: 761px) and (max-width: 1120px) and (min-height: 709px) {
+  .board-controls:has(.date-heading) .compact-toolbar {
+    flex-basis: 100%;
+  }
+}
+.list-column-row:has(.matched-date) {
+  flex-wrap: wrap;
+}
+@media (min-width: 1121px) {
+  .list-view:has(.matched-date) :is(.list-head, .list-row) {
+    grid-template-columns: minmax(0, 1fr) 150px 202px 90px;
+  }
+}

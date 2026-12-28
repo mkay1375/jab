@@ -1,4 +1,12 @@
-:root{font-family:"Avenir Next","Segoe UI",sans-serif;color-scheme:light;--bg:#f5f7fa;--rail:#fcfcfe;--surface:#fff;--hover:#f1f3f8;--ink:#242b39;--muted:#6b7486;--line:#e4e7ef;--accent:#545bd6;--accent-ink:#fff;--tint:#ededfc;--blue:#3575bd;--blue-bg:#eaf3fd;--amber:#96590f;--amber-bg:#fff3dc;--green:#23785c;--green-bg:#eaf5ee;--purple:#7952b1;--shadow:0 12px 48px #29324a16;--card-shadow:0 2px 3px #20264003;--backdrop:#17203955;font-size:16px}
+/* Arabic-script subset from @fontsource-variable/vazirmatn 6.0.1 (see fonts/Vazirmatn-OFL.txt). */
+@font-face {
+  font-family: "Vazirmatn";
+  src: url("./fonts/vazirmatn-arabic-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range: U+0600-06FF, U+0750-077F, U+200C-200D, U+FB50-FDFF, U+FE70-FEFF;
+}
+:root{font-family:"Vazirmatn","Avenir Next","Segoe UI",sans-serif;color-scheme:light;--bg:#f5f7fa;--rail:#fcfcfe;--surface:#fff;--hover:#f1f3f8;--ink:#242b39;--muted:#6b7486;--line:#e4e7ef;--accent:#545bd6;--accent-ink:#fff;--tint:#ededfc;--blue:#3575bd;--blue-bg:#eaf3fd;--amber:#96590f;--amber-bg:#fff3dc;--green:#23785c;--green-bg:#eaf5ee;--purple:#7952b1;--shadow:0 12px 48px #29324a16;--card-shadow:0 2px 3px #20264003;--backdrop:#17203955;font-size:16px}
 
 html[data-theme="dark"]{color-scheme:dark;--bg:#121720;--rail:#151b26;--surface:#1b2230;--hover:#252d3c;--ink:#e7ebf4;--muted:#a0aabe;--line:#30394a;--accent:#a4a8ff;--accent-ink:#171b39;--tint:#303155;--blue:#8ebdf5;--blue-bg:#22364e;--amber:#efbe72;--amber-bg:#3d3222;--green:#88d5b0;--green-bg:#233b33;--purple:#c3a2f1;--shadow:0 12px 48px #0005;--card-shadow:none;--backdrop:#05091188}
 
@@ -73,7 +81,8 @@ kbd{font-size:13px;border:1px solid var(--line);border-radius:4px;padding:0 4px;
 .online{width:6px;height:6px;border-radius:50%;background:var(--green);display:inline-block}
 .instances-mini .row span:last-child{margin-left:auto}
 .content{grid-column:2;min-width:0;display:flex;flex-direction:column;min-height:100dvh}
-.topbar{height:68px;border-bottom:1px solid var(--line);background:var(--rail);display:flex;align-items:center;justify-content:space-between;padding:0 30px}
+:root:has(.topbar){--topbar-height:68px;scroll-padding-top:var(--topbar-height)}
+.topbar{position:sticky;top:0;z-index:5;height:var(--topbar-height);border-bottom:1px solid var(--line);background:var(--rail);display:flex;align-items:center;justify-content:space-between;padding:0 30px}
 .crumb{display:flex;align-items:center;gap:12px;font-size:14px;color:var(--muted)}
 .crumb strong{font-weight:500;color:var(--ink)}
 .crumb .separator{color:var(--line)}
@@ -371,7 +380,8 @@ dialog[open]::backdrop{opacity:1}
 .brand{font-size:16px}
 .rail .brand .logo{width:29px;height:29px}
 .content{width:100%}
-.topbar{height:55px;padding:0 16px}
+:root:has(.topbar){--topbar-height:55px}
+.topbar{padding:0 16px}
 .mobile-menu{display:inline-flex;margin-left:-5px}
 .crumb{gap:8px;font-size:13px}
 .crumb .workspace-crumb,.crumb .separator{display:none}
@@ -694,6 +704,10 @@ body { min-width:280px; }
 
 .task-title-open,.card-open,.list-task{color:inherit;text-decoration:none}
 /* Markdown stays compact in task cards and uses the active theme. */
+/* Keep text on the left while the browser resolves mixed-script reading order. */
+[dir=auto]{text-align:left}
+:is(.task-markdown,.markdown) p[dir=auto]{unicode-bidi:plaintext}
+:is(.task-markdown,.markdown) code{direction:ltr;unicode-bidi:isolate}
 .task-markdown{overflow-wrap:anywhere}
 .task-markdown p{margin:0 0 .5em}
 .task-markdown>:last-child{margin-bottom:0}

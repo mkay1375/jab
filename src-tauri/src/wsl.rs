@@ -174,6 +174,7 @@ fn checked_rows(p: &Value, result: Value) -> Result<Vec<Value>> {
                 "instanceId"
                     | "threadId"
                     | "attachedParentId"
+                    | "createdThreadIds"
                     | "title"
                     | "titlePending"
                     | "project"
@@ -376,11 +377,11 @@ mod tests {
         assert!(checked_rows(&p, json!([{"threadId":"same","instanceId":"personal"}])).is_err());
         let rows = checked_rows(
             &p,
-            json!([{"threadId":"same","instanceId":"linux","codexGenerated":true,"generatedOrigin":true,"id":"host","note":"oops"}]),
+            json!([{"threadId":"same","instanceId":"linux","codexGenerated":true,"generatedOrigin":true,"createdThreadIds":["child"],"createdByTaskId":"host","id":"host","note":"oops"}]),
         )?;
         assert_eq!(
             rows[0],
-            json!({"threadId":"same","instanceId":"linux","codexGenerated":true,"generatedOrigin":true})
+            json!({"threadId":"same","instanceId":"linux","codexGenerated":true,"generatedOrigin":true,"createdThreadIds":["child"]})
         );
         Ok(())
     }

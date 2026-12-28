@@ -1,3 +1,6 @@
+import { DateStamp } from './date-filter.tsx';
+import type { DateRange } from '../lib/task-dates.ts';
+import { ShowInGraph } from './graph-navigation.tsx';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Sparkles } from 'lucide-react';
@@ -51,12 +54,14 @@ import {
 } from './task-shared.tsx';
 
 export interface TaskSurfaceProps {
+  dateField?: DateRange['field'];
   entry: TaskEntry;
   board: BoardSnapshot;
   cardClick: CardClickPreference;
   runtimeIndicator?: RuntimeIndicatorPreference;
   actions: TaskActions;
   onOpenDetails: (entry: TaskEntry) => void;
+  onShowGraph?: (entry: TaskEntry) => void;
   onEditingChange?: (active: boolean) => void;
   highlight?: { kind: 'complete' | 'attention'; startedAt: number };
 }
@@ -160,10 +165,12 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
   const left = a.actions;
   const right = b.actions;
   return (
+    a.dateField === b.dateField &&
     a.cardClick === b.cardClick &&
     a.runtimeIndicator === b.runtimeIndicator &&
     a.highlight === b.highlight &&
     a.onOpenDetails === b.onOpenDetails &&
+    a.onShowGraph === b.onShowGraph &&
     a.onEditingChange === b.onEditingChange &&
     a.board.instances === b.board.instances &&
     a.board.columns === b.board.columns &&
@@ -184,6 +191,7 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
 }
 
 export const TaskCard = memo(function TaskCard({
+  dateField,
   runtimeIndicator = 'bar',
   entry,
   board,
@@ -192,6 +200,7 @@ export const TaskCard = memo(function TaskCard({
   onOpenDetails,
   onEditingChange,
   highlight,
+  onShowGraph,
 }: TaskSurfaceProps) {
   const { task, status } = entry;
   const highlightDelay = useMemo(
@@ -280,6 +289,7 @@ export const TaskCard = memo(function TaskCard({
             <span className="instance">
               <span className="instance-letter">{name[0]}</span>
               {name}
+              {dateField && <DateStamp entry={entry} field={dateField} />}
             </span>
           </div>
         </TaskOpen>
@@ -306,7 +316,7 @@ export const TaskCard = memo(function TaskCard({
             onFinish={finishEdit}
           />
         ) : (
-          <h3 id={'card-title-' + encodeURIComponent(key)}>
+          <h3 dir="auto" id={'card-title-' + encodeURIComponent(key)}>
             <TaskOpen
               entry={entry}
               action={primary}
@@ -382,6 +392,11 @@ export const TaskCard = memo(function TaskCard({
           </a>
         )}
         <div className="card-actions">
+          <ShowInGraph
+            entry={entry}
+            onShowGraph={onShowGraph}
+            disabled={Boolean(pending)}
+          />
           {alternate === 'details' && (
             <TaskOpen
               entry={entry}
@@ -473,12 +488,14 @@ export const TaskCard = memo(function TaskCard({
 }, sameSurface);
 
 export const TaskListEntry = memo(function TaskListEntry({
+  dateField,
   entry,
   board,
   cardClick,
   actions,
   onOpenDetails,
   highlight,
+  onShowGraph,
 }: TaskSurfaceProps) {
   const highlightDelay = useMemo(
     () =>
@@ -542,7 +559,7 @@ export const TaskListEntry = memo(function TaskListEntry({
                 }
               />
               <span>
-                <strong className="task-markdown">
+                <strong className="task-markdown" dir="auto">
                   <TaskMarkdown
                     text={task.title}
                     title
@@ -552,9 +569,15 @@ export const TaskListEntry = memo(function TaskListEntry({
               </span>
             </TaskOpen>
             <div className="list-column-row">
+              <ShowInGraph
+                entry={entry}
+                onShowGraph={onShowGraph}
+                disabled={Boolean(pending)}
+              />
               <TaskColumnSelect entry={entry} board={board} actions={actions} />
               {task.codexGenerated && <OriginIcon disabled={!!pending} />}
               {task.pull && <small>· PR #{task.pull.number}</small>}
+              {dateField && <DateStamp entry={entry} field={dateField} />}
             </div>
             <CardTags task={task} disabled={!!pending} />
           </div>

@@ -2,6 +2,7 @@ import type { CSSProperties } from 'react';
 import {
   ChevronRight,
   CircleCheckBig,
+  CircleDashed,
   CircleDot,
   Clock,
   Folder,
@@ -15,6 +16,8 @@ import {
 } from 'lucide-react';
 import type {
   BriefingSettings,
+  BriefingGroup,
+  BriefingCard,
   BriefingItem,
   BriefingStep,
   DailyBriefing,
@@ -62,7 +65,7 @@ export function Confidence({ level }: { level: BriefingStep['level'] }) {
 
 // A merge and an open follow-up may refer to the same task. Keep both
 // events in the evidence list but count the task only once in the summary.
-function groupUpdates(report: DailyBriefing) {
+export function groupUpdates(report: DailyBriefing) {
   const colors = [
     'var(--accent)',
     'var(--green)',
@@ -77,6 +80,8 @@ function groupUpdates(report: DailyBriefing) {
     } as CSSProperties,
     done: new Set<string>(),
     changed: new Set<string>(),
+    running: new Set<string>(),
+    waiting: new Set<string>(),
     items: [] as BriefingItem[],
   }));
   const bySource = new Map(
@@ -86,18 +91,52 @@ function groupUpdates(report: DailyBriefing) {
     const group = bySource.get(item.sourceId!);
     group?.done.add(item.id);
     group?.changed.add(item.id);
+    if (item.running) group?.running.add(item.id);
     group?.items.push(item);
   }
   for (const item of report.open) {
     const group = bySource.get(item.sourceId!);
     if (item.changed) group?.changed.add(item.id);
+    if (item.running) group?.running.add(item.id);
+    if (report.narrative && report.earlier && item.pending)
+      group?.waiting.add(item.id);
     group?.items.push(item);
   }
+  // A split or merge invalidates the prose. Keep live work and outstanding
+  // decisions visible using only facts from the saved snapshot.
+  for (const group of groups) {
+    if (!group.card && (group.running.size || group.waiting.size)) {
+      group.summary = [
+        group.summary,
+        group.running.size &&
+          `هنگام تهیهٔ گزارش، ${group.running.size.toLocaleString('fa-IR')} تسک در حال اجرا بود.`,
+        group.waiting.size &&
+          `${group.waiting.size.toLocaleString('fa-IR')} تسک منتظر پاسخ یا تأیید بود.`,
+      ]
+        .filter(Boolean)
+        .join(' ');
+    }
+  }
+  const active = (g: (typeof groups)[number]) =>
+    !!(g.card || g.changed.size || g.running.size || g.waiting.size);
   return {
-    active: groups.filter((g) => g.changed.size),
-    quiet: groups.filter((g) => !g.changed.size),
+    active: groups.filter(active),
+    quiet: groups.filter((g) => !active(g)),
     bySource,
   };
+}
+
+export const phases = [
+  ['done', 'انجام‌شده', CircleCheckBig],
+  ['doing', 'در حال انجام', CircleDashed],
+  ['next', 'گام پیشنهادی', Lightbulb],
+] as const satisfies readonly [keyof BriefingCard, string, typeof Lightbulb][];
+
+export function copyProject({ name, card, summary }: BriefingGroup) {
+  const sections = card
+    ? phases.map(([key, title]) => title + '\n' + card[key].text)
+    : [summary];
+  return ['## ' + name, ...sections].filter(Boolean).join('\n\n');
 }
 
 export function copyText(report: DailyBriefing) {
@@ -106,6 +145,14 @@ export function copyText(report: DailyBriefing) {
     report.groups && report.from != null && report.to != null
       ? period(report.from, report.to)
       : report.date;
+  if (report.narrative)
+    return [
+      '# Daily briefing — ' + title,
+      report.warning,
+      ...active.map(copyProject),
+    ]
+      .filter(Boolean)
+      .join('\n\n');
   const legacy = (heading: string, items: BriefingItem[]) =>
     [
       '## ' + heading,

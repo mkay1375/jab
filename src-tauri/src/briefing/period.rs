@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 pub(super) enum Range {
     #[default]
+    #[serde(rename = "yesterdayToNow")]
+    YesterdayToNow,
     Since,
     Day,
     Week,
@@ -27,12 +29,19 @@ pub struct Generation {
     regenerate: Option<i64>,
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Comparison {
+    Dates,
+    Incremental,
+    Overlapping,
+}
+
 pub(crate) struct Window {
     pub from: i64,
     pub to: i64,
     pub earlier: bool,
     pub historical: bool,
-    pub compare: bool,
+    pub compare: Comparison,
 }
 pub(super) struct Plan {
     pub window: Window,
@@ -61,6 +70,7 @@ impl Generation {
             )
         } else {
             let (start, end) = match self.range {
+                Range::YesterdayToNow => (Board::day_start(today - Days::new(1)), at),
                 // Both snapshot bounds are inclusive. Start immediately after
                 // the last completed snapshot, even after several missed days.
                 Range::Since => (
@@ -98,12 +108,30 @@ impl Generation {
                     )
                 }
             };
-            (self.range, self.range == Range::Since, start, end)
+            (
+                self.range,
+                matches!(self.range, Range::Since | Range::YesterdayToNow),
+                start,
+                end,
+            )
         };
         ensure!(
             from > 0 && from <= to && to <= at,
             "Invalid briefing period. Check your dates or system clock."
         );
+        // An overlapping daily run keeps all dated activity, plus changes
+        // such as note edits observed since a snapshot inside this window.
+        let compare = if advance && range == Range::Since {
+            Comparison::Incremental
+        } else if advance
+            && archive
+                .baseline()
+                .is_some_and(|at| (from..=to).contains(&at))
+        {
+            Comparison::Overlapping
+        } else {
+            Comparison::Dates
+        };
         Ok(Plan {
             range,
             advance,
@@ -113,7 +141,7 @@ impl Generation {
                 to,
                 earlier: self.earlier,
                 historical: to < at,
-                compare: advance,
+                compare,
             },
         })
     }

@@ -1,0 +1,642 @@
+.task-graph {
+  --node-edge: color-mix(in srgb, var(--accent) 83%, var(--line));
+  --net-gray: color-mix(in srgb, var(--muted) 42%, var(--line));
+  --node-border: color-mix(in srgb, var(--muted) 13%, var(--line));
+  --sheet: color-mix(in srgb, var(--rail) 68%, var(--bg));
+  --dots: color-mix(in srgb, var(--muted) 18%, transparent);
+
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background-color: var(--sheet);
+  background-image: radial-gradient(var(--dots) 0.85px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: 4px 4px;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  overflow: clip;
+
+  user-select: none;
+  -webkit-user-select: none;
+  isolation: isolate;
+  touch-action: none;
+  overscroll-behavior: none;
+  cursor: grab;
+  -webkit-touch-callout: none;
+  container-type: inline-size;
+}
+.task-graph:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.task-graph svg {
+  flex-shrink: 0;
+  display: block;
+}
+.task-graph.compact .node-main {
+  gap: 5px;
+}
+.task-graph.compact .root-card {
+  min-height: 75px;
+}
+.task-graph.hide-time .running-time {
+  display: none;
+}
+
+.task-graph .levels {
+  position: relative;
+  display: grid;
+  align-items: center;
+  height: 58px;
+}
+.task-graph .level {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  color: var(--muted);
+  gap: 7px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.task-graph .level h2 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  letter-spacing: -0.13px;
+}
+.task-graph .level .total {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 5px;
+  line-height: 17px;
+  min-width: 20px;
+  text-align: center;
+  padding: 0 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.task-graph .page-buttons {
+  display: flex;
+  align-items: center;
+  margin-left: auto;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.task-graph .page-buttons .icon-btn {
+  width: 23px;
+  height: 24px;
+  padding: 0;
+  color: var(--ink);
+}
+.task-graph .page-buttons .icon-btn:disabled {
+  opacity: 0.33;
+}
+.task-graph .page-buttons .icon-btn:enabled:hover {
+  background: var(--tint);
+  color: var(--accent);
+}
+.task-graph .edges {
+  pointer-events: none;
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+}
+.task-graph .edges g {
+  color: var(--net-gray);
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.task-graph .edges .head {
+  stroke-width: 1.85;
+}
+.task-graph .edges g.on {
+  color: var(--node-edge);
+  stroke-width: 1.85;
+}
+.task-graph .port {
+  stroke: var(--sheet);
+  stroke-width: 2;
+  fill: var(--accent);
+}
+.task-graph .origin,
+.task-graph .scene .node,
+.task-graph .empty-holder {
+  transform: translateY(-50%);
+  position: absolute;
+}
+.task-graph .root-card,
+.task-graph .node {
+  border-radius: 11px;
+  border: 1px solid var(--node-border);
+  background: var(--surface);
+  box-shadow:
+    0 2px 3px #20264006,
+    0 5px 12px #20264004;
+}
+.task-graph .root-card {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 19px 16px;
+  background: #5359d3;
+  color: white;
+  text-align: left;
+  border-color: #494fc6;
+  box-shadow:
+    0 3px 8px #2c328620,
+    0 8px 22px #36318b11;
+  min-height: 88px;
+}
+.task-graph .root-card:hover {
+  background: #494fc3;
+}
+.task-graph .folder-symbol {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 9px;
+  width: 37px;
+  height: 37px;
+  background: #ffffff25;
+}
+.task-graph .root-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 4px;
+}
+.task-graph .root-card bdi {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.35;
+  letter-spacing: -0.25px;
+  overflow-wrap: anywhere;
+}
+.task-graph .root-card small,
+.task-graph .ancestor-label {
+  font-size: 12px;
+  line-height: 17px;
+  font-weight: 500;
+  color: #e3e5ff;
+}
+.task-graph .ancestor {
+  display: block;
+}
+.task-graph .ancestor-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 5px;
+}
+.task-graph .ancestor bdi {
+  font-size: 14px;
+}
+.task-graph .trail {
+  overflow-x: auto;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--muted);
+  padding: 8px 15px;
+  border-bottom: 1px solid var(--line);
+  background: var(--rail);
+}
+.task-graph .trail button,
+.task-graph .trail span {
+  display: flex;
+  min-width: 0;
+  gap: 5px;
+  align-items: center;
+}
+.task-graph .trail button {
+  padding: 3px;
+  color: var(--accent);
+  font-weight: 500;
+}
+.task-graph .trail bdi {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.task-graph .node {
+  position: relative;
+  min-width: 0;
+  transition:
+    border-color 0.15s,
+    box-shadow 0.15s;
+}
+.task-graph .node-main {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: stretch;
+  gap: 8px;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  padding: 9px 15px;
+  text-align: left;
+}
+.task-graph .node:hover {
+  border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
+  box-shadow: 0 3px 9px #2026400d;
+}
+.task-graph .node.selected,
+.task-graph .node.located {
+  border-color: var(--accent);
+  box-shadow:
+    0 0 0 0.75px var(--accent),
+    0 0 0 4px color-mix(in srgb, var(--accent) 10%, transparent),
+    0 3px 9px #20264010;
+}
+.task-graph .node.selected .fork {
+  background: var(--accent);
+  color: var(--accent-ink);
+}
+.task-graph .node-top,
+.task-graph .meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 7px;
+  min-width: 0;
+}
+.task-graph .node-top {
+  align-items: flex-start;
+}
+.task-graph .node-top > bdi {
+  font-size: 14px;
+  letter-spacing: -0.16px;
+  font-weight: 600;
+  line-height: 19px;
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow-wrap: anywhere;
+}
+.task-graph .node-main:has(bdi:dir(rtl)) .node-top > bdi {
+  letter-spacing: 0;
+  text-align: right;
+  flex: 1;
+}
+.task-graph .node-top > bdi:dir(rtl) {
+  text-align: right;
+}
+.task-graph .fork {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex: none;
+  background: var(--tint);
+  color: var(--accent);
+  padding: 3px 4px 3px 6px;
+  border-radius: 5px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 14px;
+}
+.task-graph .fork svg:first-child {
+  transform: rotate(-90deg);
+}
+
+.task-graph .status {
+  font-size: 12px;
+  line-height: 16px;
+  min-width: 0;
+  white-space: nowrap;
+}
+.task-graph .status .status-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-graph .status .running-time {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+.task-graph .meta .other-project {
+  max-width: 38%;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 5px;
+  white-space: nowrap;
+}
+.task-graph .node-top bdi .task-title-placeholder {
+  width: 9em;
+}
+.task-graph .other-project {
+  font-size: 11px;
+  color: var(--muted);
+}
+.task-graph .other-project .project-mark {
+  width: 6px;
+  height: 6px;
+  border-radius: 2px;
+}
+.task-graph .other-project bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.task-graph .node .more {
+  position: absolute;
+  bottom: 6px;
+  right: 8px;
+  padding: 4px;
+  height: 25px;
+  width: 25px;
+  opacity: 0;
+  background: var(--surface);
+}
+.task-graph .node:hover .more,
+.task-graph .node:focus-within .more {
+  opacity: 1;
+}
+.task-graph .node .more:hover {
+  background: var(--tint);
+}
+.task-graph .node:hover .other-project,
+.task-graph .node:focus-within .other-project {
+  opacity: 0;
+}
+.task-graph .no-children {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  color: var(--muted);
+  font-size: 13px;
+  border: 1px dashed var(--node-border);
+  border-radius: 10px;
+  padding: 22px;
+  background: var(--sheet);
+}
+.task-graph .no-children button {
+  font-weight: 600;
+  color: var(--accent);
+  font-size: 12px;
+}
+
+.task-graph .node:hover .meta,
+.task-graph .node:focus-within .meta {
+  padding-right: 22px;
+}
+
+.task-graph .mobile-tree {
+  padding: 10px 14px 20px;
+  width: min(510px, 100%);
+}
+.task-graph .mobile-tree .trail {
+  background: none;
+  padding: 6px 0;
+}
+.task-graph .mobile-tree .level {
+  height: 44px;
+}
+.task-graph .mobile-tree .level h2 {
+  font-size: 13px;
+}
+.task-graph .mobile-tree .page-buttons {
+  font-size: 12px;
+}
+.task-graph .mobile-tree .page-buttons .icon-btn {
+  width: 32px;
+  height: 32px;
+}
+.task-graph .mobile-tree .root-card {
+  min-height: 64px;
+  padding: 12px 15px;
+  gap: 12px;
+}
+.task-graph .mobile-tree .root-info {
+  flex: 1;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  justify-content: space-between;
+}
+.task-graph .mobile-tree .root-card bdi {
+  font-size: 15px;
+}
+.task-graph .mobile-tree .root-card small {
+  white-space: nowrap;
+}
+.task-graph .mobile-tree .folder-symbol {
+  width: 32px;
+  height: 32px;
+}
+.task-graph .mobile-tree .node-main {
+  padding: 13px;
+  gap: 7px;
+}
+.task-graph .mobile-tree .more {
+  opacity: 1;
+  bottom: 8px;
+}
+.task-graph .mobile-tree .meta {
+  padding-right: 26px;
+}
+.task-graph .mobile-tree .other-project {
+  max-width: 35%;
+}
+.task-graph .twig + .twig {
+  margin-top: 12px;
+}
+.task-graph .offspring {
+  padding-left: 23px;
+  margin-left: 7px;
+  position: relative;
+}
+.task-graph .offspring .node {
+  margin-bottom: 9px;
+}
+.task-graph .offspring .node:before,
+.task-graph .offspring:before {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+}
+.task-graph .offspring .node:before {
+  top: 50%;
+  left: -24px;
+  width: 23px;
+  height: 1.5px;
+  background: var(--node-edge);
+}
+.task-graph .offspring:before {
+  width: 1.5px;
+  background: var(--node-edge);
+  top: 0;
+  bottom: 36px;
+  left: 0;
+}
+
+@container (max-width:930px) {
+  .task-graph .root-card {
+    padding: 13px 11px;
+    gap: 9px;
+  }
+  .task-graph .folder-symbol {
+    width: 30px;
+    height: 32px;
+  }
+  .task-graph .folder-symbol svg {
+    width: 18px;
+  }
+  .task-graph .root-card bdi {
+    font-size: 15px;
+  }
+  .task-graph .level {
+    gap: 4px;
+  }
+  .task-graph .level h2 {
+    font-size: 12px;
+  }
+  .task-graph .page-buttons {
+    gap: 0;
+  }
+  .task-graph .page-buttons .icon-btn {
+    width: 20px;
+  }
+  .task-graph .node-main {
+    padding-inline: 10px;
+  }
+  .task-graph .node-top > bdi {
+    font-size: 13px;
+  }
+}
+@container (max-width:389px) {
+  .task-graph .mobile-tree .status,
+  .task-graph .mobile-tree .status .running-time {
+    font-size: 11px;
+  }
+  .task-graph .mobile-tree .other-project {
+    display: none;
+  }
+}
+.task-graph .fixed-head {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  z-index: 2;
+  cursor: default;
+  transform-origin: top center;
+}
+
+.task-graph .fixed-head.over {
+  background: var(--sheet);
+  border-bottom: 1px solid var(--line);
+  backdrop-filter: blur(8px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .task-graph .node-main:active,
+  .task-graph .root-card:active {
+    filter: brightness(0.98);
+  }
+  .task-graph .node.child {
+    animation: task-graph-branch-in 140ms ease-out;
+  }
+  @keyframes task-graph-branch-in {
+    from {
+      opacity: 0;
+      translate: -4px 0;
+    }
+    to {
+      opacity: 1;
+      translate: 0 0;
+    }
+  }
+}
+.task-graph .scene,
+.task-graph .mobile-tree {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.task-graph .overview {
+  position: absolute;
+  bottom: 62px;
+  left: 17px;
+  width: clamp(128px, 16%, 206px);
+  padding: 4px;
+  z-index: 3;
+  box-shadow: 0 3px 14px #18254c12;
+  border-radius: 9px;
+  border: 1px solid var(--node-border);
+  background: var(--surface);
+  cursor: crosshair;
+  touch-action: none;
+}
+.task-graph .overview svg {
+  width: 100%;
+  height: auto;
+  max-height: 17vh;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--sheet);
+}
+.task-graph .overview g {
+  fill: none;
+  stroke: var(--net-gray);
+  stroke-width: 6;
+}
+.task-graph .overview g.on {
+  stroke: var(--accent);
+}
+.task-graph .overview rect {
+  fill: var(--net-gray);
+}
+.task-graph .overview .map-project,
+.task-graph .overview .map-focus {
+  fill: var(--accent);
+}
+.task-graph .overview .map-window {
+  fill: color-mix(in srgb, var(--accent) 10%, transparent);
+  stroke: var(--accent);
+  stroke-width: 1.5px;
+  cursor: move;
+}
+.task-graph .overview:active,
+.task-graph .overview:active * {
+  cursor: grabbing;
+}
+.task-graph .project-tree + .project-tree {
+  margin-top: 24px;
+}
+.task-graph .project-tree .twig {
+  margin-top: 12px;
+}
+.task-graph .project-tree .offspring {
+  padding-top: 10px;
+}
+.task-graph .trail > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 40%;
+}
+.task-graph.all-projects-graph .origin .root-card {
+  min-height: 76px;
+  padding-block: 12px;
+}
+.task-graph.all-projects-graph .root-card bdi {
+  -webkit-line-clamp: 2;
+}
+.task-graph.all-projects-graph .fixed-head {
+  background: var(--sheet);
+}

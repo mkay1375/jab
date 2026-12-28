@@ -9,6 +9,7 @@ use std::{
 #[derive(Default, Clone)]
 pub(super) struct Scan {
     pub count: u64,
+    pub replies: u64,
     // A best-effort scan is fine for display, but cannot prove emptiness.
     pub incomplete: bool,
     pub has_content: bool,
@@ -56,6 +57,12 @@ impl Parser {
         );
         let call = s(&item["call_id"]);
         let name = s(&item["name"]);
+        if event["type"] == "response_item"
+            && item["type"] == "message"
+            && item["role"] == "assistant"
+        {
+            self.result.replies += 1;
+        }
         match (s(&event["type"]), s(&item["type"])) {
             ("event_msg", "task_started") => {
                 self.result.status = "inProgress".into();
@@ -151,15 +158,93 @@ impl Parser {
 type Version = (u64, std::time::SystemTime, std::time::SystemTime);
 #[cfg(unix)]
 type Version = (u64, u64, i64, i64, i64, i64);
-type Cache = Mutex<HashMap<PathBuf, (Version, Scan)>>;
-pub(super) fn scan(home: &Path, path: &Path) -> Option<Scan> {
-    static CACHE: LazyLock<Cache> = LazyLock::new(Default::default);
-    let path = path.canonicalize().ok()?;
-    if !path.starts_with(home.canonicalize().ok()?) || !path.is_file() {
-        return None;
+
+const MAX_ENTRIES: usize = 4096;
+const MAX_MESSAGE_BYTES: usize = 64 * 1024 * 1024;
+static CACHE: LazyLock<Mutex<Cache>> = LazyLock::new(Default::default);
+
+#[derive(Default)]
+struct Cache {
+    entries: HashMap<PathBuf, (Version, Scan, Instant)>,
+    active: HashMap<PathBuf, (Version, Instant)>,
+    message_bytes: usize,
+    last_pruned: Option<Instant>,
+}
+
+impl Cache {
+    fn get(&mut self, path: &Path, version: Version) -> Option<Scan> {
+        let (stored, scan, seen) = self.entries.get_mut(path)?;
+        if *stored != version {
+            return None;
+        }
+        *seen = Instant::now();
+        if let Some((_, last_active)) = self.active.get_mut(path) {
+            *last_active = *seen;
+        }
+        Some(scan.clone())
     }
-    let file = File::open(&path).ok()?;
-    let meta = file.metadata().ok()?;
+
+    fn insert(&mut self, path: PathBuf, version: Version, scan: &Scan) {
+        let now = Instant::now();
+        let bytes = |s: &Scan| s.messages.iter().map(String::len).sum::<usize>();
+        if self
+            .last_pruned
+            .is_none_or(|t| now.duration_since(t).as_secs() >= 60)
+        {
+            self.entries.retain(|_, (_, cached, seen)| {
+                if now.duration_since(*seen).as_secs() < 120 {
+                    return true;
+                }
+                self.message_bytes -= bytes(cached);
+                false
+            });
+            self.active
+                .retain(|_, (_, seen)| now.duration_since(*seen).as_secs() < 120);
+            self.last_pruned = Some(now);
+        }
+        // A newly started chat still needs polling when the parsed cache is full.
+        if matches!(scan.status.as_str(), "inProgress" | "waitingForInput") {
+            self.active.insert(path.clone(), (version, now));
+        } else {
+            self.active.remove(&path);
+        }
+        if let Some((_, previous, _)) = self.entries.remove(&path) {
+            self.message_bytes -= bytes(&previous);
+        }
+        // Discovery walks the same files in order. Clearing or evicting the
+        // oldest at capacity would turn every subsequent scan into misses.
+        let size = bytes(scan);
+        if self.entries.len() < MAX_ENTRIES && self.message_bytes + size <= MAX_MESSAGE_BYTES {
+            self.message_bytes += size;
+            self.entries.insert(path, (version, scan.clone(), now));
+        }
+    }
+}
+
+// macOS can defer a change event while Codex keeps the log open. Only
+// probe active logs read in the last sync, outside the cache lock.
+#[allow(
+    dead_code,
+    reason = "The one-shot WSL helper shares this reader but never polls"
+)]
+pub(crate) fn active_changed(since: Instant) -> bool {
+    let active: Vec<_> = {
+        let Ok(cache) = CACHE.lock() else {
+            return false;
+        };
+        cache
+            .active
+            .iter()
+            .filter(|(_, (_, seen))| *seen >= since)
+            .map(|(path, (version, _))| (path.clone(), *version))
+            .collect()
+    };
+    active.iter().any(|(path, stored)| {
+        path.symlink_metadata().ok().and_then(|m| version(&m)) != Some(*stored)
+    })
+}
+
+fn version(meta: &std::fs::Metadata) -> Option<Version> {
     #[cfg(windows)]
     let version = (meta.len(), meta.modified().ok()?, meta.created().ok()?);
     #[cfg(unix)]
@@ -173,10 +258,19 @@ pub(super) fn scan(home: &Path, path: &Path) -> Option<Scan> {
         meta.ctime(),
         meta.ctime_nsec(),
     );
-    if let Some((v, result)) = CACHE.lock().ok()?.get(&path) {
-        if *v == version {
-            return Some(result.clone());
-        }
+    Some(version)
+}
+
+pub(super) fn scan(home: &Path, path: &Path) -> Option<Scan> {
+    let path = path.canonicalize().ok()?;
+    if !path.starts_with(home.canonicalize().ok()?) || !path.is_file() {
+        return None;
+    }
+    let file = File::open(&path).ok()?;
+    let meta = file.metadata().ok()?;
+    let version = version(&meta)?;
+    if let Some(result) = CACHE.lock().ok()?.get(&path, version) {
+        return Some(result);
     }
     // Reparse changed files. A larger file can be a same-inode rewrite.
     let mut reader = BufReader::with_capacity(65536, file.take(meta.len()));
@@ -212,10 +306,43 @@ pub(super) fn scan(home: &Path, path: &Path) -> Option<Scan> {
         parser.result.incomplete = true;
     }
     let result = parser.finish();
-    let mut cache = CACHE.lock().ok()?;
-    if cache.len() >= 512 {
-        cache.clear()
-    }
-    cache.insert(path, (version, result.clone()));
+    CACHE.lock().ok()?.insert(path, version, &result);
     Some(result)
+}
+
+#[test]
+fn large_scans_keep_unchanged_files_even_at_capacity() {
+    let mut cache = Cache::default();
+    #[cfg(unix)]
+    let version = Version::default();
+    #[cfg(windows)]
+    let version = (0, std::time::UNIX_EPOCH, std::time::UNIX_EPOCH);
+    let mut scan = Scan {
+        messages: vec!["a".into()],
+        ..Scan::default()
+    };
+    for i in 0..=MAX_ENTRIES {
+        cache.insert(i.to_string().into(), version, &scan);
+    }
+    let first = Path::new("0");
+    assert!(cache.get(first, version).is_some());
+    assert!(cache.get(Path::new("512"), version).is_some());
+    assert_eq!(cache.entries.len(), MAX_ENTRIES);
+
+    let mut changed = version;
+    changed.0 += 1;
+    assert!(cache.get(first, changed).is_none());
+    scan.messages = vec!["updated".into()];
+    cache.insert(first.into(), changed, &scan);
+    assert_eq!(cache.get(first, changed).unwrap().messages, ["updated"]);
+    assert_eq!(cache.message_bytes, MAX_ENTRIES - 1 + "updated".len());
+
+    let new = Path::new("new");
+    scan.status = "inProgress".into();
+    cache.insert(new.into(), version, &scan);
+    assert!(cache.get(new, version).is_none());
+    assert_eq!(cache.active[new].0, version);
+    scan.status = "completed".into();
+    cache.insert(new.into(), changed, &scan);
+    assert!(!cache.active.contains_key(new));
 }

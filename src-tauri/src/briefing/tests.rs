@@ -46,6 +46,8 @@ fn legacy_history_survives_upgrades_and_model_changes_but_respects_permissions()
     drop(b);
     let mut b = board(&dir)?;
     assert!(settings(&b)?.group);
+    assert!(!settings(&b)?.context);
+    assert!(binding(&b, &config())["config"].get("context").is_none());
     assert_eq!(settings(&b)?.reasoning, "medium");
     configure(
         &b,
@@ -61,6 +63,18 @@ fn legacy_history_survives_upgrades_and_model_changes_but_respects_permissions()
     assert_eq!(history(&b, "demo")?["baseline"], 1234);
     assert_eq!(history(&b, "")?["reports"], json!([]));
     assert!(check_scope(&b, &config(), &scope, b.settings.show_generated).is_err());
+    let rich = Settings {
+        context: true,
+        ..config()
+    };
+    configure(&b, rich.clone())?;
+    assert!(settings(&b)?.context);
+    assert!(check_scope(&b, &rich, &scope, b.settings.show_generated).is_err());
+    assert_eq!(history(&b, "demo")?["reports"], json!([]));
+    insert(&b, Local::now(), json!({}))?;
+    configure(&b, config())?;
+    assert_eq!(history(&b, "")?["reports"], json!([]));
+    assert_eq!(history(&b, "demo")?["baseline"], 1234);
     configure(
         &b,
         Settings {
@@ -103,6 +117,11 @@ fn time_ranges_use_calendar_dates_and_reject_invalid_bounds() -> Result<()> {
         .single()
         .unwrap();
     let yesterday = now.date_naive() - Days::new(1);
+    let daily = plan(&a, now, json!({}))?;
+    assert_eq!(daily.window.from, Board::day_start(yesterday));
+    assert_eq!(daily.window.to, now.timestamp_millis());
+    assert!(daily.advance && !daily.window.historical);
+    assert_eq!(daily.window.compare, Comparison::Dates);
     let day = plan(&a, now, json!({"range":"yesterday"}))?;
     assert_eq!(day.window.from, Board::day_start(yesterday));
     assert_eq!(day.window.to + 1, Board::day_start(now.date_naive()));
@@ -132,6 +151,41 @@ fn time_ranges_use_calendar_dates_and_reject_invalid_bounds() -> Result<()> {
 }
 
 #[test]
+fn daily_window_repeats_in_full_and_sets_the_since_checkpoint() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let b = board(&dir)?;
+    configure(&b, config())?;
+    let at = Local
+        .with_ymd_and_hms(2026, 3, 9, 8, 30, 0)
+        .single()
+        .unwrap();
+    let first = insert(&b, at, json!({}))?;
+    assert_eq!(first["reports"][0]["range"], "yesterdayToNow");
+    let archive = Archive::load(&b, &config(), "")?;
+    let later = at + Duration::hours(2);
+    for request in [
+        json!({"range":"yesterdayToNow"}),
+        json!({"regenerate":at.timestamp_millis()}),
+    ] {
+        let p = plan(&archive, later, request)?;
+        assert_eq!(p.window.from, first["reports"][0]["from"]);
+        assert_eq!(p.window.to, later.timestamp_millis());
+        assert!(p.advance);
+        assert_eq!(p.window.compare, Comparison::Overlapping);
+        assert_eq!(
+            archive.previous_states(&p)["private"],
+            at.timestamp_millis()
+        );
+    }
+    let since = plan(&archive, later, json!({"range":"since"}))?;
+    assert_eq!(since.window.from, at.timestamp_millis() + 1);
+    assert_eq!(since.window.compare, Comparison::Incremental);
+    let distant = plan(&archive, later + Duration::days(3), json!({}))?;
+    assert_eq!(distant.window.compare, Comparison::Dates);
+    Ok(())
+}
+
+#[test]
 fn regular_runs_advance_only_on_success_and_regenerate_uses_original_checkpoint() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let b = board(&dir)?;
@@ -140,12 +194,12 @@ fn regular_runs_advance_only_on_success_and_regenerate_uses_original_checkpoint(
         .with_ymd_and_hms(2026, 12, 23, 9, 15, 0)
         .single()
         .unwrap();
-    let first = insert(&b, t, json!({}))?;
+    let first = insert(&b, t, json!({"range":"since"}))?;
     let start = t.timestamp_millis();
     assert_eq!(first["reports"][0]["from"], start - 86400000);
     assert!(!first.to_string().contains("private"));
     let later = t + Duration::hours(2);
-    let second = insert(&b, later, json!({}))?;
+    let second = insert(&b, later, json!({"range":"since"}))?;
     assert_eq!(second["reports"][0]["from"], start + 1);
     assert_eq!(second["reports"].as_array().unwrap().len(), 2);
     let recap = insert(&b, later + Duration::minutes(10), json!({"range":"day"}))?;
@@ -156,7 +210,7 @@ fn regular_runs_advance_only_on_success_and_regenerate_uses_original_checkpoint(
         later + Duration::minutes(11),
         json!({"range":"day"}),
     )?;
-    assert!(!recent.window.compare);
+    assert_eq!(recent.window.compare, Comparison::Dates);
     assert_eq!(
         saved.previous_states(&recent)["private"],
         later.timestamp_millis()
@@ -165,7 +219,7 @@ fn regular_runs_advance_only_on_success_and_regenerate_uses_original_checkpoint(
     let b = board(&dir)?;
     let archive = Archive::load(&b, &config(), "")?;
     let now = later + Duration::hours(1);
-    let regular = plan(&archive, now, json!({}))?;
+    let regular = plan(&archive, now, json!({"range":"since"}))?;
     assert_eq!(
         archive.previous_states(&regular)["private"],
         later.timestamp_millis()
@@ -183,6 +237,48 @@ fn regular_runs_advance_only_on_success_and_regenerate_uses_original_checkpoint(
     assert_eq!(result["reports"][0]["from"], start + 1);
     assert_eq!(result["baseline"], now.timestamp_millis());
     assert!(history(&b, "demo")?["baseline"].is_null());
+    Ok(())
+}
+
+#[test]
+fn regenerating_since_does_not_move_an_unchanged_edit_to_today() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let b = board(&dir)?;
+    configure(&b, config())?;
+    let at = Local::now();
+    let mut archive = Archive::load(&b, &config(), "")?;
+    let original = plan(&archive, at, json!({"range":"since"}))?;
+    archive.insert(
+        &original,
+        json!({"generatedAt":at.timestamp_millis()}),
+        json!({"a":{"signature":"same","editObservedAt":at.timestamp_millis(),"activityAt":at.timestamp_millis()},
+            "b":{"signature":"original","activityAt":at.timestamp_millis()}}),
+    )?;
+    let later = at + Duration::days(4);
+    let refresh = plan(&archive, later, json!({"regenerate":at.timestamp_millis()}))?;
+    assert_eq!(
+        archive.evidence_states(&refresh)["a"]["replaced"]["activityAt"],
+        at.timestamp_millis()
+    );
+    archive.insert(
+        &refresh,
+        json!({"generatedAt":later.timestamp_millis()}),
+        json!({"a":{"signature":"same","editObservedAt":later.timestamp_millis(),"activityAt":later.timestamp_millis()},
+            "b":{"signature":"renamed","activityAt":at.timestamp_millis()}}),
+    )?;
+    let next = plan(&archive, later + Duration::minutes(1), json!({}))?;
+    assert_eq!(
+        archive.previous_states(&next)["a"]["editObservedAt"],
+        at.timestamp_millis()
+    );
+    assert_eq!(
+        archive.previous_states(&next)["a"]["activityAt"],
+        at.timestamp_millis()
+    );
+    assert_eq!(
+        archive.previous_states(&next)["b"]["editObservedAt"],
+        later.timestamp_millis()
+    );
     Ok(())
 }
 

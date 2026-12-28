@@ -593,6 +593,7 @@ export function AutoPanel({
 }
 
 export const briefingOff: Required<BriefingSettings> = {
+  context: false,
   instanceId: '',
   notes: false,
   chats: false,
@@ -627,7 +628,7 @@ export function BriefingPanel({
       <h3 id="briefing-generator">Generate with</h3>
       <p className="help" id="briefing-help">
         {generators.length
-          ? 'Choose a saved local Codex instance to write your briefing.'
+          ? 'Choose a local Codex instance. Separate calls write each project in Persian, check the reports and prioritize them.'
           : 'Enable and save a local Codex instance to generate briefings.'}
       </p>
       <div
@@ -695,10 +696,19 @@ export function BriefingPanel({
         id="briefing-chats"
         title="Recent chat excerpts"
         icon={<MessageSquare className="icon" aria-hidden="true" />}
-        help="Include recent Codex messages to help explain decisions and blockers."
+        help="Include recent messages from open chats."
         disabled={saving || !selected}
         checked={value.chats}
         onChange={(chats) => onChange({ ...value, chats })}
+      />
+      <SettingSwitch
+        id="briefing-context"
+        title="Project context"
+        icon={<MessageSquareText className="icon" aria-hidden="true" />}
+        help="Include excerpts of the first and latest requests and recent replies from open and resolved chats, even when recent chat excerpts are off."
+        disabled={saving || !selected}
+        checked={value.context ?? false}
+        onChange={(context) => onChange({ ...value, context })}
       />
       <SettingSwitch
         id="briefing-other"

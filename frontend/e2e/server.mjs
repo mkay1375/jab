@@ -92,6 +92,7 @@ export function createSnapshot() {
       ),
       task('demo-resolved', 'Document local setup', 'Last turn completed', {
         manualDone: true,
+        resolvedAt: Math.floor(now / 1000),
       }),
     ],
   };
@@ -256,8 +257,8 @@ export async function startFixtureServer(port = 4199) {
       }
       if (url.pathname === '/api/briefing/settings') {
         if (
-          ['instanceId', 'notes', 'chats', 'other'].some(
-            (key) => board.briefing?.[key] !== data[key],
+          ['instanceId', 'notes', 'chats', 'context', 'other'].some(
+            (key) => (board.briefing?.[key] ?? false) !== (data[key] ?? false),
           )
         )
           reports.clear();
@@ -439,6 +440,7 @@ export async function startFixtureServer(port = 4199) {
           if (!task) return json({ error: 'Task not found' }, 404);
           if (match[2] === 'done') {
             task.manualDone = data.done;
+            task.resolvedAt = data.done ? Date.now() / 1000 : null;
             delete task.columnId;
             task.later = false;
             if (!data.done) {
@@ -522,7 +524,32 @@ export async function startFixtureServer(port = 4199) {
                 ?.custom,
             ),
           }));
-        if (url.pathname === '/api/history/more') board.hasMore = false;
+        if (url.pathname === '/api/history/more') {
+          if (!data.since) board.hasMore = false;
+          else {
+            const start = new Date(data.since + 'T00:00:00').getTime();
+            const midnight = new Date().setHours(0, 0, 0, 0);
+            const days = Math.round((midnight - start) / 86400000);
+            if (!Number.isFinite(days) || days < 0 || days > 365)
+              return json({ error: 'Invalid history date' }, 400);
+            board.historySince = Math.min(board.historySince, start / 1000);
+            board.loadedDays = Math.max(board.loadedDays, days);
+            board.hasMore = board.loadedDays < 365;
+            board.historyStatus = null;
+            if (!board.tasks.some((task) => task.id === 'demo-history'))
+              board.tasks.push({
+                id: 'demo-history',
+                title: 'Review archived shortcuts',
+                instanceId: 'demo',
+                project: 'demo-project',
+                projectFolder: '/workspace/demo-project',
+                manualDone: true,
+                createdAt: start / 1000,
+                updatedAt: start / 1000,
+                statusChangedAt: start / 1000,
+              });
+          }
+        }
         if (url.pathname === '/api/refresh') board.lastSync = Date.now();
         publish();
         return json(board);

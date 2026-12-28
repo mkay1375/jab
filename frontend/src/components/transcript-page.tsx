@@ -72,7 +72,9 @@ export function TranscriptPage() {
         </div>
       </header>
       <main className="shell chat-page">
-        <h1 id="chat-title">{chat?.title || 'Codex chat'}</h1>
+        <h1 id="chat-title" dir="auto">
+          {chat?.title || 'Codex chat'}
+        </h1>
         <p id="chat-context">
           {['Read-only chat', projectName(chat?.project), chat?.instance]
             .filter(Boolean)

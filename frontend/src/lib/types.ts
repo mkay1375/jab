@@ -68,6 +68,8 @@ export interface Task {
   environmentId?: string;
   tagIds?: string[];
   attachedParentId?: string | null;
+  /** A verified create_thread relationship, separate from attached chats. */
+  createdByTaskId?: string | null;
   id: string;
   instanceId: string;
   title: string;
@@ -78,6 +80,7 @@ export interface Task {
   updatedAt?: number;
   todoLinkedAt?: number;
   statusChangedAt?: number;
+  resolvedAt?: number | null;
   project?: string;
   cwd?: string | null;
   projectFolder?: string | null;
@@ -173,6 +176,7 @@ export interface BoardSnapshot {
   revision?: number;
   serverNow: number;
   historySince: number;
+  historyStatus?: 'loading' | 'failed' | null;
   hasMore: boolean;
   loadedDays: number;
   lastSync: string | null;
@@ -214,6 +218,7 @@ export interface SyncStatus {
 }
 
 export interface BriefingSettings {
+  context?: boolean;
   instanceId: string;
   notes: boolean;
   chats: boolean;
@@ -224,12 +229,19 @@ export interface BriefingSettings {
   group?: boolean;
   quiet?: boolean;
 }
+export type BriefingCard = Record<
+  'done' | 'doing' | 'next',
+  { text: string; refs: string[] }
+>;
 export interface BriefingGroup {
+  card?: BriefingCard;
   name: string;
   summary: string;
   sources: { id: string; label: string }[];
 }
 export interface BriefingItem {
+  running?: boolean;
+  pending?: boolean;
   sourceId?: string;
   changed?: boolean;
   updatedAt?: number;
@@ -247,6 +259,7 @@ export interface BriefingStep extends BriefingItem {
   level: 'Confirmed' | 'Likely' | 'Suggested';
 }
 export interface DailyBriefing {
+  narrative?: boolean;
   from?: number;
   to?: number;
   range?: string;

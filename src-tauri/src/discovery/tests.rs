@@ -42,8 +42,99 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     let last = conversation(&profile, "a", Some("2"))?;
     assert_eq!(last["messages"][0]["text"], format!("1 {URL}"));
     assert!(last["nextCursor"].is_null());
+    let mut offline = profile.clone();
+    offline["socket"] = json!(tmp.path().join("unavailable.sock"));
+    // Interactive history can fall back. The briefing must preserve positions.
+    assert!(conversation(&offline, "a", None).is_ok());
+    assert!(project_conversation(&offline, "a", None).is_err());
+    assert!(current_project_reply(&history, "a", "turn")?);
+    history.execute(
+        "INSERT INTO thread_turns VALUES ('a','completed',1,'prior',10,19,1000)",
+        [],
+    )?;
+    assert!(!current_project_reply(&history, "a", "turn")?);
+    history.execute(
+        "UPDATE thread_turns SET final_agent_item_id=50 WHERE turn_id='prior'",
+        [],
+    )?;
+    assert!(current_project_reply(&history, "a", "turn")?);
+    assert!(!current_project_reply(&history, "a", "newer-turn")?);
+    assert!(!current_project_reply(&history, "a", "")?);
+    assert!(project_history(&profile, "a", "turn", |_, _| panic!("unverified rollout")).is_err());
+    let rollout = tmp.path().join("a.jsonl");
+    fs::write(
+        &rollout,
+        concat!(
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"a\"}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"task_complete\",\"turn_id\":\"turn\"}}\n",
+    ),
+    )?;
+    state.execute_batch("ALTER TABLE threads ADD COLUMN rollout_path TEXT")?;
+    state.execute(
+        "UPDATE threads SET rollout_path=?1 WHERE id='a'",
+        [rollout.to_str().unwrap()],
+    )?;
+    for kind in ["", " ", "commandExecution"] {
+        history.execute(
+            "UPDATE thread_items SET item_type=?1 WHERE thread_id='a' AND item_id=50",
+            [kind],
+        )?;
+        assert!(
+            project_history(&profile, "a", "turn", |_, _| panic!("invalid positions")).is_err()
+        );
+    }
+    history.execute(
+        "UPDATE thread_items SET item_type='agentMessage' WHERE thread_id='a' AND item_id=50",
+        [],
+    )?;
+    let (complete, verified) = project_history(&profile, "a", "turn", |read, _| {
+        // A concurrent WAL commit must not replace the replies just verified.
+        history
+            .execute(
+                "DELETE FROM thread_items WHERE thread_id='a' AND item_id=51",
+                [],
+            )
+            .unwrap();
+        let page = read(None).unwrap();
+        assert_eq!(page["messages"][49]["text"], format!("51 {URL}"));
+        true
+    })?;
+    assert!(complete && verified);
+    assert!(!current_project_reply(&history, "a", "turn")?);
+    history.execute_batch("INSERT INTO thread_items VALUES
+        ('b',1,1,'userMessage','{}'),
+        ('b',2,2,'userMessage','{\"type\":\"userMessage\",\"content\":[{\"type\":\"text\",\"text\":\"middle\"}]}'),
+        ('b',3,3,'agentMessage','{\"type\":\"agentMessage\"}')")?;
+    let malformed = conversation(&profile, "b", None)?;
+    assert_eq!(
+        malformed["messages"],
+        json!([
+            {"role":"You","text":""},
+            {"role":"You","text":"middle"},
+            {"role":"Codex","text":""}
+        ])
+    );
     Ok(())
 }
+
+#[test]
+fn final_messages_are_scoped_to_their_turn() -> Result<()> {
+    let db = Connection::open_in_memory()?;
+    db.execute_batch(
+        r#"CREATE TABLE thread_turns(thread_id,turn_id,rollout_ordinal,status,final_agent_item_id);
+           CREATE TABLE thread_items(thread_id,turn_id,item_id,item_type,item_json,
+               PRIMARY KEY(thread_id,turn_id,item_id));
+           INSERT INTO thread_turns VALUES ('a','latest',2,'completed','answer');
+           INSERT INTO thread_items VALUES
+               ('a','earlier','answer','agentMessage','{"type":"agentMessage","text":"old"}'),
+               ('a','latest','answer','agentMessage','{"type":"agentMessage","text":"new"}');"#,
+    )?;
+    let mut queries = history_queries(&db)?;
+    let result = history(&mut queries, "a")?;
+    assert_eq!(result.messages, ["new"]);
+    Ok(())
+}
+
 #[test]
 fn rollout_resets_questions_counts_messages_and_tracks_turns() -> Result<()> {
     let tmp = tempfile::tempdir()?;
@@ -74,12 +165,15 @@ fn rollout_resets_questions_counts_messages_and_tracks_turns() -> Result<()> {
     )?;
     assert_eq!(scan().count, 0);
     writeln!(f)?;
+    let sync_started = Instant::now();
     assert_eq!(scan().status, "inProgress");
     writeln!(
         f,
         "{}",
         json!({"type":"event_msg","timestamp":"2025-01-01T00:01:00Z","payload":{"type":"task_complete","last_agent_message":"Done."}})
     )?;
+    // The writer is still open and no database or watcher event is needed.
+    assert!(rollout::active_changed(sync_started));
     assert_eq!(scan().count, 1);
     assert_eq!(scan().turn["id"], "turn");
     fs::write(&path, "malformed\n")?;
@@ -281,5 +375,75 @@ fn first_message_supplements_an_idle_socket_listing_without_exposing_text() -> R
     assert!(warning.is_none());
     assert_eq!(tasks[0]["codexStatus"], "Codex reported an error");
     assert!(started(&tasks[0]));
+    Ok(())
+}
+
+#[test]
+fn task_creation_reads_only_verified_results_and_observes_wal_updates() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let profile = json!({"id":"demo","home":dir.path()});
+    let state = Connection::open(dir.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id,created_at,updated_at,source,archived,thread_source);
+         INSERT INTO threads VALUES
+            ('creator',1,5,'vscode',0,'user'),
+            ('fork',1,5,'vscode',0,'agent_forked_thread'),
+            ('outside',1,1,'vscode',0,'user');",
+    )?;
+    let history = Connection::open(dir.path().join("thread_history_1.sqlite"))?;
+    history.execute_batch(
+        "PRAGMA journal_mode=WAL;
+         CREATE TABLE thread_turns(thread_id,status,rollout_ordinal,turn_id,started_at,completed_at,final_agent_item_id);
+         CREATE TABLE thread_items(thread_id,rollout_ordinal,item_id,item_type,item_json,updated_at_ordinal);
+         INSERT INTO thread_items VALUES ('creator',1,1,'mcpToolCall','malformed',1);",
+    )?;
+    let call = json!({
+        "type":"mcpToolCall","server":"codex_app","tool":"create_thread","status":"completed",
+        "arguments":{"prompt":"ignored"},
+        "result":{"content":[{"type":"text","text":json!({"threadId":"child","extra":"private"}).to_string()}]}
+    });
+    for (field, value) in [
+        ("type", json!("userMessage")),
+        ("server", json!("another")),
+        ("tool", json!("fork_thread")),
+        ("status", json!("failed")),
+        ("error", json!({"message":"failed"})),
+        (
+            "result",
+            json!({"isError":true,"content":call["result"]["content"]}),
+        ),
+        (
+            "result",
+            json!({"content":[{"type":"text","text":"malformed"}]}),
+        ),
+        (
+            "result",
+            json!({"content":[call["result"]["content"][0],call["result"]["content"][0]]}),
+        ),
+    ] {
+        let mut bad = call.clone();
+        bad[field] = value;
+        assert!(creations::child(&bad).is_none());
+    }
+    let mut pending = call.clone();
+    pending["status"] = json!("inProgress");
+    history.execute(
+        "INSERT INTO thread_items VALUES ('creator',2,2,'mcpToolCall',?1,2),('creator',3,3,'userMessage',?2,3)",
+        (&pending, &call),
+    )?;
+    let scan = || -> Result<Value> {
+        let tasks = discover(&profile, 5, &[])?.0;
+        assert_eq!(tasks.len(), 1);
+        assert_eq!(tasks[0]["threadId"], "creator");
+        Ok(tasks[0]["createdThreadIds"].clone())
+    };
+    assert!(scan()?.is_null());
+    history.execute(
+        "UPDATE thread_items SET item_json=?, updated_at_ordinal=4 WHERE item_id=2",
+        [&call],
+    )?;
+    assert_eq!(scan()?, json!(["child"]));
+    assert_eq!(scan()?, json!(["child"]));
+    assert!(exact_threads(&profile, &["creator"])?[0]["createdThreadIds"].is_null());
     Ok(())
 }

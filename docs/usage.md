@@ -66,7 +66,7 @@ Choose a **Model** and **Reasoning effort** in the same panel. Auto uses the CLI
 
 ### Choose a period
 
-Select **Daily briefing → New briefing**. **Since last briefing** covers changes since the last successful regular snapshot for the same sidebar project and sharing choices. The first run covers 24 hours. **All projects** has its own history. Other board filters do not apply.
+Select **Daily briefing → New briefing**. **Start of yesterday to now** includes the full period from midnight yesterday in your local time zone, even when you generate another report on the same day. **Since last briefing** starts after the last successful regular report or covers 24 hours if there is none. Both choices set the next starting point for **Since last briefing**. Each sidebar project and sharing selection has its own history, including **All projects**. Other board filters do not apply.
 
 - Use **Yesterday**, **Last 24 hours**, **Last 7 days** or **Custom dates** for a separate recap. Custom dates include both local calendar days through the end date or the current time, whichever comes first. Recaps and failed runs leave the regular starting point unchanged.
 - Leave **Include earlier requests** on to see decisions still waiting for input. Switch it off to focus on changes in the period.
@@ -76,13 +76,19 @@ Use **Load previous 7 days** on the board if coverage is incomplete. JAB compare
 
 ### Read and adjust the report
 
-**Project updates** summarizes related work across Codex workspaces. Expand a project for task details. **Detailed** opens changed projects by default. **Show unchanged projects** expands the quiet list. **Needs your input** highlights up to three requests or significant blockers. Select **View evidence** to check a source. **Copy** copies the concise report as Markdown.
+Each active project gets a card in Persian. Codex orders the cards by what needs attention. Read **انجام‌شده** for the goal, attempts and results, **در حال انجام** for work still running, and **گام پیشنهادی** for a possible next step. Suggestions never start work. Use **Copy** for the whole report or the copy button on one card.
+
+Search across projects or expand a task list to filter by the tasks cited in the card or the tasks still running. **Detailed** expands changed projects by default. **Show unchanged projects** expands the quiet list. Selecting a task follows the board's click preference for Codex or the sidebar. Use the other action beside the task or check its saved evidence. If a task is no longer available on the board, the saved evidence still opens.
 
 Choose **Grouped by Codex** to correct assignments. Use the same name to merge projects, or a different name to split them. Edits apply to this report and future grouped briefings for this scope. The task board stays unchanged. After a split or merge, JAB shows counts until the next generation can summarize the new groups. **Reset** restores the original suggestions for this report. Turn off **Group related projects** to keep Codex projects separate.
 
 ### Data and history
 
-Generation can consume Codex usage. For multiple projects, automatic grouping runs a separate pass over project names, repository names and work titles. JAB represents every eligible project before sampling details for the summary. It sends task titles (which may come from the first user message for unnamed chats), instance names, statuses, events, PR details, group names and relevant prior briefing context through the chosen account. Notes, recent chat excerpts and including other syncing instances require separate opt-ins. JAB can include up to 60 notes and two messages per chat from up to 12 unfinished tasks, each clipped to 600 characters. Check the report for coverage warnings.
+Generation can consume Codex usage. JAB uses the selected account to group related workspaces, write each active project's card separately, check the cards against the evidence and order them. Four active projects with automatic grouping can use seven calls. JAB can send workspace and repository names, task titles (including first-message titles for unnamed chats), statuses, activity times and PR information. Check coverage warnings when the report samples a large board.
+
+- **Task notes** includes up to 60 board notes. **Include other instances** expands the source selection to other syncing instances.
+- **Recent chat excerpts** includes up to two recent messages from each of up to 12 open tasks.
+- **Project context** is a separate opt-in. It can include the original request, latest request and up to two recent replies for each of up to 160 open or resolved chats. It takes precedence over **Recent chat excerpts**. Each excerpt and note is limited to 600 characters. JAB omits excerpts when it cannot verify their positions. For local database reads, replies require a matching completed turn. A configured socket must be available. WSL tasks can contribute board activity, but their chat excerpts are omitted in this mode. The new excerpts inform the text of the report without being saved as raw messages in it.
 
 The CLI runs in a temporary folder with read-only permissions and ignores user configuration. Generation never posts to an existing chat. JAB stores up to 30 reports across all scopes in its private database, including source evidence and comparison snapshots. Changing sharing choices or turning briefings off hides previous reports. Changing enabled sources or homes can require selecting the generator again.
 
@@ -91,6 +97,20 @@ For very large reports, the MCP tool returns a shorter response marked `truncate
 Existing reports remain readable without a migration. The latest matching legacy report supplies a starting timestamp. Use **New briefing** for reports created before JAB recorded time ranges.
 
 [Desktop briefing](images/daily-briefing.png) · [Narrow dark view](images/briefing-mobile.png) · [Briefing settings](images/briefing-settings.png)
+
+## Following tasks in Graph
+
+Select **Graph** beside **Board** and **List**, or use **Show in graph** on a task or in its details. **All projects** shows every matching project on one canvas, including projects with standalone tasks or work created elsewhere. Each project previews one or two tasks and a child from each branch. Select a project to browse its tasks, or select a branch count to see all its children. Choose **All projects** above the graph to return.
+
+![Three projects and their task creation links](images/task-graph-light.png)
+
+- Follow a branch across projects. Return using the path above the graph or **Alt + ←**. The arrows beside each heading page through larger groups. Open the panel icon on a task to inspect its details or follow its creator.
+- Search with **/**. In Graph, **⌘K / Ctrl+K** jumps to a project in the loaded board. Search results include their ancestors for context. Use **Filters → Only linked tasks** to hide standalone tasks. Graph includes older resolved tasks by default.
+- Drag to pan, scroll with two fingers, or use the arrow keys. Zoom at the pointer with the wheel or pinch. Press **0** to fit, **1** for 100%, **F** to center the selection, or **M** for the draggable overview map on wider screens. Press **?** for shortcuts and wheel preferences. **Esc** exits full screen.
+
+JAB connects two loaded tasks when Codex records a successful `create_thread` result for the same instance and environment. Attached chats, forks and subagents alone don’t establish creation links. Missing history can leave tasks unlinked. Try **Load previous 7 days** or enable **Board settings → General → Show Codex-generated chats** to include automated work.
+
+[Follow a nested branch in dark mode](images/task-graph-dark.png) · [See the narrow layout](images/task-graph-phone.png)
 
 ## Opening chats and projects
 
@@ -121,7 +141,7 @@ Use **…** at the end of the row to search saved projects and check or uncheck 
 
 ![Project shortcuts and the menu for pinning and reordering projects](images/recent-projects.png)
 
-Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Both this search and New Todo list existing folders from live Codex projects, the instance’s local project database, saved projects and saved workspaces. Chat history only affects ordering. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Both dialogs reload projects on open. Use **Refresh** to reload while the dialog is open. If an instance is unavailable, available projects remain searchable.
+In Board or List, use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Both this search and New Todo list existing folders from live Codex projects, the instance’s local project database, saved projects and saved workspaces. Chat history only affects ordering. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Both dialogs reload projects on open. Use **Refresh** to reload while the dialog is open. If an instance is unavailable, available projects remain searchable.
 
 [View project search results ordered by recent activity](images/project-finder.png).
 
@@ -185,15 +205,25 @@ Within each project, cards are ordered by latest status change, newest first, wi
 
 ## Filters, views, and history
 
-The board title and Board/List switch share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in both views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
+The board title and Board, List and Graph buttons share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in all three views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Date**, **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
 
 ![Grouped controls and visible card actions with synthetic tasks](images/toolbar-controls-light.jpg)
 
 [View the filters in dark appearance](images/toolbar-filters-dark.png).
 
-Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in both Board and List. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
+Use **Filters → Date** in Board, List or Graph. **Last activity** includes activity in attached chats. **Created** uses the chat’s creation date. **Resolved** finds currently resolved tasks with a known resolution date in the loaded chat history. Importing an old chat into Resolved does not count as resolving it today.
 
-Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears status and instance selections and turns off **Hide older resolved chats**. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
+Choose a preset, pick one day or select both ends of a range. Dates include both endpoints in your local time zone, up to 365 days back. Dots mark days with matching tasks already loaded. **Done** applies the date filter and loads any missing chat history back to the start date. Closing the panel or pressing Escape discards date edits. If you leave a confirmed range open overnight, JAB restores the first day when the loaded history shifts forward, within the 365-day limit.
+
+You can keep working while older tasks load. If loading fails, use **Retry** to complete the results. An active date filter pauses **Hide older resolved chats** and hides Todo drafts. Click the date below the toolbar to edit it or its **×** to clear it and restore the previous setting.
+
+![Date picker with a seven-day selection on a synthetic board](images/task-dates.png)
+
+[See how to retry a partial result in List view](images/task-dates-retry.png).
+
+Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in Board, List and Graph. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
+
+Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears date, status and instance selections and turns off **Hide older resolved chats**. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
 
 Running tasks show elapsed time for the current turn beside **Codex running**, for example **2m 5s**. It updates every second in Board, List, and task details, and survives page refreshes. A new turn starts a new timer. Elapsed time is shown only when Codex supplies the current turn's start time.
 
@@ -219,15 +249,15 @@ the last known status change. The last activity timestamp is a fallback when a
 more specific timestamp is unavailable; creation dates are not used. These ages
 also update every second in Board, List, and task details.
 
-**Hide older resolved chats** is on by default. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your local time zone, including those with an attached chat updated today.
+**Hide older resolved chats** is on by default in Board and List. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your local time zone, including those with an attached chat updated today.
 
-The first sync loads chats active today. At the bottom of Board or List, select **Load previous 7 days** to include the preceding week and turn off **Hide older resolved chats**. Each click extends the range by seven local calendar days, up to 365 days back. Newly loaded older chats start in **Resolved**. Cards already on the board stay in their columns.
+The first sync loads chats active today. At the bottom of any task view, select **Load previous 7 days** to include the preceding week and turn off **Hide older resolved chats**. Each click extends the range by seven local calendar days, up to 365 days back. Newly loaded older chats start in **Resolved**. Cards already on the board stay in their columns.
 
 ![Board with the history button below the columns](images/board-history.png)
 
 The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
 
-The sidebar starts collapsed on desktop; use the menu button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board and List. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
+The sidebar starts collapsed on desktop; use the menu button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board, List and Graph. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
 
 Select fields and their open menus follow the active theme in browsers that support customizable selects. Selected options have a checkmark; keyboard focus stays visible. Other browsers keep their native picker.
 
@@ -289,6 +319,10 @@ Short-task timing uses the latest turn’s recorded start and final answer, incl
 Tasks taking at least the configured short-task limit, unfinished/failed/interrupted turns, sessions above the user-message limit, and tasks without reliable timing or message counts stay in Open. Older completed tasks discovered during a sync are left alone. Local updates normally apply automatic resolution within one second after the countdown; unavailable or paused Codex sources wait until lifecycle state can be checked again.
 
 ## Synchronization
+
+The workspace header stays visible as you scroll. Select **Sync now** at the top right to refresh the board.
+
+![Workspace header above the last tasks in List view](images/workspace-header.png)
 
 The header shows **Synced now** for the first minute after a successful sync, then **Synced at** with its time. Errors and active syncs keep their own status messages.
 

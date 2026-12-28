@@ -1,0 +1,323 @@
+/* Arabic-script subset from @fontsource-variable/vazirmatn 6.0.1 (see fonts/Vazirmatn-OFL.txt). */
+@font-face {
+  font-family: 'Vazirmatn';
+  src: url('/fonts/vazirmatn-arabic-wght-normal.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+  unicode-range:
+    U+0600-06FF, U+0750-077F, U+200C-200D, U+FB50-FDFF, U+FE70-FEFF;
+}
+.main.briefing.briefing-narrative {
+  max-width: 1050px;
+  font-family: Vazirmatn, 'Avenir Next', 'Segoe UI', sans-serif;
+  --story-muted: color-mix(in srgb, var(--muted) 80%, var(--ink));
+}
+.story-tools,
+.story-tools label,
+.story-tools time,
+.story-card header,
+.story-card time,
+.story-sections h3,
+.story-list-head,
+.story-list-head button,
+.story-filter,
+.story-filter > div,
+.story-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.story-tools {
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+  gap: 12px 20px;
+}
+.story-tools time {
+  color: var(--story-muted);
+  font-size: 13px;
+  margin-right: auto;
+}
+.story-tools label {
+  position: relative;
+  color: var(--story-muted);
+}
+.story-tools label svg {
+  position: absolute;
+  left: 10px;
+}
+.story-tools input {
+  padding: 5px 8px 5px 34px;
+  min-height: 34px;
+  font-size: 13px;
+  width: 185px;
+  max-width: 100%;
+  color: var(--ink);
+}
+.story-tools .brief-link {
+  margin: 0;
+  font-size: 13px;
+}
+.story-projects .brief-quiet > summary > svg {
+  transform: rotate(180deg);
+}
+.story-card {
+  --edge: 26px;
+  --fine: color-mix(in srgb, var(--line) 75%, transparent);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  box-shadow: var(--card-shadow);
+  margin-bottom: 20px;
+  overflow: hidden;
+}
+.story-card header {
+  margin-inline: var(--edge);
+  padding-block: 17px;
+  border-bottom: 1px solid var(--fine);
+  gap: 12px;
+}
+.story-card header > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 12px;
+}
+.story-card h2 {
+  font-size: 21px;
+  line-height: 1.55;
+}
+.story-card time,
+.story-card small,
+.story-status {
+  font-size: 13px;
+  color: var(--story-muted);
+}
+.story-card time {
+  white-space: nowrap;
+  margin-inline-start: auto;
+}
+.story-sections {
+  padding: 21px var(--edge) 24px;
+}
+.story-sections section {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 17px;
+}
+.story-sections section + section {
+  margin-top: 19px;
+}
+.story-card h3 {
+  font-size: 14.5px;
+  line-height: 1.95;
+  align-self: start;
+  font-weight: 550;
+}
+.story-done h3 {
+  color: var(--green);
+}
+.story-doing h3,
+.story-status[data-state='Running'] {
+  color: var(--blue);
+}
+.story-next h3 {
+  color: var(--amber);
+}
+.story-status[data-state='Merged'] {
+  color: var(--purple);
+}
+.story-sections p {
+  color: color-mix(in srgb, var(--ink) 91%, var(--muted));
+  font-size: 16.5px;
+  line-height: 1.95;
+  text-wrap: pretty;
+}
+.story-list {
+  border-top: 1px solid var(--line);
+  background: color-mix(in srgb, var(--bg) 44%, var(--surface));
+  padding: 9px var(--edge) 12px;
+}
+.story-list-head {
+  min-height: 35px;
+  margin-bottom: 3px;
+}
+.story-list-head span {
+  padding: 0 7px;
+  line-height: 1.75;
+  font-size: 13px;
+  border-radius: 6px;
+  background: var(--hover);
+  color: var(--story-muted);
+}
+.story-list-head button {
+  margin-inline-start: auto;
+  color: var(--accent);
+  font-size: 13.5px;
+  font-weight: 500;
+  min-height: 30px;
+  border-radius: 7px;
+}
+.story-list-head button:hover {
+  background: var(--tint);
+}
+.story-filter {
+  margin: 9px 0 13px;
+}
+.story-filter input {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  padding: 6px 12px;
+}
+.story-filter > div {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 3px;
+  gap: 3px;
+}
+.story-filter button {
+  font-size: 13.5px;
+  border-radius: 7px;
+  flex: auto;
+  padding: 4px 12px;
+  min-height: 32px;
+  color: var(--story-muted);
+}
+.story-filter button[aria-pressed='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  font-weight: 650;
+}
+.story-results {
+  max-height: min(420px, 55dvh);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding: 2px 6px;
+  margin: 0 -6px;
+}
+.story-row {
+  min-height: 44px;
+  gap: 4px;
+}
+.story-row + .story-row {
+  border-top: 1px solid var(--fine);
+}
+.story-row .icon-btn {
+  flex: none;
+}
+.story-row :is(button, a):focus-visible {
+  outline-offset: -1px;
+}
+.story-task {
+  min-width: 0;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 126px 120px 16px;
+  align-items: center;
+  text-align: right;
+  padding: 6px 0;
+  min-height: 42px;
+  gap: 12px;
+  color: var(--ink);
+  line-height: 1.65;
+  font-size: 14.5px;
+  font-weight: 500;
+  border-radius: 6px;
+}
+.story-task:hover,
+.story-row .icon-btn:hover {
+  color: var(--accent);
+}
+.story-task time,
+.story-status {
+  font-size: 12.5px;
+  font-weight: 400;
+}
+@container (max-width:850px) {
+  .story-card {
+    --edge: 20px;
+  }
+  .story-sections section {
+    grid-template-columns: 118px minmax(0, 1fr);
+    gap: 10px;
+  }
+  .story-tools .brief-link {
+    margin-left: auto;
+  }
+}
+@container (max-width:720px) {
+  .story-card {
+    --edge: 16px;
+  }
+  .story-card h2 {
+    font-size: 18px;
+  }
+  .story-sections {
+    padding-block: 17px 19px;
+  }
+  .story-sections section {
+    display: block;
+  }
+  .story-sections h3 {
+    margin-bottom: 5px;
+  }
+  .story-sections p {
+    font-size: 16px;
+  }
+  .story-filter {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .story-filter button {
+    padding-inline: 6px;
+  }
+  .story-task {
+    grid-template-columns: minmax(0, 1fr) 115px 16px;
+  }
+  .story-task time {
+    display: none;
+  }
+}
+@container (max-width:500px) {
+  .story-card header {
+    gap: 8px;
+    padding-block: 14px;
+  }
+  .story-card header time {
+    font-size: 0;
+    gap: 0;
+  }
+  .story-card header time svg {
+    display: none;
+  }
+  .story-card small {
+    font-size: 12px;
+  }
+  .story-task {
+    grid-template-columns: minmax(0, 1fr) 16px;
+    gap: 3px 6px;
+    padding-block: 10px;
+    font-size: 14px;
+  }
+  .story-task svg {
+    grid-column: 2;
+    grid-row: 1/3;
+  }
+  .story-tools {
+    gap: 9px;
+  }
+  .story-tools time {
+    width: 100%;
+  }
+  .story-tools label {
+    flex: 1;
+    min-width: 120px;
+  }
+  .story-tools input {
+    width: 100%;
+  }
+  .story-filter button {
+    font-size: 12.5px;
+    padding-inline: 4px;
+  }
+}

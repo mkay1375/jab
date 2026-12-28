@@ -78,11 +78,12 @@ impl Archive {
     }
     fn prior(&self, plan: &Plan) -> &Value {
         if !plan.advance {
-            return &Value::Null;
-        }
-        if plan.replace.is_some() {
+            &Value::Null
+        } else if plan.replace.is_some() && plan.range == super::period::Range::Since {
             &self.memory["before"]
         } else {
+            // Full daily windows retain their original start and compare
+            // undated edits to the most recent snapshot, even on refresh.
             &self.memory["last"]
         }
     }
@@ -93,6 +94,25 @@ impl Archive {
             // Recaps use these only to date a matching request.
             &self.memory["last"]["states"]
         }
+    }
+    pub fn evidence_states(&self, plan: &Plan) -> std::borrow::Cow<'_, Value> {
+        let original = self.previous_states(plan);
+        if !plan.advance || plan.replace.is_none() || plan.range != super::period::Range::Since {
+            return std::borrow::Cow::Borrowed(original);
+        }
+        // Keep the original comparison baseline. Use the replaced snapshot
+        // only to preserve dates for activity already seen in this period.
+        let mut states = original.clone();
+        for (id, observed) in self.memory["last"]["states"]
+            .as_object()
+            .into_iter()
+            .flatten()
+        {
+            if observed["signature"].is_string() {
+                states[id.as_str()]["replaced"] = observed.clone();
+            }
+        }
+        std::borrow::Cow::Owned(states)
     }
     pub fn context(&self, snapshot: &mut Value, plan: &Plan) {
         // Do not pass narrative derived from now-hidden chats to Codex.
@@ -106,7 +126,7 @@ impl Archive {
         snapshot["hints"] = self.memory["hints"].clone();
         snapshot["overrides"] = self.memory["overrides"].clone();
     }
-    pub fn insert(&mut self, plan: &Plan, mut report: Value, states: Value) -> Result<()> {
+    pub fn insert(&mut self, plan: &Plan, mut report: Value, mut states: Value) -> Result<()> {
         if let Some(id) = plan.replace {
             self.entries.remove(self.position(id)?);
         }
@@ -118,6 +138,27 @@ impl Archive {
         if plan.advance {
             if plan.replace.is_none() {
                 self.memory["before"] = self.memory["last"].take();
+            } else if plan.range == super::period::Range::Since {
+                // Compare the entire original period, but do not re-date an
+                // edit already seen in the report that is being refreshed.
+                for (id, current) in states.as_object_mut().into_iter().flatten() {
+                    let old = &self.memory["last"]["states"][id.as_str()];
+                    if !old["signature"].is_string() {
+                        continue;
+                    }
+                    if old["signature"] == current["signature"] {
+                        current["editObservedAt"] = old["editObservedAt"].clone();
+                        if old["activityAt"].is_number() {
+                            current["activityAt"] = old["activityAt"].clone();
+                        }
+                    } else if old["activityAt"].is_number()
+                        && old["activityAt"] == current["activityAt"]
+                    {
+                        // The task may not have existed at the original start.
+                        // Its changed signature still dates a newly observed edit.
+                        current["editObservedAt"] = json!(plan.window.to);
+                    }
+                }
             }
             self.memory["last"] = json!({"at":plan.window.to,"states":states, "showGenerated":self.show_generated,
             "summary":{"heading":report["heading"],"lead":report["lead"]}});

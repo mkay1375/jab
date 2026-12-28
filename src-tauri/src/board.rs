@@ -48,6 +48,18 @@ pub struct MergeResult {
     pub checks: Vec<String>,
 }
 
+const MAX_HISTORY_DAYS: u64 = 365;
+
+// The local worker reads one window at a time. A new request switches Reading
+// back to Queued, so the older scan cannot finish the new request.
+#[derive(PartialEq)]
+enum History {
+    Queued,
+    Reading,
+    Failed,
+    Ready,
+}
+
 pub struct Board {
     pub store: Store,
     pub(crate) tag_cache: std::cell::OnceCell<Vec<crate::tags::SnapshotTag>>,
@@ -59,7 +71,11 @@ pub struct Board {
     pub settings: Settings,
     pub revision: u64,
     pub days: u64,
+    history: History,
+    earliest_since: i64,
     pub last_sync: Value,
+    // Process-local evidence only. A cached task can outlive its thread.
+    pub(crate) scanned_running: HashMap<String, HashSet<String>>,
     pub sources: Value,
     pub syncing: bool,
     pub github: bool,
@@ -71,6 +87,7 @@ pub struct Snapshot {
     revision: u64,
     server_now: i64,
     history_since: i64,
+    history_status: Option<String>,
     loaded_days: u64,
     has_more: bool,
     last_sync: Value,
@@ -158,7 +175,10 @@ impl Board {
             settings,
             revision: 0,
             days: 0,
+            history: History::Queued,
+            earliest_since: Self::day_start(Local::now().date_naive()) / 1000,
             last_sync: Value::Null,
+            scanned_running: HashMap::new(),
             sources: json!({}),
             syncing: false,
             github: false,
@@ -169,23 +189,68 @@ impl Board {
     pub fn since(&self) -> i64 {
         Self::day_start(Local::now().date_naive() - Days::new(self.days)) / 1000
     }
-    pub fn load_more_history(&mut self) -> Result<()> {
-        let today = Local::now().date_naive();
-        let days = (self.days + 7).min(365);
-        let previous = Self::day_start(today - Days::new(self.days)) / 1000;
-        let since = Self::day_start(today - Days::new(days)) / 1000;
-        let tx = self.store.db.unchecked_transaction()?;
-        for mut task in self.visible_since(since)? {
-            if crate::storage::visible_at(&task).is_some_and(|at| at < previous as f64)
-                && self.task_column(&task) == "open"
-            {
-                // Initial placement of cached history isn't a completion today.
-                crate::columns::place(&mut task, "resolved");
-                self.store.put(&task)?;
-            }
+    pub fn queue_history(&mut self) {
+        self.history = History::Queued;
+    }
+    pub fn begin_sync(&mut self) {
+        self.syncing = true;
+        if self.history == History::Queued {
+            self.history = History::Reading;
         }
-        tx.commit()?;
+    }
+    pub fn finish_sync(&mut self, success: bool) {
+        self.syncing = false;
+        if self.history != History::Queued {
+            self.history = if success {
+                History::Ready
+            } else {
+                History::Failed
+            };
+        }
+    }
+    pub fn load_more_history(&mut self, start: Option<&str>) -> Result<()> {
+        let today = Local::now().date_naive();
+        let days = if let Some(start) = start {
+            let date = start
+                .parse::<chrono::NaiveDate>()
+                .context("Invalid history date.")?;
+            let offset = (today - date).num_days();
+            ensure!(
+                date.to_string() == start && (0..=MAX_HISTORY_DAYS as i64).contains(&offset),
+                "Choose a history date within the previous {MAX_HISTORY_DAYS} days or today."
+            );
+            offset as u64
+        } else {
+            (self.days + 7).min(MAX_HISTORY_DAYS)
+        };
+        if days <= self.days {
+            // Retry discovery for a partial read without moving any cards.
+            self.queue_history();
+            return Ok(());
+        }
+        // The rolling cutoff advances at midnight. Restoring days that were
+        // already loaded this session must preserve their Open cards, even
+        // if a single request also brings in genuinely older history.
+        let previous = self
+            .earliest_since
+            .min(Self::day_start(today - Days::new(self.days)) / 1000);
+        let since = Self::day_start(today - Days::new(days)) / 1000;
+        if since < previous {
+            let tx = self.store.db.unchecked_transaction()?;
+            for mut task in self.visible_since(since)? {
+                if crate::storage::visible_at(&task).is_some_and(|at| at < previous as f64)
+                    && self.task_column(&task) == "open"
+                {
+                    // Initial placement of cached history isn't a completion today.
+                    crate::columns::place(&mut task, "resolved");
+                    self.store.put(&task)?;
+                }
+            }
+            tx.commit()?;
+        }
+        self.earliest_since = previous.min(since);
         self.days = days;
+        self.queue_history();
         Ok(())
     }
     pub(crate) fn day_start(date: chrono::NaiveDate) -> i64 {
@@ -213,8 +278,55 @@ impl Board {
             })
             .collect())
     }
+    // A child can arrive in a later refresh or only after loading more history.
+    // Resolve private native IDs against this snapshot, never against hidden
+    // tasks, another environment or a previous home with the same profile ID.
+    fn creation_links(&self, tasks: &mut [Value]) {
+        let mut sessions = HashMap::new();
+        for (index, task) in tasks.iter().enumerate() {
+            let Ok(p) = profile(&self.profiles, &task["instanceId"]) else {
+                continue;
+            };
+            let Some(thread) = task["threadId"].as_str() else {
+                continue;
+            };
+            if task["environmentId"] != environment(p)
+                || briefing::source_key(p).is_some_and(|key| task["briefingSource"] != key)
+                || !task["attachedParentId"].is_null()
+            {
+                continue;
+            }
+            sessions.insert((text(&task["instanceId"]), thread), index);
+        }
+        let mut creators = HashMap::new();
+        for (&(instance, _), &parent) in &sessions {
+            let Some(ids) = tasks[parent]["createdThreadIds"].as_array() else {
+                continue;
+            };
+            for thread in ids.iter().filter_map(Value::as_str) {
+                if let Some(&child) = sessions.get(&(instance, thread)) {
+                    if parent != child {
+                        creators
+                            .entry(child)
+                            .and_modify(|id| {
+                                if *id != Some(parent) {
+                                    *id = None
+                                }
+                            })
+                            .or_insert(Some(parent));
+                    }
+                }
+            }
+        }
+        for (child, parent) in creators {
+            if let Some(parent) = parent {
+                tasks[child]["createdByTaskId"] = tasks[parent]["id"].clone();
+            }
+        }
+    }
     pub fn snapshot(&self) -> Result<Value> {
         let mut tasks = self.visible()?;
+        self.creation_links(&mut tasks);
         let tags = self.tags()?;
         for t in &mut tasks {
             if !t["tagIds"].is_array() {
@@ -229,6 +341,18 @@ impl Board {
             if !t["customTitle"].is_null() {
                 t["title"] = t["customTitle"].clone();
                 t["titlePending"] = json!(false)
+            }
+            // A warning can change statusChangedAt after resolution. Initial
+            // placement in Resolved has no resolution event of its own.
+            if self.task_column(t) == "resolved" {
+                if let Some(at) = t["resolutionEvents"]
+                    .as_array()
+                    .and_then(|events| events.last())
+                    .filter(|event| event["event"] != "reopened")
+                    .and_then(|event| event["at"].as_i64())
+                {
+                    t["resolvedAt"] = json!(at as f64 / 1000.);
+                }
             }
             t["resolvePulls"] = json!(self.settings.resolve_pulls && t["codexGenerated"] != true);
             t["autoResolveEnabled"] = json!(self.settings.enabled_for(t));
@@ -249,6 +373,7 @@ impl Board {
             for k in [
                 "repo",
                 "threadId",
+                "createdThreadIds",
                 "revision",
                 "reply",
                 "prompt",
@@ -265,7 +390,12 @@ impl Board {
             server_now: now(),
             history_since: self.since(),
             loaded_days: self.days,
-            has_more: self.days < 365,
+            has_more: self.days < MAX_HISTORY_DAYS,
+            history_status: match self.history {
+                History::Queued | History::Reading => Some("loading".into()),
+                History::Failed => Some("failed".into()),
+                History::Ready => None,
+            },
             last_sync: self.last_sync.clone(),
             refreshing: self.syncing,
             github_refreshing: self.github,
@@ -404,6 +534,7 @@ impl Board {
             let unnamed = fields.remove("unnamedThread") == Some(Value::Bool(true))
                 || fields.get("titlePending") == Some(&Value::Bool(true));
             for key in [
+                "createdByTaskId",
                 "todoAutoTitle",
                 "hasFirstUserMessage",
                 "hasLocalActivity",
@@ -535,6 +666,26 @@ impl Board {
                 }
             }
             patch["pullSuggestions"] = json!(suggestions);
+            // Completed creations survive partial socket pages and history
+            // retention, but belong exclusively to the originating session.
+            if let Some(previous) = t["createdThreadIds"].as_array() {
+                if ["instanceId", "threadId", "environmentId"]
+                    .iter()
+                    .all(|key| t[*key] == patch[*key])
+                    && briefing::source_key(p).is_none_or(|key| t["briefingSource"] == key)
+                {
+                    if let Some(new) = patch["createdThreadIds"].as_array() {
+                        let ids: std::collections::BTreeSet<_> = new
+                            .iter()
+                            .chain(previous)
+                            .filter_map(Value::as_str)
+                            .collect();
+                        patch["createdThreadIds"] = json!(ids);
+                    }
+                } else {
+                    t.as_object_mut().unwrap().remove("createdThreadIds");
+                }
+            }
             // Only a fresh discovery, never an instance edit, proves the source.
             if let Some(source) = briefing::source_key(p) {
                 t["briefingSource"] = source;

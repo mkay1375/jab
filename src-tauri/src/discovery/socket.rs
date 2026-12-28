@@ -1,6 +1,6 @@
 //! Only explicitly configured sockets reach this module. Never start a CLI on discovery.
 use super::*;
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 
 fn turn(entry: &Value) -> &Value {
     entry.get("turn").unwrap_or(entry)
@@ -8,13 +8,50 @@ fn turn(entry: &Value) -> &Value {
 pub(super) fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<Value> {
     let mut rpc = crate::platform::rpc(profile)?;
     let page=rpc.call("thread/turns/list",json!({"threadId":thread,"cursor":cursor,"limit":6,"sortDirection":"desc","itemsView":"full"}))?;
-    let messages = arr(&page["data"])
-        .iter()
-        .rev()
-        .flat_map(|entry| arr(&turn(entry)["items"]))
-        .filter_map(chat)
-        .collect::<Vec<_>>();
-    Ok(json!({"messages":messages,"nextCursor":page["nextCursor"]}))
+    conversation_page(&page)
+}
+
+fn conversation_page(page: &Value) -> Result<Value> {
+    let turns = page["data"]
+        .as_array()
+        .context("Missing conversation turns.")?;
+    let mut messages = vec![];
+    for entry in turns.iter().rev() {
+        let items = turn(entry)["items"]
+            .as_array()
+            .context("Missing conversation items.")?;
+        for item in items {
+            let kind = item["type"]
+                .as_str()
+                .filter(|kind| {
+                    !kind.is_empty() && kind.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_')
+                })
+                .context("Missing or invalid message type.")?;
+            if let Some(message) = conversation_message(item, kind) {
+                messages.push(message);
+            }
+        }
+    }
+    let next = page
+        .get("nextCursor")
+        .context("Missing conversation cursor.")?;
+    Ok(json!({"messages":messages,"nextCursor":next}))
+}
+
+#[test]
+fn incomplete_socket_turns_are_not_history_boundaries() {
+    for invalid in [
+        json!({}),
+        json!({"items":"unavailable"}),
+        json!({"items":[{}]}),
+        json!({"items":[{"type":""}]}),
+        json!({"items":[{"type":"   "}]}),
+    ] {
+        assert!(
+            conversation_page(&json!({"nextCursor":null, "data":[invalid,{"items":[]}]})).is_err()
+        );
+    }
+    assert!(conversation_page(&json!({"data":[{"items":[]}]})).is_err());
 }
 type Request<'a> = dyn FnMut(&str, Value) -> Result<Value> + 'a;
 fn pages(
@@ -86,6 +123,21 @@ fn activity(request: &mut Request, thread: &Value, task: &mut Value) -> Vec<Stri
             }
         }
     }
+    // Reuse the turn pages already fetched for status and takeover detection.
+    let mut created = BTreeSet::new();
+    let mut record = |entry: &Value| {
+        let items = arr(&turn(entry)["items"]);
+        created.extend(
+            items
+                .iter()
+                .filter(|item| item["type"] == "mcpToolCall")
+                .filter_map(creations::child)
+                .filter(|child| child != id),
+        );
+    };
+    for entry in arr(&page["data"]) {
+        record(entry);
+    }
     let generated = task["generatedOrigin"] == true;
     if generated || task["turn"]["completedAt"].is_number() {
         let mut count = 0;
@@ -94,6 +146,7 @@ fn activity(request: &mut Request, thread: &Value, task: &mut Value) -> Vec<Stri
             "thread/turns/list",
             json!({"threadId":id,"limit":100,"itemsView":"full"}),
             |entry| {
+                record(entry);
                 count += arr(&turn(entry)["items"])
                     .iter()
                     .filter(|i| i["type"] == "userMessage")
@@ -105,6 +158,9 @@ fn activity(request: &mut Request, thread: &Value, task: &mut Value) -> Vec<Stri
         {
             task["userMessageCount"] = json!(count)
         }
+    }
+    if !created.is_empty() {
+        task["createdThreadIds"] = json!(created);
     }
     apply_origin(task, generated);
     if task["codexGenerated"] == true && task["turn"].is_null() && latest["id"].is_string() {
@@ -177,6 +233,29 @@ pub(super) fn discover(profile: &Value, since: i64) -> Result<Vec<Value>> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn task_creation_reuses_recent_and_older_pages() {
+        let mut task = json!({"generatedOrigin":true});
+        let mut requests = 0;
+        activity(
+            &mut |_, args| {
+                requests += 1;
+                let id = if args["limit"] == 3 {
+                    "recent"
+                } else {
+                    "older"
+                };
+                Ok(json!({"data":[{"turn":{"items":[{
+                    "type":"mcpToolCall","server":"codex_app","tool":"create_thread","status":"completed",
+                    "result":{"content":[{"type":"text","text":json!({"threadId":id}).to_string()}]}
+                }]}}]}))
+            },
+            &json!({"id":"creator"}),
+            &mut task,
+        );
+        assert_eq!(requests, 2);
+        assert_eq!(task["createdThreadIds"], json!(["older", "recent"]));
+    }
     #[test]
     fn generated_waiting_turn_keeps_its_id_and_counts_follow_ups() {
         let thread =

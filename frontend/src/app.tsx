@@ -1,4 +1,8 @@
-import { LayoutGrid, Sunrise } from 'lucide-react';
+import type { WheelMode } from './lib/graph-camera.ts';
+import { TaskGraph } from './components/task-graph.tsx';
+import { GraphDisplay, GraphInfo } from './components/graph-navigation.tsx';
+import { graphRelations } from './lib/task-graph.ts';
+import { LayoutGrid, Network, Sunrise, X } from 'lucide-react';
 import { BriefingView } from './components/briefing.tsx';
 import { ManageButton, TagManager } from './components/tag-manager.tsx';
 import { ColumnMarker } from './components/task-column.tsx';
@@ -31,7 +35,10 @@ import {
   projectTarget,
 } from '../../public/board-model.js';
 import { useBoard } from './lib/board-query.ts';
-import { post, request } from './lib/api.ts';
+import { DateCoverage } from './components/date-filter.tsx';
+import { useDateFilter } from './lib/date-filter.ts';
+import { eventDay, localDay, type DateRange } from './lib/task-dates.ts';
+import { useBoardHistory } from './lib/board-history.ts';
 import { usePreferences } from './lib/preferences.ts';
 import { useTaskActions, type Notify } from './lib/task-actions.ts';
 import {
@@ -93,6 +100,7 @@ const emptyBoard: BoardSnapshot = {
   },
 };
 interface Filters {
+  range?: DateRange | null;
   tagIds?: string[];
   match?: 'any' | 'all';
   pinned?: string | null;
@@ -119,7 +127,7 @@ interface StatusGroup {
 interface RenderModel {
   board: BoardSnapshot | undefined;
   filters: Filters;
-  view: 'board' | 'list';
+  view: 'board' | 'list' | 'graph';
   mobileLane: BoardLane;
   cardClick: CardClickPreference;
 }
@@ -133,10 +141,26 @@ export function boardView(
     filters: Filters,
     now: Date,
   ) => TaskEntry[];
+  const { range } = filters;
+  const dated = range
+    ? entries.filter((entry) => {
+        const day = eventDay(entry, range.field);
+        return day !== null && day >= range.start && day <= range.end;
+      })
+    : entries;
   const select = (overrides: Partial<Filters> = {}) =>
-    filter(entries, { ...filters, ...overrides }, now);
+    filter(
+      dated,
+      { ...filters, today: !range && filters.today, ...overrides },
+      now,
+    );
+  const visible = select();
   return {
-    visible: select(),
+    visible,
+    dateEntries: () =>
+      range || filters.today
+        ? filter(entries, { ...filters, today: false }, now)
+        : visible,
     originEntries: filters.origin ? select({ origin: '' }) : undefined,
     tagEntries: select({ tagIds: [] }),
     statusEntries: select({ statuses: null }),
@@ -272,9 +296,12 @@ function ProjectActions({
 }
 
 function useDay() {
-  const [day, setDay] = useState(() => new Date().toDateString());
+  // A board update can deliver the next day's history window before the
+  // minute timer fires. Use the same current day for relative presets.
+  const day = localDay(Date.now());
+  const [, setDay] = useState(day);
   useEffect(() => {
-    const update = () => setDay(new Date().toDateString());
+    const update = () => setDay(localDay(Date.now()));
     const timer = setInterval(update, 60000);
     document.addEventListener('visibilitychange', update);
     return () => {
@@ -331,7 +358,21 @@ export function BoardApp() {
       return 'status';
     }
   });
-  const [view, setView] = useState<'board' | 'list'>('board');
+  const [view, setView] = useState<RenderModel['view']>('board');
+  const [graphBranch, setGraphBranch] = useState(false);
+  const [graphFull, setGraphFull] = useState(false);
+  const [wheel, setWheel] = useState<WheelMode>('auto');
+  const [graphTime, setGraphTime] = useState(true);
+  const [graphToday, setGraphToday] = useState(false);
+  const [openOnly, setOpenOnly] = useState(false);
+  const [linkedOnly, setLinkedOnly] = useState<boolean | null>(null);
+  const [graphTarget, setGraphTarget] = useState<{
+    id: string;
+    sequence: number;
+  } | null>(null);
+  const jumpSequence = useRef(0);
+  // A jump can reveal a task outside the saved status selection.
+  const [ignoreGraphStatus, setIgnoreGraphStatus] = useState(false);
   const [mobileLane, setMobileLane] = useState<BoardLane>('open');
   const [selectedTask, setSelectedTask] = useState<string | null>(null);
   const [managerOpen, setManagerOpen] = useState(false);
@@ -345,9 +386,12 @@ export function BoardApp() {
     setBriefing(show);
   }
   const [finderOpen, setFinderOpen] = useState(false);
-  const [historyBusy, setHistoryBusy] = useState(false);
-  const [historyError, setHistoryError] = useState('');
-  const historyPending = useRef(false);
+  const history = useBoardHistory(board, applyBoard, load, () => {
+    setToday(false);
+    setGraphToday(false);
+  });
+  const day = useDay();
+  const dates = useDateFilter(day, board, history);
   const [dragging, setDragging] = useState(false);
   const [editingCount, setEditingCount] = useState(0);
   const editingKeys = useRef(new Set<string>());
@@ -383,14 +427,16 @@ export function BoardApp() {
     announce: setDragAnnouncement,
   });
   const filters: Filters = {
+    range: dates.range,
     project: selectedProject,
     instance,
     origin: board?.autoResolve.showGenerated ? origin : '',
-    today,
+    today: view === 'graph' ? graphToday : today,
     showOrphans,
     search,
     attention: attentionOnly,
-    statuses: statusFilter.statuses,
+    statuses:
+      view === 'graph' && ignoreGraphStatus ? null : statusFilter.statuses,
     tagIds: tags.tagIds,
     match: tags.match,
     pinned: tags.pinned,
@@ -430,8 +476,7 @@ export function BoardApp() {
     // Desktop revisions can advance while task array references stay stable.
     [tasks, taskTags, taskColumns, shownBoard.revision],
   );
-  const day = useDay();
-  const result = useMemo(
+  const filtered = useMemo(
     () => boardView(entries, shown.filters),
     [
       entries,
@@ -439,6 +484,7 @@ export function BoardApp() {
       shown.filters.instance,
       shown.filters.origin,
       shown.filters.today,
+      shown.filters.range,
       shown.filters.showOrphans,
       shown.filters.search,
       shown.filters.attention,
@@ -450,7 +496,52 @@ export function BoardApp() {
       day,
     ],
   );
+  const graphActive = shown.view === 'graph' && !briefing;
+  const graphEntries = useMemo(
+    () =>
+      shown.filters.showOrphans
+        ? entries
+        : entries.filter(({ task }) => !task.attachedParentId),
+    [entries, shown.filters.showOrphans],
+  );
+  const needRelations = graphActive || !!selectedTask;
+  const relations = useMemo(
+    () => graphRelations(needRelations ? graphEntries : []),
+    [needRelations, graphEntries],
+  );
+  const { result, onlyLinked } = useMemo(() => {
+    const linked = (id: string) =>
+      relations.parent.has(id) || relations.children.has(id);
+    const inColumn = (entry: TaskEntry) => !openOnly || entry.lane === 'open';
+    // Keep every project reachable from the sidebar, even without creation links.
+    const onlyLinked =
+      graphActive &&
+      (linkedOnly ?? (graphTarget ? linked(graphTarget.id) : false));
+    const matches = (entry: TaskEntry) =>
+      inColumn(entry) && (!onlyLinked || linked(entry.task.id));
+    const result =
+      graphActive && (onlyLinked || openOnly)
+        ? {
+            ...filtered,
+            dateEntries: () => filtered.dateEntries().filter(matches),
+            visible: filtered.visible.filter(matches),
+            statusEntries: filtered.statusEntries.filter(matches),
+            originEntries: filtered.originEntries?.filter(matches),
+            tagEntries: filtered.tagEntries.filter(matches),
+            attention: filtered.attention.filter(matches),
+          }
+        : filtered;
+    return { result, onlyLinked };
+  }, [graphActive, graphTarget, linkedOnly, openOnly, filtered, relations]);
   const { visible } = result;
+  const dateEntries = useMemo(
+    () => (dates.page === 'date' ? result.dateEntries() : []),
+    [dates.page, result],
+  );
+  const full = graphActive && graphFull && visible.length > 0;
+  useEffect(() => {
+    if (!full) setGraphFull(false);
+  }, [full]);
   // A filter can leave only an offscreen column populated on narrow boards.
   const tagSelection = JSON.stringify([
     shown.filters.tagIds,
@@ -460,7 +551,9 @@ export function BoardApp() {
     const board = boardRoot.current;
     if (
       !board ||
-      (!shown.filters.origin && !shown.filters.tagIds?.length) ||
+      (!shown.filters.range &&
+        !shown.filters.origin &&
+        !shown.filters.tagIds?.length) ||
       board.scrollWidth <= board.clientWidth
     )
       return;
@@ -477,7 +570,13 @@ export function BoardApp() {
     )
       return;
     board.scrollLeft += lanes[0].getBoundingClientRect().left - frame.left - 3;
-  }, [tagSelection, shown.filters.origin, shown.view]);
+  }, [
+    tagSelection,
+    shown.filters.origin,
+    shown.view,
+    shown.filters.range,
+    dates.status,
+  ]);
   const groups = groupProjects(entries) as ProjectGroup[];
   const currentProject = groups.find(
     (group) => group.key === shown.filters.project,
@@ -487,7 +586,9 @@ export function BoardApp() {
   const folder =
     target?.mainProjectFolder || target?.projectFolder || target?.cwd;
   const noStatusMatches =
-    (shown.filters.statuses !== null ||
+    !graphActive &&
+    (shown.filters.range ||
+      shown.filters.statuses !== null ||
       Boolean(shown.filters.tagIds?.length)) &&
     Boolean(shown.board) &&
     !visible.length;
@@ -497,44 +598,65 @@ export function BoardApp() {
     shown.mobileLane,
   ]);
   const layoutKey = JSON.stringify(
-    boardLanes.map((lane) => [
-      lane,
-      (
-        groupProjects(
-          visible.filter((entry) => entry.lane === lane),
-        ) as ProjectGroup[]
-      ).map((group) => [
-        group.key,
-        lane === 'open'
-          ? (groupOpenStatuses(group.entries) as StatusGroup[]).map(
-              (status) => [status.key, status.entries.map(entryKey)],
-            )
-          : group.entries.map(entryKey),
-      ]),
-    ]),
+    graphActive
+      ? []
+      : boardLanes.map((lane) => [
+          lane,
+          (
+            groupProjects(
+              visible.filter((entry) => entry.lane === lane),
+            ) as ProjectGroup[]
+          ).map((group) => [
+            group.key,
+            lane === 'open'
+              ? (groupOpenStatuses(group.entries) as StatusGroup[]).map(
+                  (status) => [status.key, status.entries.map(entryKey)],
+                )
+              : group.entries.map(entryKey),
+          ]),
+        ]),
   );
   useCardMotion(boardRoot, contextKey, layoutKey);
   const changeFilters = (change: () => void) => {
     drag.cancel();
+    setGraphTarget(null);
+    setGraphBranch(false);
     change();
   };
-  const chooseProject = (key: string) =>
+  const changeStatuses = (value: readonly string[] | null) =>
     changeFilters(() => {
-      setSelectedProject((current) => (current === key ? '' : key));
+      setIgnoreGraphStatus(false);
+      statusFilter.setStatuses(value);
+    });
+  const chooseProject = (key: string, toggle = true) =>
+    changeFilters(() => {
+      if (graphActive) {
+        setLinkedOnly(null);
+        setGraphFull(false);
+      }
+      setSelectedProject((current) => (toggle && current === key ? '' : key));
       if (key) setAttentionOnly(false);
       navigation.close();
     });
+  const resetTaskFilters = () => {
+    if (graphActive) {
+      setGraphToday(false);
+      setLinkedOnly(false);
+      setOpenOnly(false);
+    } else setToday(false);
+    setShowOrphans(false);
+    setInstance('');
+    setOrigin('');
+    dates.reset();
+    statusFilter.reset();
+    tags.clearTags();
+  };
   const clearFilters = () =>
     changeFilters(() => {
       setSelectedProject('');
-      setInstance('');
-      setOrigin('');
-      setToday(false);
-      setShowOrphans(false);
       setSearch('');
       setAttentionOnly(false);
-      statusFilter.reset();
-      tags.clearTags();
+      resetTaskFilters();
       searchInput.current?.focus();
     });
   const openManager = useCallback(() => {
@@ -570,6 +692,33 @@ export function BoardApp() {
       setSelectedTask(entryKey(entry));
     },
     [drag.cancel],
+  );
+  const showInGraph = useCallback(
+    (entry: TaskEntry) => {
+      if (editingKeys.current.size) return;
+      drag.cancel();
+      navigation.close();
+      setSelectedTask(null);
+      setBriefing(false);
+      setView('graph');
+      setSelectedProject('');
+      setInstance('');
+      setOrigin('');
+      setSearch('');
+      setAttentionOnly(false);
+      setGraphToday(false);
+      dates.reset();
+      setShowOrphans(Boolean(entry.task.attachedParentId));
+      setOpenOnly(false);
+      setIgnoreGraphStatus(true);
+      tags.clearTags();
+      setLinkedOnly(null);
+      setGraphTarget({ id: entry.task.id, sequence: ++jumpSequence.current });
+      requestAnimationFrame(() =>
+        document.querySelector<HTMLElement>('.task-graph')?.focus(),
+      );
+    },
+    [drag.cancel, navigation.close, tags.clearTags, dates.reset],
   );
   const selectedEntry = selectedTask
     ? liveEntries.find((entry) => entryKey(entry) === selectedTask) || null
@@ -719,9 +868,13 @@ export function BoardApp() {
             document.activeElement.isContentEditable))
       )
         return;
+      if (event.key === 'Escape') setGraphFull(false);
       if (event.key === '/') {
         event.preventDefault();
-        searchInput.current?.focus();
+        if (document.querySelector('[data-graph="full"]')) {
+          setGraphFull(false);
+          requestAnimationFrame(() => searchInput.current?.focus());
+        } else searchInput.current?.focus();
       }
     };
     document.addEventListener('keydown', keyboard);
@@ -756,33 +909,17 @@ export function BoardApp() {
       document.removeEventListener('keydown', escape);
     };
   }, []);
-  async function loadHistory() {
-    if (historyPending.current) return;
-    historyPending.current = true;
-    setHistoryBusy(true);
-    try {
-      await request('/api/history/more', post());
-      setToday(false);
-      await load();
-      setHistoryError('');
-    } catch (error) {
-      setHistoryError(
-        error instanceof Error ? error.message : 'Could not load older chats.',
-      );
-    } finally {
-      historyPending.current = false;
-      setHistoryBusy(false);
-    }
-  }
   const renderCard = (entry: TaskEntry) => (
     <TaskCard
       key={entryKey(entry)}
       entry={entry}
       board={shownBoard}
       cardClick={shown.cardClick}
+      dateField={shown.filters.range?.field}
       runtimeIndicator={preferences.runtimeIndicator}
       actions={actions}
       onOpenDetails={openDetails}
+      onShowGraph={showInGraph}
       onEditingChange={editingHandler(entryKey(entry))}
       highlight={displayedHighlights.current.get(entryKey(entry))}
     />
@@ -796,23 +933,28 @@ export function BoardApp() {
     if (!grouped.length)
       return (
         <li className="empty">
-          {!shown.board
-            ? 'Connecting to Codex…'
-            : shown.filters.attention
-              ? 'No tasks need attention here.'
-              : shown.filters.search ||
-                  shown.filters.project ||
-                  shown.filters.instance ||
-                  shown.filters.origin ||
-                  shown.filters.statuses !== null
-                ? 'No matching tasks. Try changing your filters.'
-                : custom
+          {dates.status
+            ? dates.status === 'loading'
+              ? 'Loading older tasks…'
+              : 'Results are incomplete.'
+            : !shown.board
+              ? 'Connecting to Codex…'
+              : shown.filters.attention
+                ? 'No tasks need attention here.'
+                : shown.filters.range ||
+                    shown.filters.search ||
+                    shown.filters.project ||
+                    shown.filters.instance ||
+                    shown.filters.origin ||
+                    shown.filters.statuses !== null
                   ? 'No matching tasks. Try changing your filters.'
-                  : lane === 'later'
-                    ? 'Tasks you want to revisit will appear here.'
-                    : lane === 'open'
-                      ? 'Active chats will appear here.'
-                      : 'Completed chats will appear here.'}
+                  : custom
+                    ? 'No matching tasks. Try changing your filters.'
+                    : lane === 'later'
+                      ? 'Tasks you want to revisit will appear here.'
+                      : lane === 'open'
+                        ? 'Active chats will appear here.'
+                        : 'Completed chats will appear here.'}
         </li>
       );
     return grouped.map((group) => {
@@ -874,6 +1016,7 @@ export function BoardApp() {
     });
   }
   const showTodos =
+    !shown.filters.range &&
     !shown.filters.attention &&
     shown.filters.statuses === null &&
     !shown.filters.tagIds?.length &&
@@ -889,7 +1032,7 @@ export function BoardApp() {
     : navigation.open
       ? 'Collapse sidebar'
       : 'Expand sidebar';
-  const error = preferenceError || actions.error || historyError;
+  const error = preferenceError || actions.error || history.error;
   const issues = Object.values(board?.sources || {})
     .filter(Boolean)
     .join(' ');
@@ -1150,6 +1293,7 @@ export function BoardApp() {
                   board.briefing?.instanceId,
                   board.briefing?.notes,
                   board.briefing?.chats,
+                  board.briefing?.context ?? false,
                   board.briefing?.other,
                   board.instances,
                 ])}
@@ -1162,13 +1306,19 @@ export function BoardApp() {
                   setSettingsOpen(true);
                 }}
                 entries={liveEntries}
+                actions={actions}
+                cardClick={preferences.cardClick}
                 openDetails={openDetails}
                 notify={notify}
               />
             ) : (
               <p role="status">{sync.text}</p>
             ))}
-          <main className="main board-main" hidden={briefing}>
+          <main
+            className="main board-main"
+            hidden={briefing}
+            data-graph={graphActive ? (full ? 'full' : 'active') : undefined}
+          >
             <section className="board-controls" aria-label="Board controls">
               <div className="board-controls-row">
                 <div className="compact-heading">
@@ -1212,6 +1362,15 @@ export function BoardApp() {
                       <Icon name="list" />
                       List
                     </button>
+                    <button
+                      className="view-tab"
+                      id="graph-view-button"
+                      aria-pressed={shown.view === 'graph'}
+                      onClick={() => changeFilters(() => setView('graph'))}
+                    >
+                      <Network aria-hidden="true" className="graph-icon" />{' '}
+                      Graph
+                    </button>
                   </div>
                   <div className="compact-attention">
                     <button
@@ -1245,6 +1404,7 @@ export function BoardApp() {
                     <input
                       ref={searchInput}
                       id="search"
+                      dir="auto"
                       type="search"
                       aria-label="Search tasks"
                       placeholder={
@@ -1262,12 +1422,12 @@ export function BoardApp() {
                     <kbd aria-hidden="true">/</kbd>
                   </label>
                   <StatusFilter
+                    dates={dates}
+                    dateEntries={dateEntries}
                     entries={result.statusEntries}
                     visibleCount={visible.length}
-                    statuses={statusFilter.statuses}
-                    onChange={(value) =>
-                      changeFilters(() => statusFilter.setStatuses(value))
-                    }
+                    statuses={shown.filters.statuses}
+                    onChange={changeStatuses}
                     instances={board?.instances || []}
                     instance={instance}
                     onInstanceChange={(value) =>
@@ -1287,20 +1447,25 @@ export function BoardApp() {
                     onOrphansChange={(value) =>
                       changeFilters(() => setShowOrphans(value))
                     }
-                    today={today}
+                    graphFilters={
+                      graphActive
+                        ? {
+                            openOnly,
+                            changeOpen: (value) =>
+                              changeFilters(() => setOpenOnly(value)),
+                            onlyLinked,
+                            changeLinked: (value) =>
+                              changeFilters(() => setLinkedOnly(value)),
+                          }
+                        : undefined
+                    }
+                    today={shown.filters.today}
                     onTodayChange={(value) =>
-                      changeFilters(() => setToday(value))
+                      changeFilters(() =>
+                        graphActive ? setGraphToday(value) : setToday(value),
+                      )
                     }
-                    onReset={() =>
-                      changeFilters(() => {
-                        setToday(false);
-                        setShowOrphans(false);
-                        setInstance('');
-                        setOrigin('');
-                        statusFilter.reset();
-                        tags.clearTags();
-                      })
-                    }
+                    onReset={() => changeFilters(resetTaskFilters)}
                   />
                   <details
                     className="display-settings"
@@ -1340,7 +1505,18 @@ export function BoardApp() {
                         <option value="status">Latest status change</option>
                         <option value="created">Creation date</option>
                       </select>
-                      <div className="column-layout-heading">
+                      {graphActive && (
+                        <GraphDisplay
+                          time={graphTime}
+                          setTime={setGraphTime}
+                          preferences={preferences}
+                          notify={notify}
+                        />
+                      )}
+                      <div
+                        className="column-layout-heading"
+                        hidden={graphActive}
+                      >
                         <span>
                           {shown.view === 'board'
                             ? 'Column layout'
@@ -1459,19 +1635,20 @@ export function BoardApp() {
                 </div>
               </div>
               <StatusFilterChips
-                statuses={statusFilter.statuses}
+                dates={dates}
+                statuses={shown.filters.statuses}
                 visibleCount={visible.length}
-                onChange={(value) =>
-                  changeFilters(() => statusFilter.setStatuses(value))
-                }
+                onChange={changeStatuses}
                 onReset={() => changeFilters(statusFilter.reset)}
               />
+              <DateCoverage dates={dates} />
             </section>
             <StatusNoResults
-              statuses={statusFilter.statuses}
+              onClearDate={shown.filters.range ? dates.reset : undefined}
+              statuses={shown.filters.statuses}
               onReset={() => changeFilters(statusFilter.reset)}
               onClearFilters={clearFilters}
-              hidden={!noStatusMatches}
+              hidden={!noStatusMatches || !!dates.status}
             />
             <div
               className="mobile-lanes"
@@ -1503,6 +1680,58 @@ export function BoardApp() {
             <div id="action-error" role="alert" hidden={!error}>
               {error}
             </div>
+            {graphActive &&
+              (visible.length ? (
+                <TaskGraph
+                  key={JSON.stringify([
+                    contextKey,
+                    onlyLinked,
+                    graphTarget?.sequence,
+                    openOnly,
+                  ])}
+                  project={shown.filters.project}
+                  branch={graphBranch}
+                  setBranch={setGraphBranch}
+                  entries={graphEntries}
+                  relations={relations}
+                  matches={visible}
+                  located={graphTarget?.id ?? null}
+                  onlyLinked={onlyLinked}
+                  includeDescendants={
+                    !openOnly &&
+                    !shown.filters.statuses &&
+                    !shown.filters.attention &&
+                    !shown.filters.origin &&
+                    !shown.filters.tagIds?.length &&
+                    !shown.filters.range &&
+                    !shown.filters.today
+                  }
+                  onProject={(key) => chooseProject(key, false)}
+                  onDetails={openDetails}
+                  full={full}
+                  setFull={setGraphFull}
+                  wheel={wheel}
+                  setWheel={setWheel}
+                  showTime={graphTime}
+                  board={shownBoard}
+                />
+              ) : (
+                <div className="graph-empty" role="status">
+                  <Network size={28} aria-hidden="true" />
+                  <strong>
+                    {!shown.board || dates.status === 'loading'
+                      ? 'Loading tasks…'
+                      : onlyLinked
+                        ? 'No linked tasks match'
+                        : 'No matching tasks'}
+                  </strong>
+                  {shown.board && (
+                    <button className="link-control" onClick={clearFilters}>
+                      Clear filters
+                    </button>
+                  )}
+                </div>
+              ))}
             <TaskFocusBoundary entries={liveEntries}>
               <div
                 className={
@@ -1529,7 +1758,7 @@ export function BoardApp() {
                     }
                   />
                 )}
-                {boardLanes.map((lane, index) => {
+                {(graphActive ? [] : boardLanes).map((lane, index) => {
                   const laneEntries = visible.filter(
                     (entry) => entry.lane === lane,
                   );
@@ -1670,15 +1899,17 @@ export function BoardApp() {
                   <span>Activity</span>
                   <span className="list-instance">Instance</span>
                 </div>
-                {visible.length ? (
+                {!graphActive && visible.length ? (
                   visible.map((entry) => (
                     <TaskListEntry
+                      dateField={shown.filters.range?.field}
                       key={entryKey(entry)}
                       entry={entry}
                       board={shownBoard}
                       cardClick={shown.cardClick}
                       actions={actions}
                       onOpenDetails={openDetails}
+                      onShowGraph={showInGraph}
                       highlight={displayedHighlights.current.get(
                         entryKey(entry),
                       )}
@@ -1692,27 +1923,53 @@ export function BoardApp() {
               </div>
             </TaskFocusBoundary>
             <footer className="board-footer">
-              <span id="task-total" className="sr-only" role="status">
+              <span
+                id="task-total"
+                className={graphActive ? undefined : 'sr-only'}
+                role="status"
+              >
                 {visible.length} {visible.length === 1 ? 'task' : 'tasks'}
+                {dates.status && ' so far'}
                 {projectCount > 1 ? ` across ${projectCount} projects` : ''}
               </span>
-              <RecentProjects
-                instances={board?.instances || []}
-                groups={groups}
-                notify={notify}
-              />
+              {graphActive && onlyLinked && (
+                <button
+                  className="linked-chip"
+                  title="Show unlinked tasks too"
+                  onClick={() => changeFilters(() => setLinkedOnly(false))}
+                >
+                  Linked only <X size={12} aria-hidden="true" />
+                </button>
+              )}
+              {graphActive &&
+                !shownBoard.autoResolve.showGenerated &&
+                !relations.parent.size && (
+                  <button
+                    className="link-control"
+                    onClick={() => setSettingsOpen(true)}
+                  >
+                    Show Codex-generated chats in settings
+                  </button>
+                )}
+              {!graphActive && (
+                <RecentProjects
+                  instances={board?.instances || []}
+                  groups={groups}
+                  notify={notify}
+                />
+              )}
               <button
                 className="history-btn"
                 id="load-more"
-                hidden={!board?.hasMore}
-                disabled={historyBusy}
-                aria-busy={historyBusy || undefined}
+                hidden={!board?.hasMore || !!shown.filters.range}
+                disabled={history.busy}
+                aria-busy={history.busy || undefined}
                 onClick={() => {
                   drag.cancel();
-                  void loadHistory();
+                  void history.load();
                 }}
               >
-                {historyBusy ? (
+                {history.busy ? (
                   'Loading…'
                 ) : (
                   <>
@@ -1721,6 +1978,9 @@ export function BoardApp() {
                   </>
                 )}
               </button>
+              {graphActive && (
+                <GraphInfo entries={graphEntries} relations={relations} />
+              )}
             </footer>
           </main>
         </div>
@@ -1753,6 +2013,11 @@ export function BoardApp() {
         notify={notify}
       />
       <ProjectFinder
+        graph={
+          graphActive
+            ? { groups, choose: (key) => chooseProject(key, false) }
+            : undefined
+        }
         instances={board?.instances || []}
         open={finderOpen}
         onClose={() => setFinderOpen(false)}
@@ -1760,6 +2025,16 @@ export function BoardApp() {
       />
       <TaskDetail
         entry={selectedEntry}
+        graph={
+          selectedEntry
+            ? {
+                parent: relations.parent.get(selectedEntry.task.id),
+                children: relations.children.get(selectedEntry.task.id) ?? [],
+                show: showInGraph,
+                inspect: openDetails,
+              }
+            : undefined
+        }
         board={board || emptyBoard}
         actions={actions}
         onClose={() => setSelectedTask(null)}
