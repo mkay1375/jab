@@ -553,7 +553,7 @@ impl Store {
     }
 
     pub fn update_preferences(&self, body: &Value) -> Result<Value> {
-        const KEYS: [&str; 13] = [
+        const KEYS: [&str; 15] = [
             "jab-theme",
             "jab-sound",
             "jab-card-click",
@@ -564,6 +564,8 @@ impl Store {
             "jab-status-filter",
             "jab-collapsed-projects",
             "jab-pinned-projects",
+            "jab-closed-projects",
+            "jab-hide-projects",
             "jab-collapsed-columns",
             "jab-task-preferences",
             "jab-todo-defaults",
@@ -863,6 +865,8 @@ mod tests {
         let dir = tempdir()?;
         let defaults = json!({
             "jab-runtime-indicator": "edge",
+            "jab-hide-projects": "true",
+            "jab-closed-projects": r#"[["work","local","/workspace/demo"]]"#,
             "jab-pinned-projects": r#"[["work","local","/workspace/demo"],["personal","local","/workspace/demo"]]"#,
             "jab-todo-defaults": r#"{"instanceId":"work","cwd":"/workspace/demo","model":"demo-large","reasoning":"high"}"#
         });

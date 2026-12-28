@@ -139,6 +139,8 @@ Select **All projects** at the top of the project list to clear the project sele
 
 The **Recent / Pinned Projects** row stays at the bottom of Board and List. Scroll sideways and click a project to start a new Codex chat without changing your board filters. Projects without a Codex link open in their environment’s terminal.
 
+Click the eye beside **Recent / Pinned Projects** to hide or show all shortcuts. The footer keeps its height and the history button stays in place. To close one shortcut, click **×** or focus the project and press Delete or Backspace. This leaves its chats and pin order intact. Click **Undo** or open **…** and choose **Restore** under **Closed**. JAB remembers hidden and closed shortcuts across restarts.
+
 Use **…** at the end of the row to search saved projects and check or uncheck them. Drag the handles beside checked projects to change their order, or focus a handle and press Up or Down. JAB saves your pins and their order on this board across restarts. Unpinned projects with chat activity follow in most recently used order.
 
 ![Project shortcuts and the menu for pinning and reordering projects](images/recent-projects.png)
