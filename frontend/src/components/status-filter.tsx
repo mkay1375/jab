@@ -3,7 +3,18 @@ import {
   entryStatusKey,
   taskStatusFilters,
 } from '../../../public/board-model.js';
-import { MessageSquareText, MessagesSquare, Sparkles, Tag } from 'lucide-react';
+import type { DateFilter } from '../lib/date-filter.ts';
+import { dayText, defaultDates } from '../lib/task-dates.ts';
+import { DateEditor } from './date-editor.tsx';
+import { DateRow, DateChip } from './date-filter.tsx';
+import {
+  ChevronLeft,
+  History,
+  MessageSquareText,
+  MessagesSquare,
+  Sparkles,
+  Tag,
+} from 'lucide-react';
 import { useTags } from '../lib/task-tags.ts';
 import { Pill } from './tag-pill.tsx';
 import { ManageButton } from './tag-manager.tsx';
@@ -17,6 +28,8 @@ interface SelectionProps {
   onChange: (statuses: string[] | null) => void;
 }
 interface StatusFilterProps extends SelectionProps {
+  dates: DateFilter;
+  dateEntries: TaskEntry[];
   entries: TaskEntry[];
   visibleCount: number;
   instances: Instance[];
@@ -176,6 +189,8 @@ function ChatOriginFilter({
 }
 
 export function StatusFilter({
+  dates,
+  dateEntries,
   entries,
   visibleCount,
   statuses,
@@ -194,7 +209,9 @@ export function StatusFilter({
   const trigger = useRef<HTMLButtonElement>(null);
   const panel = useRef<HTMLElement>(null);
   const all = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
+  const open = dates.page !== null;
+  const editingDate = dates.page === 'date';
+  const restoreDateFocus = useRef(false);
   const [query, setQuery] = useState('');
   const { tags, tagIds } = useTags();
   const hasTags = tags.length > 0;
@@ -205,7 +222,7 @@ export function StatusFilter({
     Number(tagIds.length > 0) +
     Number(Boolean(instance)) +
     Number(Boolean(chatOrigin?.value)) +
-    Number(today) +
+    Number(today || !!dates.range) +
     Number(showOrphans);
   const counts = new Map<string, number>(ids.map((id) => [id, 0]));
   for (const entry of entries) {
@@ -229,33 +246,44 @@ export function StatusFilter({
       style.maxHeight = `${Math.max(180, above)}px`;
     } else style.maxHeight = `${Math.max(180, below)}px`;
   }
-  function close(returnFocus = true) {
-    setOpen(false);
+  function close(returnFocus = true, confirm = false) {
+    if (confirm) dates.confirm();
+    else dates.dismiss();
     setQuery('');
     if (returnFocus) trigger.current?.focus();
   }
   useLayoutEffect(() => {
     if (all.current) all.current.indeterminate = active && selected.length > 0;
-  }, [active, selected.length]);
+  }, [active, selected.length, editingDate]);
   useLayoutEffect(() => {
     if (open) {
       position();
-      panel.current
-        ?.querySelector<HTMLElement>(
-          '.filter-tag-search, .filter-tags input, #today-only',
-        )
-        ?.focus({ preventScroll: true });
-      const body = panel.current?.querySelector('.filter-panel-body');
+      const target = editingDate
+        ? panel.current
+        : restoreDateFocus.current || dates.range
+          ? panel.current?.querySelector<HTMLElement>('#date-row')
+          : panel.current?.querySelector<HTMLElement>(
+              '.filter-tag-search, .filter-tags input, #today-only',
+            );
+      restoreDateFocus.current = false;
+      target?.focus({ preventScroll: true });
+      const body = panel.current?.querySelector(
+        '.filter-panel-body:not([hidden])',
+      );
       if (body) body.scrollTop = 0;
     }
-  }, [open]);
+  }, [open, editingDate]);
   useLayoutEffect(() => {
     if (open) position();
   }, [entries, visibleCount, statuses, open]);
   useEffect(() => {
     if (!open) return;
     const outside = (event: Event) => {
-      if (event.target instanceof Node && !root.current?.contains(event.target))
+      if (
+        event.target instanceof Element &&
+        !root.current?.contains(event.target) &&
+        !event.target.closest('#edit-dates')
+      )
         close(false);
     };
     const escape = (event: KeyboardEvent) => {
@@ -302,7 +330,7 @@ export function StatusFilter({
             const display =
               document.querySelector<HTMLDetailsElement>('#display-settings');
             if (display) display.open = false;
-            setOpen(true);
+            dates.show('filters');
           }
         }}
       >
@@ -317,15 +345,37 @@ export function StatusFilter({
         </span>
         <Icon name="chevron" className="trigger-chevron" />
       </button>
+      {editingDate && (
+        <div className="date-veil" aria-hidden="true" onClick={() => close()} />
+      )}
       <section
         ref={panel}
+        tabIndex={-1}
         className="status-panel"
         id="status-panel"
         aria-labelledby="status-panel-title"
         hidden={!open}
       >
-        <header className="status-panel-head">
-          <h2 id="status-panel-title">Filters</h2>
+        <header
+          className={'status-panel-head' + (editingDate ? ' date-heading' : '')}
+        >
+          {editingDate && (
+            <button
+              type="button"
+              className="icon-btn"
+              id="back-to-filters"
+              aria-label="Back to filters"
+              onClick={() => {
+                restoreDateFocus.current = true;
+                dates.show('filters');
+              }}
+            >
+              <ChevronLeft size={17} aria-hidden="true" />
+            </button>
+          )}
+          <h2 id="status-panel-title">
+            {editingDate ? 'Date filter' : 'Filters'}
+          </h2>
           <Button
             variant="icon"
             id="close-status"
@@ -335,15 +385,32 @@ export function StatusFilter({
             <Icon name="close" />
           </Button>
         </header>
-        <div className="filter-panel-body">
+        {editingDate && (
+          <DateEditor
+            value={dates.value}
+            onChange={dates.preview}
+            today={dates.today}
+            entries={dateEntries}
+          />
+        )}
+        <div className="filter-panel-body" hidden={editingDate}>
+          <DateRow dates={dates} />
           {open && hasTags && <TagOptions query={query} setQuery={setQuery} />}
           <ManageButton beforeOpen={() => close()} />
           <label className="today">
-            <span>Hide older resolved chats</span>
+            <span>
+              Hide older resolved chats
+              {dates.range && (
+                <small className="paused-date">
+                  Paused while filtering by date
+                </small>
+              )}
+            </span>
             <input
               id="today-only"
               type="checkbox"
-              checked={today}
+              checked={!dates.range && today}
+              disabled={!!dates.range}
               onChange={(event) => onTodayChange(event.target.checked)}
             />
           </label>
@@ -440,22 +507,48 @@ export function StatusFilter({
             </div>
           </details>
         </div>
+        {dates.status === 'preview' && dates.range && (
+          <div role="status" className="date-hint-line">
+            <History size={14} aria-hidden="true" />
+            <span>
+              <strong>Done</strong> loads history back to{' '}
+              {dayText(dates.range.start, true)}.
+            </span>
+          </div>
+        )}
         <footer className="status-panel-footer">
-          <button
-            type="button"
-            className="reset-statuses"
-            id="reset-all-filters"
-            onClick={() => {
-              setQuery('');
-              onReset();
-            }}
-          >
-            Reset
-          </button>
+          {editingDate ? (
+            <button
+              type="button"
+              className="reset-statuses"
+              id="clear-date"
+              disabled={!dates.range}
+              onClick={() => dates.preview(defaultDates)}
+            >
+              Clear date
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="reset-statuses"
+              id="reset-all-filters"
+              onClick={() => {
+                setQuery('');
+                onReset();
+              }}
+            >
+              Reset
+            </button>
+          )}
           <span id="status-result-count" role="status">
-            {total(visibleCount)} shown
+            {total(visibleCount)} {dates.status ? 'so far' : 'shown'}
           </span>
-          <Button variant="primary" id="done-status" onClick={() => close()}>
+          <Button
+            variant="primary"
+            id="done-status"
+            disabled={!dates.canApply}
+            onClick={() => close(true, true)}
+          >
             Done
           </Button>
         </footer>
@@ -465,11 +558,16 @@ export function StatusFilter({
 }
 
 export function StatusFilterChips({
+  dates,
   statuses,
   visibleCount,
   onChange,
   onReset,
-}: SelectionProps & { visibleCount: number; onReset: () => void }) {
+}: SelectionProps & {
+  dates?: DateFilter;
+  visibleCount: number;
+  onReset: () => void;
+}) {
   const selected = selection(statuses);
   const active = selected.length !== ids.length;
   const root = useRef<HTMLDivElement>(null);
@@ -498,8 +596,9 @@ export function StatusFilterChips({
       ref={root}
       className="active-filters"
       id="active-status-filters"
-      hidden={!active && !activeTags.length}
+      hidden={!dates?.range && !active && !activeTags.length}
     >
+      {dates?.range && <DateChip dates={dates} />}
       {activeTags.length > 0 && (
         <>
           <span className="filter-caption tag-caption">
@@ -561,22 +660,31 @@ export function StatusFilterChips({
         type="button"
         className="reset-statuses"
         id="reset-statuses"
+        hidden={!active && !activeTags.length}
         onClick={() => {
           if (active) onReset();
           if (activeTags.length) clearTags();
           focusTrigger();
         }}
       >
-        {active ? 'Reset' : 'Clear tags'}
+        {!active
+          ? 'Clear tags'
+          : !dates?.range
+            ? 'Reset'
+            : activeTags.length
+              ? 'Clear tags and status'
+              : 'Clear status'}
       </button>
       <span className="filtered-total" id="status-filtered-total">
         {total(visibleCount)}
+        {dates?.status && ' so far'}
       </span>
     </div>
   );
 }
 
 export function StatusNoResults({
+  onClearDate,
   statuses,
   onReset,
   onClearFilters,
@@ -584,6 +692,7 @@ export function StatusNoResults({
 }: {
   statuses: string[] | null;
   onReset: () => void;
+  onClearDate?: () => void;
   onClearFilters: () => void;
   hidden?: boolean;
 }) {
@@ -594,7 +703,9 @@ export function StatusNoResults({
       ? 'Try matching any of the selected tags.'
       : tagIds.length
         ? 'Try another tag or clear your other filters.'
-        : 'Try another status or clear your other filters.';
+        : onClearDate
+          ? 'Try another date range or clear the date filter.'
+          : 'Try another status or clear your other filters.';
   return (
     <section
       className="no-results"
@@ -608,6 +719,16 @@ export function StatusNoResults({
       <h2 id="status-empty-title">No tasks match these filters</h2>
       <p id="status-empty-description">{message}</p>
       <div>
+        {onClearDate && (
+          <Button
+            onClick={() => {
+              onClearDate();
+              focusTrigger();
+            }}
+          >
+            Clear date
+          </Button>
+        )}
         {tagIds.length > 0 && (
           <Button
             onClick={() => {

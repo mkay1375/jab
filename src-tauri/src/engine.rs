@@ -130,6 +130,9 @@ impl Engine {
             )
         };
         let mut errors = vec![];
+        // A supplemental lookup for pending Todos can warn even when the
+        // main history scan has delivered all chats for the requested dates.
+        let mut history_complete = true;
         let enabled: Vec<_> = profiles.iter().filter(|p| p["enabled"] == true).collect();
         for batch in enabled.chunks(4) {
             thread::scope(|scope| -> Result<()> {
@@ -170,14 +173,17 @@ impl Engine {
                                 (self.notify)()
                             }
                         }
-                        Err(e) => errors.push(format!("{}: {e}", text(&p["name"]))),
+                        Err(e) => {
+                            history_complete = false;
+                            errors.push(format!("{}: {e}", text(&p["name"])));
+                        }
                     }
                 }
                 Ok(())
             })?;
         }
         let mut b = self.lock();
-        b.finish_sync(errors.is_empty());
+        b.finish_sync(history_complete);
         b.sources["board"] = Value::Null;
         if b.profiles == profiles {
             b.sources["codex"] = if errors.is_empty() {

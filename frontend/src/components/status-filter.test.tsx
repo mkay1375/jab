@@ -7,6 +7,7 @@ import {
   StatusFilterChips,
   StatusNoResults,
 } from './status-filter.tsx';
+import { useDateFilter } from '../lib/date-filter.ts';
 import { TagContext, useTags } from '../lib/task-tags.ts';
 import type { TaskEntry } from '../lib/types.ts';
 
@@ -45,6 +46,10 @@ function Harness({
   initial?: string[] | null;
   snapshot?: TaskEntry[];
 }) {
+  const dates = useDateFilter(0, undefined, {
+    load: async () => {},
+    busy: false,
+  });
   const [statuses, setStatuses] = useState(initial);
   const [today, setToday] = useState(false);
   const [instance, setInstance] = useState('');
@@ -54,6 +59,8 @@ function Harness({
   return (
     <>
       <StatusFilter
+        dates={dates}
+        dateEntries={snapshot}
         entries={snapshot}
         visibleCount={visibleCount}
         statuses={statuses}

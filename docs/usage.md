@@ -179,15 +179,25 @@ Within each project, cards are ordered by latest status change, newest first, wi
 
 ## Filters, views, and history
 
-The board title and Board/List switch share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in both views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
+The board title and Board/List switch share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in both views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Date**, **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
 
 ![Grouped controls and visible card actions with synthetic tasks](images/toolbar-controls-light.jpg)
 
 [View the filters in dark appearance](images/toolbar-filters-dark.png).
 
+Use **Filters → Date** in Board or List. **Last activity** includes activity in attached chats. **Created** uses the chat’s creation date. **Resolved** finds currently resolved tasks with a known resolution date in the loaded chat history. Importing an old chat into Resolved does not count as resolving it today.
+
+Choose a preset, pick one day or select both ends of a range. Dates include both endpoints in your local time zone, up to 365 days back. Dots mark days with matching tasks already loaded. **Done** applies the date filter and loads any missing chat history back to the start date. Closing the panel or pressing Escape discards date edits.
+
+You can keep working while older tasks load. If loading fails, use **Retry** to complete the results. An active date filter pauses **Hide older resolved chats** and hides Todo drafts. Click the date below the toolbar to edit it or its **×** to clear it and restore the previous setting.
+
+![Date picker with a seven-day selection on a synthetic board](images/task-dates.png)
+
+[See how to retry a partial result in List view](images/task-dates-retry.png).
+
 Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in both Board and List. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
 
-Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears status and instance selections and turns off **Hide older resolved chats**. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
+Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears date, status and instance selections and turns off **Hide older resolved chats**. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
 
 Running tasks show elapsed time for the current turn beside **Codex running**, for example **2m 5s**. It updates every second in Board, List, and task details, and survives page refreshes. A new turn starts a new timer. Elapsed time is shown only when Codex supplies the current turn's start time.
 

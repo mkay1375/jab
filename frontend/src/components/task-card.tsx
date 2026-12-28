@@ -1,3 +1,5 @@
+import { DateStamp } from './date-filter.tsx';
+import type { DateRange } from '../lib/task-dates.ts';
 import { replaceEqualDeep } from '@tanstack/react-query';
 import { Tooltip } from '@base-ui/react/tooltip';
 import { Sparkles } from 'lucide-react';
@@ -51,6 +53,7 @@ import {
 } from './task-shared.tsx';
 
 export interface TaskSurfaceProps {
+  dateField?: DateRange['field'];
   entry: TaskEntry;
   board: BoardSnapshot;
   cardClick: CardClickPreference;
@@ -160,6 +163,7 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
   const left = a.actions;
   const right = b.actions;
   return (
+    a.dateField === b.dateField &&
     a.cardClick === b.cardClick &&
     a.runtimeIndicator === b.runtimeIndicator &&
     a.highlight === b.highlight &&
@@ -184,6 +188,7 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
 }
 
 export const TaskCard = memo(function TaskCard({
+  dateField,
   runtimeIndicator = 'bar',
   entry,
   board,
@@ -280,6 +285,7 @@ export const TaskCard = memo(function TaskCard({
             <span className="instance">
               <span className="instance-letter">{name[0]}</span>
               {name}
+              {dateField && <DateStamp entry={entry} field={dateField} />}
             </span>
           </div>
         </TaskOpen>
@@ -473,6 +479,7 @@ export const TaskCard = memo(function TaskCard({
 }, sameSurface);
 
 export const TaskListEntry = memo(function TaskListEntry({
+  dateField,
   entry,
   board,
   cardClick,
@@ -555,6 +562,7 @@ export const TaskListEntry = memo(function TaskListEntry({
               <TaskColumnSelect entry={entry} board={board} actions={actions} />
               {task.codexGenerated && <OriginIcon disabled={!!pending} />}
               {task.pull && <small>· PR #{task.pull.number}</small>}
+              {dateField && <DateStamp entry={entry} field={dateField} />}
             </div>
             <CardTags task={task} disabled={!!pending} />
           </div>

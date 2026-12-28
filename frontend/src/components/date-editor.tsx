@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
 import { ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   dateFields,
@@ -47,11 +53,14 @@ export function DateEditor({ value, onChange, today, entries }: Props) {
   const active = useRef<HTMLButtonElement>(null);
   const focusDay = useRef(false);
 
-  const hits = new Map<number, number>();
-  for (const entry of entries) {
-    const day = eventDay(entry, value.field);
-    if (day !== null) hits.set(day, (hits.get(day) ?? 0) + 1);
-  }
+  const hits = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const entry of entries) {
+      const day = eventDay(entry, value.field);
+      if (day !== null) counts.set(day, (counts.get(day) ?? 0) + 1);
+    }
+    return counts;
+  }, [entries, value.field]);
 
   useLayoutEffect(() => {
     if (!value.period) {

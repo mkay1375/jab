@@ -92,6 +92,7 @@ export function createSnapshot() {
       ),
       task('demo-resolved', 'Document local setup', 'Last turn completed', {
         manualDone: true,
+        resolvedAt: Math.floor(now / 1000),
       }),
     ],
   };
@@ -437,6 +438,7 @@ export async function startFixtureServer(port = 4199) {
           if (!task) return json({ error: 'Task not found' }, 404);
           if (match[2] === 'done') {
             task.manualDone = data.done;
+            task.resolvedAt = data.done ? Date.now() / 1000 : null;
             delete task.columnId;
             task.later = false;
             if (!data.done) {

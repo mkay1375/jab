@@ -7,6 +7,7 @@ import type { BoardSnapshot } from './types.ts';
 export function useBoardHistory(
   board: BoardSnapshot | undefined,
   applyBoard: (snapshot: BoardSnapshot) => void,
+  reload: () => Promise<void>,
   showOlderResolved: () => void,
 ) {
   const [pending, setPending] = useState<string | null>(null);
@@ -22,6 +23,9 @@ export function useBoardHistory(
         post(since ? { since } : undefined),
       );
       applyBoard(result);
+      // Applying a snapshot invalidates in-flight board reads, including a
+      // desktop event for discovery that finished before this reply arrived.
+      if (result.historyStatus === 'loading') void reload();
       if (!since) showOlderResolved();
     } catch (failure) {
       // Date requests stay visibly incomplete until the board covers the range.
