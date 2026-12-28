@@ -284,7 +284,7 @@ Tasks taking at least the configured short-task limit, unfinished/failed/interru
 
 ## Synchronization
 
-The workspace header stays visible as you scroll. Select **Sync now** at the top right to refresh without losing your place.
+The workspace header stays visible as you scroll. Select **Sync now** at the top right to refresh the board.
 
 ![Workspace header above the last tasks in List view](images/workspace-header.png)
 
