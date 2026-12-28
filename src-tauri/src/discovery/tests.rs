@@ -48,6 +48,16 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     assert!(conversation(&offline, "a", None).is_ok());
     assert!(project_conversation(&offline, "a", None).is_err());
     assert!(current_project_reply(&history, "a", "turn")?);
+    history.execute(
+        "INSERT INTO thread_turns VALUES ('a','completed',1,'prior',10,19,1000)",
+        [],
+    )?;
+    assert!(!current_project_reply(&history, "a", "turn")?);
+    history.execute(
+        "UPDATE thread_turns SET final_agent_item_id=50 WHERE turn_id='prior'",
+        [],
+    )?;
+    assert!(current_project_reply(&history, "a", "turn")?);
     assert!(!current_project_reply(&history, "a", "newer-turn")?);
     assert!(!current_project_reply(&history, "a", "")?);
     for kind in ["", " ", "commandExecution"] {

@@ -219,7 +219,14 @@ fn current_project_reply(history: &Connection, thread: &str, turn: &str) -> Resu
              WHERE thread_id=?1 ORDER BY rollout_ordinal DESC LIMIT 1)
          WHERE turn_id=?2 AND status='completed' AND final_agent_item_id =
             (SELECT item_id FROM thread_items WHERE thread_id=?1 AND item_type='agentMessage'
-             ORDER BY rollout_ordinal DESC LIMIT 1))",
+             ORDER BY rollout_ordinal DESC LIMIT 1))
+         AND NOT EXISTS (
+            SELECT 1 FROM thread_turns t
+            WHERE t.thread_id=?1 AND (t.status='completed' OR t.final_agent_item_id IS NOT NULL)
+              AND NOT EXISTS (
+                SELECT 1 FROM thread_items i WHERE i.thread_id=t.thread_id
+                  AND i.item_id=t.final_agent_item_id AND i.item_type='agentMessage'
+              ))",
         (thread, turn),
         |row| row.get(0),
     )?)
@@ -580,8 +587,15 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         };
         let mut created = vec![];
         let mut unverified = !activity.status.is_empty() || activity.turn_id.is_some();
+        // A best-effort count is useful on the board, but it does not
+        // establish which requests may be shared as the first and latest.
+        let mut history_complete = activity.count.is_some();
         if let Some(path) = field("rollout_path") {
+            history_complete = false;
             if let Some(scan) = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path)) {
+                history_complete = !scan.incomplete
+                    && scan.session_id.as_deref() == Some(id.as_str())
+                    && activity.count == Some(scan.count);
                 unverified |= scan.incomplete
                     || scan.has_content
                     || scan.session_id.as_deref() != Some(id.as_str());
@@ -619,7 +633,8 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
  "project":project,"projectFolder":cwd,"mainProjectFolder":main,
  "repo":github::remote_repo(&json!(field("git_origin_url")),&origin),"branch":field("git_branch"),
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
- "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count});
+ "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count,
+ "briefingHistoryComplete":history_complete});
         if matches!(scope, Scope::Exact(_)) {
             unverified |= row.get::<_, bool>("has_user_event").unwrap_or(false);
             if let Some(db) = &history_db {

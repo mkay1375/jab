@@ -500,7 +500,9 @@ impl Board {
                 .filter(|_| read_chat)
                 .map(str::to_owned);
             if settings.context && thread.is_some() {
-                item["expectedRequests"] = task["userMessageCount"].clone();
+                if source["socket"].is_string() || task["briefingHistoryComplete"] == true {
+                    item["expectedRequests"] = task["userMessageCount"].clone();
+                }
                 if task["turn"]["completedAt"].is_number() {
                     item["expectedTurn"] = task["turn"]["id"].clone();
                 }
@@ -1223,6 +1225,7 @@ mod tests {
         let sample = json!({
             "id":"a","instanceId":"work","threadId":"thread","updatedAt":now()/1000,
             "project":"Example","codexStatus":"Codex running","note":"not granted","userMessageCount":2,
+            "briefingHistoryComplete":true,
             "codexGenerated":true,"autoResolve":{"state":"resolved"}
         });
         b.store.put(&sample)?;
@@ -1246,6 +1249,14 @@ mod tests {
             .is_empty());
         let stale = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         assert_eq!(stale["tasks"][0]["running"], false);
+        let mut incomplete = sample.clone();
+        incomplete["briefingHistoryComplete"] = json!(false);
+        b.store.put(&incomplete)?;
+        let partial = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        assert!(partial["tasks"][0]["original"].is_null());
+        assert!(partial["tasks"][0]["latest"].is_null());
+        assert!(partial["tasks"][0]["replies"].is_null());
+        b.store.put(&sample)?;
         b.scanned_running
             .entry("work".into())
             .or_default()
