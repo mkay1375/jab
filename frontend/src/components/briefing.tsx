@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   useQuery,
   useQueryClient,
@@ -48,6 +48,7 @@ import {
 import './briefing.css';
 
 interface Props {
+  day: string;
   settings?: BriefingSettings;
   instances: Instance[];
   project: string;
@@ -81,6 +82,7 @@ const model = (report: DailyBriefing) =>
   report.model || report.requestedModel || 'Auto';
 
 export function BriefingView({
+  day,
   settings,
   instances,
   project,
@@ -123,6 +125,13 @@ export function BriefingView({
     queryFn: () =>
       request<BriefingHistory>('/api/briefing/history', post({ project })),
   });
+  // Refresh across midnight without remounting an open date or settings dialog.
+  const previousDay = useRef(day);
+  const { refetch } = history;
+  useEffect(() => {
+    if (previousDay.current !== day && instance) void refetch();
+    previousDay.current = day;
+  }, [day, instance, refetch]);
   const mutation = useMutation({
     mutationKey,
     networkMode: 'always',

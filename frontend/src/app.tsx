@@ -1288,7 +1288,6 @@ export function BoardApp() {
             (board ? (
               <BriefingView
                 key={JSON.stringify([
-                  day,
                   selectedProject,
                   board.briefing?.instanceId,
                   board.briefing?.notes,
@@ -1297,6 +1296,7 @@ export function BoardApp() {
                   board.briefing?.other,
                   board.instances,
                 ])}
+                day={day}
                 settings={board.briefing}
                 instances={board.instances}
                 project={selectedProject}
