@@ -558,7 +558,7 @@ it('limits briefing requests to the selected project, preserves prior reports on
   });
   expect(JSON.parse(calls.mock.calls[1][1].body)).toEqual({
     project: '/workspace/demo-project',
-    range: 'since',
+    range: 'yesterdayToNow',
     earlier: true,
   });
   await act(() => el('[data-project="/workspace/other-project"]').click());

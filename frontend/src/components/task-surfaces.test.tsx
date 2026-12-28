@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BoardSnapshot, TaskEntry } from '../lib/types.ts';
 import type { TaskActions } from '../lib/task-actions.ts';
 import { TaskCard, TaskListEntry } from './task-card.tsx';
+import { BriefingProjects } from './briefing-projects.tsx';
+import { copyText } from './briefing-report.tsx';
 import {
   AutoResolveControl,
   InlineEditor,
@@ -84,6 +86,77 @@ afterEach(async () => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+});
+
+it('keeps ranked cards for ongoing work and shows one live row for a merged task that stayed open', () => {
+  const item = {
+    id: 'sample',
+    sourceId: 'api',
+    project: 'API',
+    title: 'Check response',
+    state: 'Open',
+    detail: 'Open',
+    evidence: 'Saved evidence',
+    at: null,
+  };
+  const group = (name: string, id: string) => ({
+    name,
+    summary: '',
+    sources: [{ id, label: name }],
+    card: {
+      done: { text: name + ' updated', refs: [] },
+      doing: { text: 'Still active', refs: [id] },
+      next: { text: 'Check again', refs: [] },
+    },
+  });
+  const report = {
+    narrative: true,
+    date: '2026-03-10',
+    generatedAt: 1,
+    instance: 'Demo',
+    heading: '',
+    lead: '',
+    warning: '',
+    groups: [group('Web', 'web'), group('API', 'api')],
+    done: [{ ...item, state: 'Merged', title: 'PR #1 · Check response' }],
+    open: [
+      item,
+      {
+        ...item,
+        sourceId: 'web',
+        id: 'running',
+        running: true,
+        changed: false,
+        state: 'Marked resolved',
+        title: 'Still running',
+      },
+    ],
+    next: [],
+  };
+  container.innerHTML = renderToStaticMarkup(
+    <BriefingProjects
+      report={report}
+      entries={[entry()]}
+      actions={actions()}
+      busy={false}
+      cardClick="details"
+      onOpenDetails={vi.fn()}
+      onSelect={vi.fn()}
+      onCopy={vi.fn()}
+      onGroup={vi.fn()}
+    />,
+  );
+  expect(
+    [...container.querySelectorAll('h2')].map((h) => h.textContent),
+  ).toEqual(['Web', 'API']);
+  expect(container.querySelector('.brief-quiet')).toBeNull();
+  expect(container.querySelectorAll('.story-task')).toHaveLength(2);
+  expect(container.querySelector('.story-task')?.textContent).toContain(
+    'در حال اجرا',
+  );
+  expect(container.textContent).not.toContain('PR #1');
+  expect(copyText(report)).toMatch(/Web updated[\s\S]+API updated/);
+  expect(copyText(report)).not.toContain('Saved evidence');
 });
 
 describe('task Markdown parity', () => {

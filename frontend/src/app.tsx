@@ -1149,6 +1149,7 @@ export function BoardApp() {
                   board.briefing?.instanceId,
                   board.briefing?.notes,
                   board.briefing?.chats,
+                  board.briefing?.context ?? false,
                   board.briefing?.other,
                   board.instances,
                 ])}
@@ -1161,6 +1162,8 @@ export function BoardApp() {
                   setSettingsOpen(true);
                 }}
                 entries={liveEntries}
+                actions={actions}
+                cardClick={preferences.cardClick}
                 openDetails={openDetails}
                 notify={notify}
               />
