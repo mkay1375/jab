@@ -8,6 +8,8 @@ use std::{
     sync::{LazyLock, Mutex},
     time::Instant,
 };
+#[path = "discovery/creations.rs"]
+mod creations;
 #[path = "discovery/evidence.rs"]
 mod evidence;
 #[path = "discovery/github.rs"]
@@ -569,6 +571,10 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
             &activity.messages,
         );
         tasks.push(task)
+    }
+    if let (Scope::Since(_), Some(db)) = (scope, history_db.as_ref()) {
+        // Optional evidence must never prevent ordinary chat discovery.
+        let _ = creations::collect(db, &mut tasks);
     }
     Ok(tasks)
 }

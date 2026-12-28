@@ -1,0 +1,198 @@
+.graph-icon {
+  transform: rotate(-90deg);
+}
+.content:has(.board-main[data-graph]) {
+  height: 100dvh;
+}
+.board-main[data-graph] {
+  flex: 1 1 0;
+  min-height: 0;
+}
+.board-main[data-graph] > .task-graph {
+  min-height: 320px;
+}
+.board-main[data-graph] .board-footer {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: 8px 14px;
+  margin-top: 12px;
+  padding-top: 10px;
+}
+.graph-help,
+.linked-chip,
+.graph-theme button,
+.detail-graph > button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.graph-help {
+  margin-left: auto;
+  min-height: 24px;
+}
+.graph-help:hover {
+  color: var(--ink);
+}
+.linked-chip {
+  border-radius: 6px;
+  background: var(--tint);
+  color: var(--accent);
+  padding: 4px 7px;
+}
+.linked-chip:hover {
+  background: var(--hover);
+}
+.graph-info dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 10px;
+  padding-block: 16px;
+  margin-bottom: 16px;
+  border-block: 1px solid var(--line);
+  font-size: 13px;
+}
+.graph-info dd {
+  font-weight: 600;
+}
+.graph-info p:last-child {
+  margin-bottom: 0;
+}
+.graph-empty {
+  flex: 1;
+  min-height: 200px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 14px;
+}
+.graph-empty strong {
+  color: var(--ink);
+}
+.graph-theme {
+  display: flex;
+  border-radius: 6px;
+  background: var(--hover);
+  padding: 3px;
+}
+.graph-theme button {
+  justify-content: center;
+  flex: 1;
+  padding: 7px 3px;
+  border-radius: 4px;
+  text-transform: capitalize;
+  color: var(--muted);
+}
+.graph-theme button[aria-pressed='true'] {
+  color: var(--ink);
+  background: var(--surface);
+}
+.display-panel .today.graph-time {
+  margin-top: 14px;
+  justify-content: space-between;
+  width: 100%;
+}
+.app:has([data-graph='full']) {
+  display: block;
+}
+.app:has([data-graph='full']) .rail,
+.content:has([data-graph='full']) .topbar,
+.board-main[data-graph='full'] > :is(.board-controls, .board-footer) {
+  display: none;
+}
+.board-main[data-graph='full'] {
+  padding: 0;
+  max-width: none;
+}
+.board-main[data-graph='full'] .task-graph {
+  border: 0;
+  border-radius: 0;
+  min-height: 0;
+}
+.detail-graph {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 0;
+  font-size: 13px;
+}
+button.saved-project {
+  width: 100%;
+  text-align: start;
+}
+.detail-graph > button {
+  max-width: 100%;
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 550;
+}
+.detail-graph details {
+  width: 100%;
+}
+.detail-graph summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.detail-graph .related-tasks {
+  max-height: 210px;
+  overflow: auto;
+  margin-top: 6px;
+}
+.detail-graph .related-tasks button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px;
+  text-align: start;
+  border-radius: 7px;
+}
+.detail-graph button:hover {
+  text-decoration: underline;
+}
+.detail-graph .related-tasks button:hover {
+  background: var(--hover);
+  text-decoration: none;
+}
+.detail-graph button span[dir] {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.detail-graph button:disabled {
+  opacity: 0.55;
+}
+@media (max-width: 760px) {
+  .compact-heading .view-tab {
+    padding-inline: 7px;
+  }
+  .compact-title #project-folder {
+    max-width: 100%;
+  }
+  .graph-help span {
+    display: none;
+  }
+  .graph-help {
+    width: 28px;
+    justify-content: center;
+  }
+  .board-main[data-graph] .board-footer {
+    gap: 6px;
+    font-size: 11px;
+  }
+}
+@media (max-width: 440px) {
+  .compact-heading .view-tab svg {
+    display: none;
+  }
+  .compact-title h1 {
+    font-size: 18px;
+    line-height: 1.25;
+  }
+}
