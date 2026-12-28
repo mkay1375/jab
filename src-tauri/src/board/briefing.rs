@@ -695,14 +695,13 @@ impl BriefingInput {
         // or WSL instance. Each in-flight request has its own transport timeout.
         let deadline = Instant::now() + Duration::from_secs(15);
         for (index, source, thread) in self.chats {
-            let read = if source["distro"].is_string() {
-                crate::wsl::conversation
-            } else if self.context {
-                discovery::project_conversation
-            } else {
-                discovery::conversation
-            };
             if self.context {
+                // The WSL helper only returns individual pages. It cannot
+                // verify positions against one unfiltered history snapshot.
+                if source["distro"].is_string() {
+                    missing = true;
+                    continue;
+                }
                 if Instant::now() >= deadline {
                     missing = true;
                     break;
@@ -712,12 +711,11 @@ impl BriefingInput {
                     missing = true;
                     continue;
                 }
-                let (complete, verified) = if source["socket"].is_string()
-                    || source["distro"].is_string()
-                {
-                    let complete =
-                        project_context(task, deadline, |cursor| read(&source, &thread, cursor));
-                    (complete, !source["distro"].is_string())
+                let (complete, verified) = if source["socket"].is_string() {
+                    let complete = project_context(task, deadline, |cursor| {
+                        discovery::project_conversation(&source, &thread, cursor)
+                    });
+                    (complete, true)
                 } else {
                     let turn = text(&task["expectedTurn"]).to_owned();
                     discovery::project_history(&source, &thread, &turn, |pages| {
@@ -738,6 +736,11 @@ impl BriefingInput {
                 }
                 continue;
             }
+            let read = if source["distro"].is_string() {
+                crate::wsl::conversation
+            } else {
+                discovery::conversation
+            };
             let page = read(&source, &thread, None).unwrap_or_default();
             let mut messages = page["messages"]
                 .as_array()
@@ -1170,6 +1173,23 @@ mod tests {
             2
         );
         Ok(())
+    }
+
+    #[test]
+    fn project_context_skips_unverified_wsl_pages() {
+        let input = BriefingInput {
+            snapshot: json!({"tasks":[{"expectedRequests":2}]}),
+            chats: vec![(
+                0,
+                json!({"distro":"sample","socket":"test"}),
+                "sample".into(),
+            )],
+            context: true,
+            warnings: vec![],
+        };
+        let result = input.finish();
+        assert_eq!(result["tasks"][0], json!({"expectedRequests":2}));
+        assert!(text(&result["warning"]).contains("unavailable"));
     }
 
     #[test]
