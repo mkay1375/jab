@@ -138,13 +138,31 @@ fn chat(item: &Value) -> Option<Value> {
 }
 
 pub fn conversation(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<Value> {
-    if profile["socket"].is_string() {
-        match socket::conversation(profile, thread, cursor) {
-            Ok(result) => return Ok(result),
-            Err(error) if db(profile, "thread_history_")?.is_none() => return Err(error),
-            Err(_) => {}
+    conversation_reader(profile, thread)(cursor)
+}
+
+// Socket cursors and local rollout ordinals are unrelated. Select the
+// transport on the first read, then keep it for the whole traversal.
+pub(crate) fn conversation_reader<'a>(
+    profile: &'a Value,
+    thread: &'a str,
+) -> impl FnMut(Option<&str>) -> Result<Value> + 'a {
+    let mut use_socket = profile["socket"].is_string();
+    let mut started = false;
+    move |cursor| {
+        if use_socket {
+            let result = socket::conversation(profile, thread, cursor);
+            if started || result.is_ok() || db(profile, "thread_history_")?.is_none() {
+                started = true;
+                return result;
+            }
+            use_socket = false;
         }
+        history_page(profile, thread, cursor)
     }
+}
+
+fn history_page(profile: &Value, thread: &str, cursor: Option<&str>) -> Result<Value> {
     let empty = json!({"messages":[],"nextCursor":null});
     let Ok(before) = cursor.unwrap_or("9007199254740991").parse::<i64>() else {
         return Ok(empty);

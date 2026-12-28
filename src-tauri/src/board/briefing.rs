@@ -186,7 +186,9 @@ fn period_item(
     // It cannot date an edit that happened before this window started.
     let unchanged =
         request_checkpoint.is_object() && request_checkpoint["signature"] == current["signature"];
-    let status_at = if unchanged && !window.historical {
+    let same_refresh = request_checkpoint["observedStatusAt"].is_number()
+        && request_checkpoint["observedStatusAt"] == task["statusChangedAt"];
+    let status_at = if (unchanged || same_refresh) && !window.historical {
         request_checkpoint["activityAt"].as_i64()
     } else {
         millis(&task["statusChangedAt"])
@@ -421,6 +423,7 @@ impl Board {
                         current["editObservedAt"] = previous[id]["editObservedAt"].clone();
                     }
                 }
+                current["observedStatusAt"] = task["statusChangedAt"].clone();
                 current["activityAt"] = item["updatedAt"].clone();
                 current["requestAt"] = item["requestAt"].clone();
                 states[id] = current;
@@ -594,14 +597,11 @@ fn project_context(
         let Ok(page) = read(cursor.as_deref()) else {
             break;
         };
-        for m in page["messages"].as_array().into_iter().flatten().rev() {
+        let Some(messages) = page["messages"].as_array().filter(|rows| !rows.is_empty()) else {
+            break;
+        };
+        for m in messages.iter().rev() {
             let body = text(&m["text"]).trim();
-            if body.starts_with("<send_user_message")
-                || body.starts_with("<environment_context>")
-                || body.starts_with("::browser-complete")
-            {
-                continue;
-            }
             match text(&m["role"]) {
                 "You" => {
                     // Choose positions before redaction. An excluded request
@@ -653,23 +653,23 @@ impl BriefingInput {
         // or WSL instance. Each in-flight request has its own transport timeout.
         let deadline = Instant::now() + Duration::from_secs(15);
         for (index, source, thread) in self.chats {
-            let read = if source["distro"].is_string() {
-                crate::wsl::conversation
-            } else {
-                discovery::conversation
+            let mut local = discovery::conversation_reader(&source, &thread);
+            let mut read = |cursor: Option<&str>| {
+                if source["distro"].is_string() {
+                    crate::wsl::conversation(&source, &thread, cursor)
+                } else {
+                    local(cursor)
+                }
             };
             if self.context {
                 if Instant::now() >= deadline {
                     missing = true;
                     break;
                 }
-                missing |=
-                    !project_context(&mut self.snapshot["tasks"][index], deadline, |cursor| {
-                        read(&source, &thread, cursor)
-                    });
+                missing |= !project_context(&mut self.snapshot["tasks"][index], deadline, read);
                 continue;
             }
-            let page = read(&source, &thread, None).unwrap_or_default();
+            let page = read(None).unwrap_or_default();
             let mut messages = page["messages"]
                 .as_array()
                 .into_iter()
@@ -824,6 +824,13 @@ mod tests {
         };
         let later = b.briefing(&settings, "", &after_gap, previous)?.finish();
         assert_eq!(later["tasks"][0]["changed"], false);
+        let mut renamed = task.clone();
+        renamed["customTitle"] = json!("Renamed");
+        b.store.put(&renamed)?;
+        let edited = b
+            .briefing(&settings, "", &daily, &later["states"])?
+            .finish();
+        assert_eq!(edited["states"]["a"]["editObservedAt"], daily.to);
         for (field, value) in [
             ("later", json!(true)),
             ("pullState", json!("closed")),
@@ -1209,11 +1216,35 @@ mod tests {
         });
         assert_eq!(pages, MAX_PAGES);
         assert!(!complete && task["original"].is_null());
-        assert_eq!(task["latest"], "Compare … and …");
+        // Even a message resembling a tool marker consumes its position.
+        assert!(task["latest"].is_null());
         assert_eq!(task["replies"], json!(["See …\n…"]));
         assert!(!project_context(&mut task, Instant::now(), |_| panic!(
             "past deadline"
         )));
+    }
+
+    #[test]
+    fn interrupted_pagination_never_promotes_a_middle_request() {
+        for empty in [true, false] {
+            let mut item = json!({});
+            let deadline = Instant::now() + Duration::from_secs(10);
+            assert!(!project_context(&mut item, deadline, |cursor| {
+                if cursor.is_none() {
+                    return Ok(json!({"nextCursor":"opaque","messages":[
+                        {"role":"You","text":"Intermediate"},
+                        {"role":"You","text":"Latest"}
+                    ]}));
+                }
+                if empty {
+                    Ok(json!({"messages":[],"nextCursor":null}))
+                } else {
+                    anyhow::bail!("Disconnected")
+                }
+            }));
+            assert!(item["original"].is_null());
+            assert_eq!(item["latest"], "Latest");
+        }
     }
 
     #[test]

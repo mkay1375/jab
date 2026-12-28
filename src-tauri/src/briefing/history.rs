@@ -107,7 +107,7 @@ impl Archive {
         snapshot["hints"] = self.memory["hints"].clone();
         snapshot["overrides"] = self.memory["overrides"].clone();
     }
-    pub fn insert(&mut self, plan: &Plan, mut report: Value, states: Value) -> Result<()> {
+    pub fn insert(&mut self, plan: &Plan, mut report: Value, mut states: Value) -> Result<()> {
         if let Some(id) = plan.replace {
             self.entries.remove(self.position(id)?);
         }
@@ -119,6 +119,15 @@ impl Archive {
         if plan.advance {
             if plan.replace.is_none() {
                 self.memory["before"] = self.memory["last"].take();
+            } else if plan.range == super::period::Range::Since {
+                // Compare the entire original period, but do not re-date an
+                // edit already seen in the report that is being refreshed.
+                for (id, current) in states.as_object_mut().into_iter().flatten() {
+                    let old = &self.memory["last"]["states"][id.as_str()];
+                    if old["signature"].is_string() && old["signature"] == current["signature"] {
+                        current["editObservedAt"] = old["editObservedAt"].clone();
+                    }
+                }
             }
             self.memory["last"] = json!({"at":plan.window.to,"states":states, "showGenerated":self.show_generated,
             "summary":{"heading":report["heading"],"lead":report["lead"]}});

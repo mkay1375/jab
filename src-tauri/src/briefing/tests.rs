@@ -241,6 +241,34 @@ fn regular_runs_advance_only_on_success_and_regenerate_uses_original_checkpoint(
 }
 
 #[test]
+fn regenerating_since_does_not_move_an_unchanged_edit_to_today() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let b = board(&dir)?;
+    configure(&b, config())?;
+    let at = Local::now();
+    let mut archive = Archive::load(&b, &config(), "")?;
+    let original = plan(&archive, at, json!({"range":"since"}))?;
+    archive.insert(
+        &original,
+        json!({"generatedAt":at.timestamp_millis()}),
+        json!({"a":{"signature":"same","editObservedAt":at.timestamp_millis()}}),
+    )?;
+    let later = at + Duration::days(4);
+    let refresh = plan(&archive, later, json!({"regenerate":at.timestamp_millis()}))?;
+    archive.insert(
+        &refresh,
+        json!({"generatedAt":later.timestamp_millis()}),
+        json!({"a":{"signature":"same","editObservedAt":later.timestamp_millis()}}),
+    )?;
+    let next = plan(&archive, later + Duration::minutes(1), json!({}))?;
+    assert_eq!(
+        archive.previous_states(&next)["a"]["editObservedAt"],
+        at.timestamp_millis()
+    );
+    Ok(())
+}
+
+#[test]
 fn corrections_are_local_to_the_scope_and_reset_restores_suggestions() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let b = board(&dir)?;
