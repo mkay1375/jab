@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   dateLabel,
   dateRange,
@@ -60,11 +60,11 @@ export function useDateFilter(
     preview(null);
     show(null);
   }
-  function reset() {
+  const reset = useCallback(() => {
     coveredSince.current = null;
     preview(null);
     setApplied(defaultDates);
-  }
+  }, []);
   return {
     today,
     page,

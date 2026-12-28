@@ -1,5 +1,6 @@
 import {
   Fragment,
+  memo,
   createContext,
   useContext,
   useEffect,
@@ -108,7 +109,7 @@ const titleComponents: Components = {
   p: ({ children }) => <>{children}</>,
   a: ({ children }) => <>{children}</>,
 };
-export function TaskMarkdown({
+export const TaskMarkdown = memo(function TaskMarkdown({
   text,
   title = false,
   pending = false,
@@ -134,7 +135,7 @@ export function TaskMarkdown({
       {source}
     </ReactMarkdown>
   );
-}
+});
 
 export function CodexLink({
   url,
@@ -282,18 +283,22 @@ export function useClock(active: boolean, interval = 1000) {
   }, [active, interval]);
   return now;
 }
-export const ServerNowContext = createContext<number | undefined>(undefined);
+// Cards mounted later in a virtualized lane must see the elapsed time since sync.
+export const ServerOffsetContext = createContext<number | undefined>(undefined);
+export function useServerOffset(serverNow: number) {
+  return useMemo(
+    () => (Number.isFinite(serverNow) ? serverNow - Date.now() : 0),
+    [serverNow],
+  );
+}
 export function useServerNow(
   board: BoardSnapshot,
   active: boolean,
   interval = 1000,
 ) {
-  const serverNow = useContext(ServerNowContext) ?? board.serverNow;
-  const offset = useMemo(
-    () => (Number.isFinite(serverNow) ? serverNow - Date.now() : 0),
-    [serverNow],
-  );
-  return useClock(active, interval) + offset;
+  const offset = useContext(ServerOffsetContext);
+  const fallback = useServerOffset(board.serverNow);
+  return useClock(active, interval) + (offset ?? fallback);
 }
 export function StatusView({
   entry,

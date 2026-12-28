@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { post, request } from './api.ts';
 import { getColumns, reposition, type ColumnChange } from './columns.ts';
 import type { BoardColumn, BoardSnapshot, Task } from './types.ts';
@@ -20,11 +20,14 @@ export function useColumns(
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const pending = useRef(false);
-  function open(state: ColumnDialogState) {
-    if (pending.current) return;
-    setError('');
-    setDialog({ ...state, initial: columns });
-  }
+  const open = useCallback(
+    (state: ColumnDialogState) => {
+      if (pending.current) return;
+      setError('');
+      setDialog({ ...state, initial: columns });
+    },
+    [columns],
+  );
   async function save(
     change: ColumnChange,
     message: string,

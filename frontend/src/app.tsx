@@ -68,15 +68,19 @@ import {
   StatusFilterChips,
   StatusNoResults,
 } from './components/status-filter.tsx';
+import { VirtualLane, type LaneRow } from './components/virtual-lane.tsx';
 import { TaskCard, TaskListEntry } from './components/task-card.tsx';
 import { TaskDetail } from './components/task-detail.tsx';
 import {
-  ServerNowContext,
+  ServerOffsetContext,
+  useServerOffset,
   CodexLink,
   ProjectLinks,
   instanceName,
   entryKey,
 } from './components/task-shared.tsx';
+
+const windowThreshold = 40;
 
 const emptyBoard: BoardSnapshot = {
   serverNow: 0,
@@ -392,7 +396,8 @@ export function BoardApp() {
   });
   const day = useDay();
   const dates = useDateFilter(day, board, history);
-  const [dragging, setDragging] = useState(false);
+  const [draggedKey, setDraggedKey] = useState<string>();
+  const dragging = Boolean(draggedKey);
   const [editingCount, setEditingCount] = useState(0);
   const editingKeys = useRef(new Set<string>());
   const editingCallbacks = useRef(new Map<string, (active: boolean) => void>());
@@ -423,7 +428,7 @@ export function BoardApp() {
     canDrag: (entry) =>
       !editingKeys.current.size && !actions.pending.has(entry.task.id),
     move: (entry, lane) => actions.moveTask(entry.task, lane, 'drag'),
-    onActiveChange: setDragging,
+    onActiveChange: setDraggedKey,
     announce: setDragAnnouncement,
   });
   const filters: Filters = {
@@ -465,6 +470,11 @@ export function BoardApp() {
   const controls = useColumns(shownBoard, applyBoard, notify, () =>
     setView('board'),
   );
+  const addColumn = useCallback(
+    (task?: Task) => controls.open({ kind: 'add', task }),
+    [controls.open],
+  );
+  const serverOffset = useServerOffset(board?.serverNow ?? 0);
   const { tasks, tags: taskTags, columns: taskColumns } = shownBoard;
   const entries = useMemo(
     () =>
@@ -473,8 +483,7 @@ export function BoardApp() {
         tags: taskTags,
         columns: taskColumns,
       }) as TaskEntry[],
-    // Desktop revisions can advance while task array references stay stable.
-    [tasks, taskTags, taskColumns, shownBoard.revision],
+    [tasks, taskTags, taskColumns],
   );
   const filtered = useMemo(
     () => boardView(entries, shown.filters),
@@ -616,7 +625,7 @@ export function BoardApp() {
           ]),
         ]),
   );
-  useCardMotion(boardRoot, contextKey, layoutKey);
+  useCardMotion(boardRoot, contextKey, layoutKey, visible);
   const changeFilters = (change: () => void) => {
     drag.cancel();
     setGraphTarget(null);
@@ -767,6 +776,7 @@ export function BoardApp() {
     else if (resolved.length > 1)
       notify(`${resolved.length} tasks automatically moved to Resolved.`);
   }, [board, notify, actions.moveTask]);
+  const [arrivalKey, setArrivalKey] = useState<string>();
   const priorRenderedBoard = useRef<BoardSnapshot | undefined>(undefined);
   useEffect(() => {
     const rendered = shown.board;
@@ -786,6 +796,8 @@ export function BoardApp() {
       const entry = visible.find((item) => item.task.id === started.id);
       if (entry?.lane === 'open') {
         notify('Todo moved to Open.');
+        // Materialize a new chat even when its project is far offscreen.
+        setArrivalKey(entryKey(entry));
         if (columns.collapsed.has('open')) columns.toggle('open');
         const key = projectKey(entry.task);
         if (projects.isCollapsed('open', key)) projects.toggle('open', key);
@@ -798,6 +810,7 @@ export function BoardApp() {
             Array.from(cards).find(
               (node) => node.dataset.dragTask === entryKey(entry),
             );
+          setArrivalKey(undefined);
           card?.classList.add('todo-arrival');
           card?.scrollIntoView?.({
             block: 'nearest',
@@ -923,8 +936,7 @@ export function BoardApp() {
       highlight={displayedHighlights.current.get(entryKey(entry))}
     />
   );
-  function laneGroups(lane: BoardLane) {
-    const laneEntries = visible.filter((entry) => entry.lane === lane);
+  function laneGroups(lane: BoardLane, laneEntries: TaskEntry[]) {
     const grouped = groupProjects(laneEntries) as ProjectGroup[];
     const custom = definitions.find((c) => c.id === lane && c.color);
     if (!grouped.length && custom && !entries.some((e) => e.lane === lane))
@@ -956,63 +968,127 @@ export function BoardApp() {
                         : 'Completed chats will appear here.'}
         </li>
       );
-    return grouped.map((group) => {
+    const windowed = laneEntries.length > windowThreshold;
+    const pinned = new Set(editingKeys.current);
+    if (draggedKey) pinned.add(draggedKey);
+    if (arrivalKey) pinned.add(arrivalKey);
+    const rows: LaneRow[] = [];
+    const groups = grouped.map((group, groupIndex) => {
       const key = JSON.stringify([lane, group.key]);
       const collapsed = projects.isCollapsed(lane, group.key);
       const cardsId = 'project-tasks-' + encodeURIComponent(key);
+      const projectHeader = (
+        <h3 className="group-header" title={group.key}>
+          <button
+            type="button"
+            className="project-collapse"
+            data-project-collapse={key}
+            data-project-name={group.name}
+            aria-expanded={!collapsed}
+            aria-controls={windowed ? undefined : cardsId}
+            aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${group.name}`}
+            onClick={() => projects.toggle(lane, group.key)}
+          >
+            <Icon name="chevron" />
+          </button>
+          <Icon name="folder" />
+          <ProjectLinks
+            entries={group.entries}
+            name={group.name}
+            board={shownBoard}
+            notify={notify}
+          />
+          <small>{group.entries.length}</small>
+        </h3>
+      );
+      const statuses =
+        lane === 'open'
+          ? (groupOpenStatuses(group.entries) as StatusGroup[])
+          : null;
+      const statusHeader = (status: StatusGroup) => (
+        <h4 className="status-group-header">
+          {status.name} · {status.entries.length}
+        </h4>
+      );
+      if (windowed) {
+        rows.push({
+          key: 'project:' + group.key,
+          estimate: groupIndex ? 55 : 35,
+          render: () => (
+            <div
+              className={collapsed ? 'project-collapsed' : undefined}
+              style={{ paddingTop: groupIndex ? 20 : 0 }}
+            >
+              {projectHeader}
+            </div>
+          ),
+        });
+        const addCard = (entry: TaskEntry) =>
+          rows.push({
+            key: entryKey(entry),
+            estimate: collapsed ? 0 : 180,
+            render: () => (
+              <ul
+                className="project-tasks"
+                role="presentation"
+                hidden={collapsed}
+              >
+                {renderCard(entry)}
+              </ul>
+            ),
+          });
+        if (collapsed) {
+          // A folded project may still own an unsaved inline edit.
+          if (pinned.size)
+            group.entries
+              .filter((entry) => pinned.has(entryKey(entry)))
+              .forEach(addCard);
+        } else if (statuses) {
+          statuses.forEach((status, index) => {
+            rows.push({
+              key: JSON.stringify([group.key, status.key]),
+              estimate: index ? 40 : 24,
+              render: () => (
+                <div style={{ paddingTop: index ? 16 : 0 }}>
+                  {statusHeader(status)}
+                </div>
+              ),
+            });
+            status.entries.forEach(addCard);
+          });
+        } else group.entries.forEach(addCard);
+        return null;
+      }
       return (
         <li
           className={'group' + (collapsed ? ' project-collapsed' : '')}
           key={group.key}
           data-render-key={group.key}
         >
-          <h3 className="group-header" title={group.key}>
-            <button
-              type="button"
-              className="project-collapse"
-              data-project-collapse={key}
-              data-project-name={group.name}
-              aria-expanded={!collapsed}
-              aria-controls={cardsId}
-              aria-label={`${collapsed ? 'Expand' : 'Collapse'} ${group.name}`}
-              onClick={() => projects.toggle(lane, group.key)}
-            >
-              <Icon name="chevron" />
-            </button>
-            <Icon name="folder" />
-            <ProjectLinks
-              entries={group.entries}
-              name={group.name}
-              board={shownBoard}
-              notify={notify}
-            />
-            <small>{group.entries.length}</small>
-          </h3>
+          {projectHeader}
           <div className="project-content">
             <ul className="project-tasks" id={cardsId}>
-              {lane === 'open'
-                ? (groupOpenStatuses(group.entries) as StatusGroup[]).map(
-                    (status) => (
-                      <li
-                        className="status-group"
-                        key={status.key}
-                        data-render-key={status.key}
-                      >
-                        <h4 className="status-group-header">
-                          {status.name} · {status.entries.length}
-                        </h4>
-                        <ul aria-label={`${group.name}: ${status.name}`}>
-                          {status.entries.map(renderCard)}
-                        </ul>
-                      </li>
-                    ),
-                  )
+              {statuses
+                ? statuses.map((status) => (
+                    <li
+                      className="status-group"
+                      key={status.key}
+                      data-render-key={status.key}
+                    >
+                      {statusHeader(status)}
+                      <ul aria-label={`${group.name}: ${status.name}`}>
+                        {status.entries.map(renderCard)}
+                      </ul>
+                    </li>
+                  ))
                 : group.entries.map(renderCard)}
             </ul>
           </div>
         </li>
       );
     });
+    if (!windowed) return groups;
+    return <VirtualLane rows={rows} pinned={pinned} />;
   }
   const showTodos =
     !shown.filters.range &&
@@ -1036,8 +1112,8 @@ export function BoardApp() {
     .filter(Boolean)
     .join(' ');
   const tagContext = useMemo(
-    () => ({ ...tags, openManager, tagEntries: result.tagEntries }),
-    [tags, openManager, result.tagEntries],
+    () => ({ ...tags, openManager }),
+    [tags, openManager],
   );
   const contentView = (
     <TagContext.Provider value={tagContext}>
@@ -1423,6 +1499,7 @@ export function BoardApp() {
                   <StatusFilter
                     dates={dates}
                     dateEntries={dateEntries}
+                    tagEntries={result.tagEntries}
                     entries={result.statusEntries}
                     visibleCount={visible.length}
                     statuses={shown.filters.statuses}
@@ -1880,7 +1957,11 @@ export function BoardApp() {
                           className="tasks"
                           aria-label={laneNames[lane] + ' tasks'}
                         >
-                          {laneGroups(lane)}
+                          {shown.view === 'board' &&
+                            (!collapsed ||
+                              laneEntries.length <= windowThreshold ||
+                              editingCount > 0) &&
+                            laneGroups(lane, laneEntries)}
                         </ul>
                       </div>
                     </section>
@@ -1898,7 +1979,7 @@ export function BoardApp() {
                   <span>Activity</span>
                   <span className="list-instance">Instance</span>
                 </div>
-                {!graphActive && visible.length ? (
+                {shown.view === 'list' && visible.length ? (
                   visible.map((entry) => (
                     <TaskListEntry
                       dateField={shown.filters.range?.field}
@@ -2059,13 +2140,11 @@ export function BoardApp() {
     </TagContext.Provider>
   );
   return (
-    <AddColumnContext.Provider
-      value={(task) => controls.open({ kind: 'add', task })}
-    >
+    <AddColumnContext.Provider value={addColumn}>
       <ColumnDialog controls={controls} visible={visible} />
-      <ServerNowContext.Provider value={shownBoard.serverNow}>
+      <ServerOffsetContext.Provider value={serverOffset}>
         {contentView}
-      </ServerNowContext.Provider>
+      </ServerOffsetContext.Provider>
     </AddColumnContext.Provider>
   );
 }

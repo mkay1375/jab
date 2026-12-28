@@ -10,6 +10,8 @@ import { copyText, groupUpdates } from './briefing-report.tsx';
 import {
   AutoResolveControl,
   InlineEditor,
+  ServerOffsetContext,
+  useServerOffset,
   StatusView,
   TaskMarkdown,
   useNativeDialog,
@@ -246,9 +248,20 @@ it('advances running time from a fixed server snapshot instead of freezing its c
   board.serverNow = 120000;
   const item = entry();
   item.task.turn = { id: 'turn', startedAt: 60000 };
-  await act(() => root.render(<StatusView entry={item} board={board} />));
+  function Lane({ card }: { card: string }) {
+    const offset = useServerOffset(board.serverNow);
+    return (
+      <ServerOffsetContext.Provider value={offset}>
+        <StatusView key={card} entry={item} board={board} />
+      </ServerOffsetContext.Provider>
+    );
+  }
+  await act(() => root.render(<Lane card="first" />));
   expect(container.textContent).toContain('1m 0s');
   await act(() => vi.advanceTimersByTimeAsync(2000));
+  expect(container.textContent).toContain('1m 2s');
+  // Scrolling into view mounts another timer from the same snapshot.
+  await act(() => root.render(<Lane card="next" />));
   expect(container.textContent).toContain('1m 2s');
 });
 

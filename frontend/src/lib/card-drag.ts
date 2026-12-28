@@ -8,7 +8,7 @@ interface DragOptions {
   canDrag: (entry: TaskEntry) => boolean;
   move: (entry: TaskEntry, lane: BoardLane) => unknown;
   announce: (message: string) => void;
-  onActiveChange: (active: boolean) => void;
+  onActiveChange: (key: string | undefined) => void;
 }
 interface DragState {
   card: HTMLElement;
@@ -133,7 +133,7 @@ export function createCardDrag(
     document.documentElement.classList.remove('whole-card-dragging');
     if (focus && previous.handle.isConnected)
       previous.handle.focus({ preventScroll: true });
-    options.onActiveChange(false);
+    options.onActiveChange(undefined);
     if (shouldMove && entry && destination)
       void options.move(entry, destination);
     else if (focus) options.announce('Move cancelled.');
@@ -150,7 +150,7 @@ export function createCardDrag(
     viewport.clearTimeout(current.timer);
     current.active = true;
     root.dispatchEvent(new Event('board-card-drag-start', { bubbles: true }));
-    options.onActiveChange(true);
+    options.onActiveChange(current.key);
     const rect = current.card.getBoundingClientRect();
     const placeholder = document.createElement('li');
     placeholder.className = 'card-drag-placeholder';
@@ -414,7 +414,7 @@ export function useCardDrag(
       canDrag: (entry) => latest.current.canDrag(entry),
       move: (entry, lane) => latest.current.move(entry, lane),
       announce: (message) => latest.current.announce(message),
-      onActiveChange: (active) => latest.current.onActiveChange(active),
+      onActiveChange: (key) => latest.current.onActiveChange(key),
     });
     return () => {
       controller.current?.destroy();

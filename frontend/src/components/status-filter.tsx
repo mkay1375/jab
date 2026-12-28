@@ -30,6 +30,7 @@ interface SelectionProps {
 interface StatusFilterProps extends SelectionProps {
   dates: DateFilter;
   dateEntries: TaskEntry[];
+  tagEntries: TaskEntry[];
   entries: TaskEntry[];
   visibleCount: number;
   instances: Instance[];
@@ -80,13 +81,15 @@ function TagMatch() {
 }
 
 function TagOptions({
+  tagEntries,
   query,
   setQuery,
 }: {
+  tagEntries: TaskEntry[];
   query: string;
   setQuery: (query: string) => void;
 }) {
-  const { tags, tagIds, tagEntries, chooseTag, clearTags } = useTags();
+  const { tags, tagIds, chooseTag, clearTags } = useTags();
   const search = tags.length > 7 ? query.trim().toLowerCase() : '';
   const shown = [...tags, untagged].filter((tag) =>
     tag.name.toLowerCase().includes(search),
@@ -197,6 +200,7 @@ function ChatOriginFilter({
 export function StatusFilter({
   dates,
   dateEntries,
+  tagEntries,
   entries,
   visibleCount,
   statuses,
@@ -404,7 +408,13 @@ export function StatusFilter({
         )}
         <div className="filter-panel-body" hidden={editingDate}>
           <DateRow dates={dates} />
-          {open && hasTags && <TagOptions query={query} setQuery={setQuery} />}
+          {open && hasTags && (
+            <TagOptions
+              tagEntries={tagEntries}
+              query={query}
+              setQuery={setQuery}
+            />
+          )}
           <ManageButton beforeOpen={() => close()} />
           {graphFilters && (
             <>
