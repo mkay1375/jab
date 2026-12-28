@@ -50,6 +50,17 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     assert!(current_project_reply(&history, "a", "turn")?);
     assert!(!current_project_reply(&history, "a", "newer-turn")?);
     assert!(!current_project_reply(&history, "a", "")?);
+    for kind in ["", " ", "commandExecution"] {
+        history.execute(
+            "UPDATE thread_items SET item_type=?1 WHERE thread_id='a' AND item_id=50",
+            [kind],
+        )?;
+        assert!(project_history(&profile, "a", "turn", |_| panic!("invalid positions")).is_err());
+    }
+    history.execute(
+        "UPDATE thread_items SET item_type='agentMessage' WHERE thread_id='a' AND item_id=50",
+        [],
+    )?;
     let (complete, verified) = project_history(&profile, "a", "turn", |read| {
         // A concurrent WAL commit must not replace the replies just verified.
         history

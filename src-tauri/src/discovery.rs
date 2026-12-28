@@ -187,6 +187,22 @@ pub(crate) fn project_history(
 ) -> Result<(bool, bool)> {
     let history = db(profile, "thread_history_")?.context("Conversation history unavailable.")?;
     let transaction = history.unchecked_transaction()?;
+    // Validate the unfiltered index before using item_type to page through
+    // messages. Otherwise, a corrupt index entry could silently move an older
+    // message into a permitted position. Ambiguous ordering is unsafe too.
+    let consistent: bool = transaction.query_row(
+        "SELECT COUNT(*) = COUNT(DISTINCT rollout_ordinal)
+           AND COUNT(*) = COUNT(CASE WHEN
+               typeof(rollout_ordinal)='integer' AND rollout_ordinal BETWEEN 0 AND 9007199254740990
+               AND typeof(item_type)='text' AND length(item_type)>0
+               AND item_type NOT GLOB '*[^a-zA-Z0-9_]*'
+               AND json_extract(item_json, '$.type')=item_type
+             THEN 1 END)
+         FROM thread_items WHERE thread_id=?1",
+        [thread],
+        |row| row.get(0),
+    )?;
+    anyhow::ensure!(consistent, "Inconsistent conversation index.");
     let verified = current_project_reply(&transaction, thread, turn).unwrap_or(false);
     let complete = consume(&mut |cursor| history_page(&transaction, thread, cursor));
     transaction.commit()?;
