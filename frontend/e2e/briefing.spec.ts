@@ -103,6 +103,7 @@ test('daily briefing groups, date ranges and same-day history', async ({
     workspace.getByText('Add a compact list view'),
   ).not.toBeVisible();
   await button('Copy briefing').click();
+  await expect(page.getByText('Briefing copied.')).toBeInViewport({ ratio: 1 });
   const copy = await page.locator('body').getAttribute('data-copied');
   expect(copy).toContain('Workspace —');
   expect(copy).not.toContain('Explore saved project filters');
