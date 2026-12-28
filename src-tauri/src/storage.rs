@@ -391,17 +391,26 @@ impl Store {
             .transpose()
     }
 
-    pub fn recent(&self, since: i64) -> Result<Vec<Value>> {
+    // Skip archived payloads before deserialization. Board::task_column handles
+    // settings-dependent resolution (for example, merged pull requests).
+    pub fn board_candidates(&self, since: i64) -> Result<Vec<Value>> {
         let mut query = self.db.prepare(
-            "SELECT payload FROM tasks WHERE updated_at>=? OR later=1 ORDER BY position,rowid",
+            "SELECT payload FROM tasks WHERE updated_at>=? OR (
+                json_extract(payload,'$.manualDone') IS NOT 1 AND
+                json_extract(payload,'$.autoResolve.state') IS NOT 'resolved'
+            ) ORDER BY position,rowid",
         )?;
         let data = query.query_map([since], |row| row.get::<_, String>(0))?;
         data.map(|item| Ok(serde_json::from_str(&item?)?)).collect()
     }
 
-    pub fn due(&self, since: i64, now: i64) -> Result<bool> {
-        let mut query=self.db.prepare("SELECT 1 FROM tasks WHERE updated_at>=? AND json_extract(payload,'$.autoResolve.state')='pending' AND json_extract(payload,'$.autoResolve.deadline')<=?")?;
-        Ok(query.exists([since, now])?)
+    pub fn due(&self, now: i64) -> Result<Vec<Value>> {
+        let mut query = self.db.prepare(
+            "SELECT payload FROM tasks WHERE json_extract(payload,'$.autoResolve.state')='pending'
+             AND json_extract(payload,'$.autoResolve.deadline')<=?",
+        )?;
+        let data = query.query_map([now], |row| row.get::<_, String>(0))?;
+        data.map(|item| Ok(serde_json::from_str(&item?)?)).collect()
     }
 
     pub fn tasks(&self) -> Result<Vec<Value>> {

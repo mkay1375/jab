@@ -672,7 +672,7 @@ fn loading_history_before_or_after_promotion_keeps_the_linked_task_open() -> Res
 }
 
 #[test]
-fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Result<()> {
+fn promotion_outside_history_only_supplements_the_linked_chat() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let e = open(dir.path())?;
     save(&e, ID)?;
@@ -686,10 +686,11 @@ fn promotion_outside_history_adds_only_the_new_card_to_todays_snapshot() -> Resu
     b.merge(&b.profiles[0], incoming.clone(), &HashMap::new())?;
     b.merge(&b.profiles[0], incoming, &HashMap::new())?;
     let snapshot = b.snapshot()?;
-    assert_eq!(snapshot["tasks"].as_array().unwrap().len(), 1);
-    assert_eq!(snapshot["tasks"][0]["id"], ID);
-    assert_eq!(snapshot["tasks"][0]["updatedAt"], earlier);
-    let linked = snapshot["tasks"][0]["todoLinkedAt"].as_i64().unwrap();
+    let tasks = snapshot["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 2);
+    let promoted = tasks.iter().find(|task| task["id"] == ID).unwrap();
+    assert_eq!(promoted["updatedAt"], earlier);
+    let linked = promoted["todoLinkedAt"].as_i64().unwrap();
     assert!(linked >= b.since());
     let visible = index(b.visible()?);
     let ids = |p, since| drafts::discovery_ids(&[], &visible, p, since);
