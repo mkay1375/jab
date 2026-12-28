@@ -47,6 +47,7 @@ impl Engine {
             thread::spawn(move || {
                 let mut watches = watches::Watches::default();
                 let mut previous = vec![];
+                let mut last_scan = Instant::now();
                 let mut tick = 0;
                 let mut next_poll = Instant::now() + Duration::from_secs(60);
                 loop {
@@ -70,9 +71,15 @@ impl Engine {
                             let profiles = engine.lock().profiles.clone();
                             watches.update(&profiles, weak.clone());
                             let files = fingerprint(&profiles);
-                            if forced || files != previous || tick >= 15 || engine.due()? {
+                            if forced
+                                || files != previous
+                                || tick >= 15
+                                || discovery::rollout::active_changed(last_scan)
+                                || engine.due()?
+                            {
                                 previous = files;
                                 tick = 0;
+                                last_scan = Instant::now();
                                 engine.sync()?;
                                 if engine
                                     .refresh_remote

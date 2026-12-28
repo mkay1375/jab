@@ -15,7 +15,7 @@ mod evidence;
 #[path = "discovery/github.rs"]
 mod github;
 #[path = "discovery/rollout.rs"]
-mod rollout;
+pub(crate) mod rollout;
 #[path = "discovery/socket.rs"]
 mod socket;
 pub use github::{parse_pull, pull_url, refresh_pull, repo_key};
@@ -182,17 +182,41 @@ struct History {
     count: Option<u64>,
     messages: Vec<String>,
 }
-fn history(db: &Connection, id: &str) -> Result<History> {
-    let mut out = History {
-        count: Some(db.query_row(
+
+struct HistoryQueries<'a> {
+    count: rusqlite::Statement<'a>,
+    turns: rusqlite::Statement<'a>,
+}
+
+fn history_queries(db: &Connection) -> Result<HistoryQueries<'_>> {
+    // Modern Codex keys items by (thread_id, turn_id, item_id). Omitting
+    // turn_id makes SQLite search every item in the thread for each turn.
+    let turn = if db.column_exists(None, "thread_items", "turn_id")?
+        && db.column_exists(None, "thread_turns", "turn_id")?
+    {
+        "AND i.turn_id = t.turn_id"
+    } else {
+        ""
+    };
+    Ok(HistoryQueries {
+        count: db.prepare(
             "SELECT count(*) FROM thread_items WHERE thread_id=? AND item_type='userMessage'",
-            [id],
-            |r| r.get(0),
-        )?),
+        )?,
+        turns: db.prepare(&format!(
+            "SELECT t.*, i.item_json FROM thread_turns t
+             LEFT JOIN thread_items i ON i.thread_id = t.thread_id {turn}
+                 AND i.item_id = t.final_agent_item_id
+             WHERE t.thread_id=? ORDER BY t.rollout_ordinal DESC LIMIT 3"
+        ))?,
+    })
+}
+
+fn history(queries: &mut HistoryQueries<'_>, id: &str) -> Result<History> {
+    let mut out = History {
+        count: Some(queries.count.query_row([id], |r| r.get(0))?),
         ..History::default()
     };
-    let mut query=db.prepare_cached("SELECT t.*, i.item_json FROM thread_turns t LEFT JOIN thread_items i ON i.thread_id=t.thread_id AND i.item_id=t.final_agent_item_id WHERE t.thread_id=? ORDER BY t.rollout_ordinal DESC LIMIT 3")?;
-    let mut rows = query.query([id])?;
+    let mut rows = queries.turns.query([id])?;
     let mut first = true;
     while let Some(row) = rows.next()? {
         let item: Value = row
@@ -471,6 +495,7 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         );
     };
     let history_db = db(profile, "thread_history_")?;
+    let mut queries = None;
     let (predicate, value) = match scope {
         Scope::Since(since) => ("updated_at>=?", json!(since)),
         Scope::Exact(ids) => ("id IN (SELECT value FROM json_each(?))", json!(ids)),
@@ -496,7 +521,11 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
             .and_then(|p| Path::new(p).file_name()?.to_str())
             .unwrap_or("Codex");
         let mut activity = if let Some(db) = &history_db {
-            history(db, &id)?
+            let queries = match &mut queries {
+                Some(queries) => queries,
+                None => queries.insert(history_queries(db)?),
+            };
+            history(queries, &id)?
         } else {
             History::default()
         };
