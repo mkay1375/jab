@@ -365,12 +365,12 @@ test('reorders pinned projects in the shared menu and restores shortcuts after r
   await page.setViewportSize({ width: 390, height: 760 });
   await openBoard(page);
   const footer = page.locator('.board-footer');
-  const more = footer.getByRole('button', { name: 'Manage pinned projects' });
+  const more = footer.getByRole('button', { name: 'Manage project shortcuts' });
   const pins = footer.locator('[data-pinned=true]');
   const row = footer.locator('.recent-scroll');
-  const menu = page.getByRole('dialog', { name: 'Pin projects' });
+  const menu = page.getByRole('dialog', { name: 'Project shortcuts' });
   const search = menu.getByRole('textbox');
-  await expect(row.locator('button')).toHaveText(names.slice(0, -1));
+  await expect(row.locator('.shortcut-open')).toHaveText(names.slice(0, -1));
   await row.hover();
   await page.mouse.wheel(0, 300);
   await expect
@@ -407,15 +407,68 @@ test('reorders pinned projects in the shared menu and restores shortcuts after r
 
   await page.reload();
   await expect(pins).toHaveText(['Workbench', 'Design Kit', 'Sandbox']);
-  await expect(row.locator('button')).toHaveCount(names.length);
+  await expect(row.locator('.shortcut-open')).toHaveCount(names.length);
   const launch = page.waitForRequest('**/api/open-codex');
-  await pins.first().click();
+  await pins.first().locator('.shortcut-open').click();
   expect((await launch).postDataJSON()).toEqual({ url: 'codex://project/2' });
   await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
   await more.click();
   await menu.getByRole('checkbox', { name: 'Sandbox' }).click();
   await menu.getByRole('button', { name: 'Done' }).click();
   await expect(row).not.toContainText('Sandbox');
+});
+
+test('hides the shortcuts without moving history and restores a closed pin', async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await openBoard(page);
+  const footer = page.locator('.board-footer');
+  const toggle = footer.locator('#project-shortcuts-label');
+  const row = footer.locator('.recent-scroll');
+  const more = footer.getByRole('button', { name: 'Manage project shortcuts' });
+  const pin = footer.locator('[data-pinned=true]');
+  const launches: string[] = [];
+  page.on('request', (req) => {
+    if (req.url().includes('/api/open-codex')) launches.push(req.url());
+  });
+  await more.click();
+  await page.getByRole('checkbox', { name: 'Sample Tools' }).click();
+  await page.keyboard.press('Escape');
+  await expect(pin).toHaveText('Sample Tools');
+  const bounds = await footer.boundingBox();
+  await pin
+    .getByRole('button', { name: 'Close Sample Tools shortcut' })
+    .click();
+  await expect(row).not.toContainText('Sample Tools');
+  await page.locator('#toast-action').click();
+  await expect(pin).toHaveText('Sample Tools');
+  await pin.locator('.shortcut-open').press('Delete');
+  await expect(row.locator('.shortcut-open')).toBeFocused();
+  await toggle.click();
+  await expect(row).toBeHidden();
+  const folded = await footer.boundingBox();
+  expect(folded?.height).toEqual(bounds?.height);
+  expect(folded!.y).toBeCloseTo(bounds!.y, 0);
+  await expect(footer.locator('#load-more')).toBeVisible();
+  await expect
+    .poll(
+      async () =>
+        (await (await request.get(fixtureUrl + '/api/preferences')).json())[
+          'jab-hide-projects'
+        ],
+    )
+    .toBe('true');
+  await page.reload();
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await toggle.click();
+  await expect(row).toBeVisible();
+  await more.click();
+  await page.getByRole('button', { name: 'Restore Sample Tools' }).click();
+  await page.keyboard.press('Escape');
+  await expect(pin).toHaveText('Sample Tools');
+  expect(launches).toEqual([]);
 });
 
 test('persists column layout and width on the server', async ({ page }) => {

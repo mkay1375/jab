@@ -21,7 +21,7 @@ html:has(.board-footer:focus-within, .pin-menu) {
     5px 0 var(--bg);
   container: footer / inline-size;
   flex-wrap: wrap;
-  gap: 0 20px;
+  gap: 0 16px;
 }
 #project-shortcuts-label,
 #load-more {
@@ -36,6 +36,7 @@ html:has(.board-footer:focus-within, .pin-menu) {
   flex: 1 1 0;
 }
 .recent-scroll {
+  position: relative;
   overflow-x: auto;
   overscroll-behavior-x: contain;
   flex: 1;
@@ -59,17 +60,16 @@ html:has(.board-footer:focus-within, .pin-menu) {
   width: max-content;
   min-height: 39px;
   gap: 7px;
-  padding: 5px 6px;
+  padding: 5px 9px;
   margin: auto;
 }
 .recent-project {
   display: inline-flex;
   align-items: center;
-  gap: 7px;
   height: 29px;
   border-radius: 6px;
   border: 1px solid var(--line);
-  padding: 0 10px;
+  padding: 0;
   background: var(--surface);
   color: var(--ink);
   white-space: nowrap;
@@ -100,7 +100,7 @@ html:has(.board-footer:focus-within, .pin-menu) {
   background: var(--line);
 }
 .recent-project:hover,
-.recent-project:focus-visible {
+.recent-project:focus-within {
   border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
   color: var(--accent);
   background: var(--tint);
@@ -228,7 +228,8 @@ html:has(.board-main:not([hidden])) .toast {
 .pin-list {
   overflow: auto;
   overscroll-behavior: contain;
-  max-height: 266px;
+  /* Keep the search field still while restoring and filtering projects. */
+  height: 266px;
   scrollbar-width: thin;
 }
 .pin-row {
@@ -331,5 +332,161 @@ html:has(.board-main:not([hidden])) .toast {
   .pin-search input {
     font-size: 16px;
     min-height: 38px;
+  }
+}
+
+#project-shortcuts-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  font-size: inherit;
+  padding: 0 6px;
+  margin-left: -6px;
+  border-radius: 6px;
+}
+#project-shortcuts-label:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+/* Reserve the shortcut strip's space, including its second line on narrow screens. */
+#project-shortcuts[aria-hidden='true'] {
+  visibility: hidden;
+  pointer-events: none;
+  opacity: 0;
+}
+@media (max-width: 760px) {
+  .recent-items {
+    min-height: 45px;
+  }
+}
+
+.recent-project .shortcut-open,
+.recent-project .shortcut-close {
+  display: inline-flex;
+  height: 100%;
+  justify-content: center;
+  align-items: center;
+  border-radius: 5px;
+  outline-offset: -1px;
+}
+.shortcut-open {
+  padding: 0 2px 0 9px;
+  gap: 7px;
+}
+.shortcut-close {
+  flex: none;
+  width: 24px;
+  color: var(--muted);
+  padding: 0 2px 0 0;
+}
+[data-pinned='true'] .shortcut-close {
+  color: color-mix(in srgb, currentColor 50%, var(--muted));
+}
+.shortcut-close svg {
+  padding: 2px;
+  box-sizing: content-box;
+  border-radius: 4px;
+}
+.shortcut-close:is(:hover, :focus-visible) svg {
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.shortcut-close:active svg {
+  background: color-mix(in srgb, var(--ink) 20%, transparent);
+}
+.recent-project:has(.shortcut-close:hover):not([data-pinned='true']) {
+  border-color: color-mix(in srgb, var(--muted) 32%, var(--line));
+  color: var(--ink);
+  background: var(--surface);
+}
+.pin-menu .shortcut-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 27px;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 12px;
+  padding: 0 3px 0 10px;
+}
+.reopen-project + .shortcut-section {
+  margin-top: 5px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+.reopen-project {
+  width: 100%;
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 6px;
+  gap: 9px;
+  font-weight: 500;
+  outline-offset: -2px;
+}
+.reopen-project > svg {
+  color: var(--muted);
+  flex-shrink: 0;
+}
+.reopen-project > :last-child,
+.restore-projects {
+  margin-left: auto;
+  color: var(--accent);
+  font-weight: 600;
+}
+.reopen-project:hover,
+.restore-projects:hover {
+  background: var(--hover);
+}
+.restore-projects {
+  border-radius: 5px;
+  padding: 5px 8px;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .shortcut-close {
+    width: 32px;
+  }
+  .shortcut-close svg {
+    width: 15px;
+    height: 15px;
+  }
+  #project-shortcuts-label {
+    min-height: 34px;
+  }
+  .reopen-project {
+    min-height: 42px;
+  }
+  .recent-project .shortcut-name {
+    max-width: min(230px, 40vw);
+  }
+}
+@container footer (max-width:350px) {
+  #project-shortcuts-label {
+    font-size: 12px;
+  }
+  .shortcut-prefix {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #project-shortcuts {
+    transition:
+      opacity 180ms ease-out,
+      transform 230ms cubic-bezier(0.2, 0.75, 0.25, 1),
+      visibility 0s;
+  }
+  #project-shortcuts[aria-hidden='true'] {
+    transform: translateX(-12px);
+    transition:
+      opacity 165ms ease-in,
+      transform 180ms ease-in,
+      visibility 0s 180ms;
+  }
+  .shortcut-close svg {
+    transition:
+      background 0.12s,
+      color 0.12s;
   }
 }
