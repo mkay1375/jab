@@ -20,23 +20,37 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
         vec![
             chat("cached", older),
             chat("previous-week", older - 1),
+            chat("done", older),
             chat("held", older),
             chat("custom", older),
             chat("current", today),
         ],
         &HashMap::new(),
     )?;
-    for (thread, column) in [("held", "later"), ("custom", "custom-review")] {
+    for (thread, column) in [
+        ("held", "later"),
+        ("custom", "custom-review"),
+        ("done", "resolved"),
+    ] {
         let mut task = b.find(&format!("demo-{thread}"))?;
         crate::columns::place(&mut task, column);
         b.store.put(&task)?;
     }
-    assert_eq!(b.visible()?.len(), 3);
+    // A cold start must include all saved active columns, even outside the first page.
+    drop(b);
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![p.clone()];
+    let visible = index(b.visible()?);
+    for thread in ["cached", "previous-week", "held", "custom", "current"] {
+        let task = b.find(&format!("demo-{thread}"))?;
+        assert!(visible.contains_key(text(&task["id"])));
+    }
+    assert_eq!(visible.len(), 5);
     b.load_more_history(None)?;
     assert_eq!(b.since(), older);
-    assert_eq!(b.visible()?.len(), 4);
+    assert_eq!(b.visible()?.len(), 6);
     let cached = b.find("demo-cached")?;
-    assert_eq!(b.task_column(&cached), "resolved");
+    assert_eq!(b.task_column(&cached), "open");
     assert!(cached["resolutionEvents"].is_null());
     let rows = vec![
         chat("new", older),
@@ -62,21 +76,41 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
     // Restoring that day must not write a second resolution to the card.
     b.days -= 1;
     assert!(b.since() > older);
+    assert!(index(b.visible()?).contains_key(text(&reopened["id"])));
     b.load_more_history(Some(&week_start.to_string()))?;
     assert_eq!(b.since(), older);
     assert_eq!(b.find("demo-new")?, reopened);
 
-    // Refill and expand farther back in one request. Only the previously
-    // unseen week should receive initial placement in Resolved.
+    // Expanding farther back should also preserve cached Open cards.
     b.days -= 1;
     b.load_more_history(Some(&(week_start - chrono::Days::new(7)).to_string()))?;
     assert_eq!(
         b.since(),
         Board::day_start(week_start - chrono::Days::new(7)) / 1000
     );
-    assert_eq!(b.task_column(&b.find("demo-previous-week")?), "resolved");
+    assert_eq!(b.task_column(&b.find("demo-previous-week")?), "open");
     b.merge(&p, rows, &index(b.visible()?))?;
     assert_eq!(b.task_column(&b.find("demo-new")?), "open");
+    Ok(())
+}
+
+#[test]
+fn older_tasks_follow_automatic_and_pull_resolution_settings() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let yesterday = b.since() - 1;
+    b.store
+        .put(&json!({"id":"auto","updatedAt":yesterday,"autoResolve":{"state":"resolved"}}))?;
+    b.store
+        .put(&json!({"id":"pr","updatedAt":yesterday,"pullState":"merged"}))?;
+    b.settings.resolve_pulls = true;
+    assert!(b.visible()?.is_empty());
+    b.settings.resolve_pulls = false;
+    let visible = b.visible()?;
+    assert_eq!(visible.len(), 1);
+    assert_eq!(visible[0]["id"], "pr");
+    b.load_more_history(None)?;
+    assert_eq!(b.visible()?.len(), 2);
     Ok(())
 }
 
@@ -544,7 +578,7 @@ fn columns_persist_and_move_hidden_tasks_atomically() -> Result<()> {
     });
     let change = |body| request(&engine, "columns", "", body);
     let initial = engine.lock().snapshot()?;
-    assert_eq!(initial["tasks"], json!([]));
+    assert_eq!(initial["tasks"].as_array().unwrap().len(), 2);
     let defaults = &initial["columns"];
     let mut columns = json!([defaults[2],defaults[1],defaults[0],
         {"id":"custom-review","name":"Review","color":"Amber"}]);
@@ -579,7 +613,8 @@ fn columns_persist_and_move_hidden_tasks_atomically() -> Result<()> {
     assert_eq!(assigned["tasks"][0]["columnId"], "custom-review");
     assert_eq!(assigned["tasks"][0]["later"], true);
     let done = request(&engine, "done", text(&first), json!({"done":true}))?;
-    assert_eq!(done["tasks"], json!([]));
+    assert_eq!(done["tasks"].as_array().unwrap().len(), 1);
+    assert_eq!(done["tasks"][0]["id"], second);
     assert!(engine.lock().find(text(&first))?.get("columnId").is_none());
     let mut assignments = json!([
         {"id":first,"from":"resolved","to":"custom-review"},
@@ -657,6 +692,8 @@ fn task_tags_bulk_save_rollback_and_merge_across_history() -> Result<()> {
     let profile = json!({"id":"demo","enabled":true,"name":"Demo"});
     let mut b = Board::new(Store::open(dir.path(), None)?)?;
     b.profiles = vec![profile.clone()];
+    // Import the older chat as resolved history so it remains outside the snapshot.
+    b.load_more_history(None)?;
     b.merge(
         &profile,
         vec![
@@ -1159,6 +1196,9 @@ fn task_creation_resolves_only_visible_unambiguous_sessions() -> Result<()> {
     let child = json!({"threadId":"child","updatedAt":at,"createdByTaskId":"untrusted"});
     let attached = json!({"threadId":"attached","updatedAt":at,"attachedParentId":"demo-creator"});
     b.merge(&p, vec![creator], &HashMap::new())?;
+    let mut archived = b.find("demo-creator")?;
+    crate::columns::place(&mut archived, "resolved");
+    b.store.put(&archived)?;
     b.merge(&other, vec![child.clone()], &HashMap::new())?;
     b.merge(&p, vec![child, attached], &HashMap::new())?;
     let parent_id = b.find("demo-creator")?["id"].clone();
