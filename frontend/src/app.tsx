@@ -291,7 +291,10 @@ function ProjectActions({
 }
 
 function useDay() {
-  const [day, setDay] = useState(() => localDay(Date.now()));
+  // A board update can deliver the next day's history window before the
+  // minute timer fires. Use the same current day for relative presets.
+  const day = localDay(Date.now());
+  const [, setDay] = useState(day);
   useEffect(() => {
     const update = () => setDay(localDay(Date.now()));
     const timer = setInterval(update, 60000);

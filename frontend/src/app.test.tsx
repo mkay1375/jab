@@ -280,6 +280,37 @@ it('cancels a wider preview without losing the applied date or loading history',
   expect(el<HTMLInputElement>('#today-only').checked).toBe(true);
 });
 
+it('restores a confirmed day once when the history window advances overnight', async () => {
+  const start = new Date(2026, 2, 8);
+  const next = new Date(2026, 2, 9);
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(+start);
+  data.board = { ...snapshot(), historySince: +start / 1000 };
+  await render();
+  await act(() => el('#status-trigger').click());
+  await act(() => el('#date-row').click());
+  await act(() => el('.day-grid [aria-current="date"]').click());
+  await act(() => el('#done-status').click());
+  expect(fetch).not.toHaveBeenCalled();
+
+  // An unconfirmed longer range must not be used by the automatic refill.
+  await act(() => el('#edit-dates').click());
+  await act(() => el('.preset-dates button:nth-child(4)').click());
+  clock.mockReturnValue(+next);
+  data.board = { ...data.board, historySince: +next / 1000 };
+  await render();
+  expect(fetch).not.toHaveBeenCalled();
+  vi.mocked(fetch).mockRejectedValueOnce(new Error('Offline'));
+  await act(() => el('#close-status').click());
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/history/more',
+    expect.objectContaining({ body: JSON.stringify({ since: '2026-03-08' }) }),
+  );
+  expect(el('.date-coverage').textContent).toContain('Retry');
+  data.board = { ...data.board, revision: 3 };
+  await render();
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+
 it('keeps task grouping stable during editing and applies live changes after editing ends', async () => {
   data.board = snapshot();
   await render();

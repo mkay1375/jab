@@ -187,7 +187,7 @@ The board title and Board/List switch share a row with **Display**, **Filters**,
 
 Use **Filters → Date** in Board or List. **Last activity** includes activity in attached chats. **Created** uses the chat’s creation date. **Resolved** finds currently resolved tasks with a known resolution date in the loaded chat history. Importing an old chat into Resolved does not count as resolving it today.
 
-Choose a preset, pick one day or select both ends of a range. Dates include both endpoints in your local time zone, up to 365 days back. Dots mark days with matching tasks already loaded. **Done** applies the date filter and loads any missing chat history back to the start date. Closing the panel or pressing Escape discards date edits.
+Choose a preset, pick one day or select both ends of a range. Dates include both endpoints in your local time zone, up to 365 days back. Dots mark days with matching tasks already loaded. **Done** applies the date filter and loads any missing chat history back to the start date. Closing the panel or pressing Escape discards date edits. If you leave a confirmed range open overnight, JAB restores the first day when the loaded history shifts forward, within the 365-day limit.
 
 You can keep working while older tasks load. If loading fails, use **Retry** to complete the results. An active date filter pauses **Hide older resolved chats** and hides Todo drafts. Click the date below the toolbar to edit it or its **×** to clear it and restore the previous setting.
 

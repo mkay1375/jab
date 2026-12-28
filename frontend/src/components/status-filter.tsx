@@ -587,7 +587,10 @@ export function StatusFilterChips({
     else
       (
         remaining?.[Math.min(pendingFocus.current, remaining.length - 1)] ||
-        root.current?.querySelector<HTMLButtonElement>('#reset-statuses')
+        root.current?.querySelector<HTMLButtonElement>(
+          '#reset-statuses:not([hidden])',
+        ) ||
+        root.current?.querySelector<HTMLButtonElement>('#edit-dates')
       )?.focus();
     pendingFocus.current = null;
   }, [selectionKey]);

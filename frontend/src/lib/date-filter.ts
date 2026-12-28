@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   dateLabel,
   dateRange,
@@ -15,7 +15,7 @@ export type DateFilter = ReturnType<typeof useDateFilter>;
 
 export function useDateFilter(
   today: number,
-  board: BoardSnapshot | undefined,
+  board: Pick<BoardSnapshot, 'historySince' | 'historyStatus'> | undefined,
   history: Pick<ReturnType<typeof useBoardHistory>, 'load' | 'busy'>,
 ) {
   const [page, show] = useState<Page | null>(null);
@@ -26,6 +26,20 @@ export function useDateFilter(
   const since = board ? localDay(board.historySince * 1000) : null;
   const missing = range && since !== null && range.start < since;
   const expired = range && range.start < today - 365;
+  // The native window slides at midnight. Refill a previously covered
+  // selection once when its first day drops out. A failed refill stays
+  // retryable, and editing a draft never extends the window.
+  const coveredSince = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (draft || !range || expired || since === null) return;
+    if (!missing) {
+      coveredSince.current = since;
+    } else if (coveredSince.current !== null && since > coveredSince.current) {
+      coveredSince.current = null;
+      void history.load(isoDay(range.start));
+    }
+  }, [draft, range, expired, since, missing, history.load]);
+
   const needsHistory =
     range && !expired && (missing || board?.historyStatus === 'failed');
   const status = !range
@@ -47,6 +61,7 @@ export function useDateFilter(
     show(null);
   }
   function reset() {
+    coveredSince.current = null;
     preview(null);
     setApplied(defaultDates);
   }
@@ -65,6 +80,7 @@ export function useDateFilter(
     label: dateLabel(value, today),
     canApply: !range || (!!board && !expired),
     confirm() {
+      coveredSince.current = null;
       setApplied(value);
       dismiss();
       retry();
