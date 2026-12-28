@@ -47,6 +47,12 @@ Reserve Playwright for critical workflows across layers and behavior that needs 
 ## Commit & Pull Request Guidelines
 Recent commits use short, imperative subjects such as “Add persistent On Hold lane and sort tasks by latest activity”; follow that style. PRs should explain the behavior change, relevant issue links, and validation performed. Include screenshots for visual changes and document any upgrade steps.
 
+### Batch merges
+
+JAB requires linear history on `main`. When using `merge-prs`, squash each original PR into the integration branch in order. For the final integration PR into `main`, override the skill’s merge-commit requirement and use `gh pr merge <batch> --rebase --match-head-commit <reviewed-head>`. Keep the combined review, CI, approval and target checks.
+
+GitHub rewrites commit IDs during rebase. In place of the two-parent and original SHA ancestry checks, fetch `main` and verify the range from the pinned base through the reported merge result is linear and reachable from `main`. Match every reviewed commit in order, including integration fixes, by comparing commit counts and each corresponding Git tree. Record the old and new SHAs and confirm the final tree matches the reviewed head. Stop before cleanup or release on any mismatch.
+
 ## Configuration & Agent Instructions
 Keep tokens, chat data, and local configuration out of commits. Preserve localhost binding and private runtime-state permissions. Read `RTK.md` in this directory if it exists and follow its instructions.
 
