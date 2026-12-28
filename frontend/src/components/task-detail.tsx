@@ -358,9 +358,7 @@ function TaskDetailContent({
             <strong>{status.label}</strong>
             {/Waiting/.test(status.label)
               ? 'Open the chat in Codex to respond and continue this task.'
-              : task.githubError ||
-                task.match ||
-                'Review this task before continuing.'}
+              : task.githubError || 'Review this task before continuing.'}
           </div>
         )}
         <AutoResolvePanel

@@ -31,9 +31,9 @@ export function taskStatus(task) {
   if (merged && !task.reopened && task.resolvePulls !== false) return mergedStatus;
   if (/in progress|Codex running/.test(task.codexStatus || '')) return { kind: 'progress', label: 'Codex running', icon: 'clock' };
   if (/Waiting for (approval|input)/.test(task.codexStatus || '')) return { kind: 'warning', label: task.codexStatus, icon: 'clock', attention: true };
-  let warning = task.githubError ? 'GitHub check failed'
+  const warning = task.githubError ? 'GitHub check failed'
     : task.pullState === 'closed' ? 'PR closed without merging'
-    : task.match || (/failed|interrupted|error/.test(task.codexStatus || '') && task.codexStatus);
+    : /failed|interrupted|error/.test(task.codexStatus || '') && task.codexStatus;
   if (warning) return { kind: 'warning', label: warning, icon: 'attention', attention: true };
   if (task.pullState === 'open') return { kind: 'open', label: 'PR open', icon: 'pr' };
   if (merged) return mergedStatus;
