@@ -500,8 +500,11 @@ impl Board {
                 .filter(|_| read_chat)
                 .map(str::to_owned);
             if settings.context && thread.is_some() {
-                if source["socket"].is_string() || task["briefingHistoryComplete"] == true {
+                if source["socket"].is_string() {
                     item["expectedRequests"] = task["userMessageCount"].clone();
+                } else if let Some(count) = task["briefingReplyCount"].as_u64() {
+                    item["expectedRequests"] = task["userMessageCount"].clone();
+                    item["expectedReplies"] = json!(count);
                 }
                 if task["turn"]["completedAt"].is_number() {
                     item["expectedTurn"] = task["turn"]["id"].clone();
@@ -644,12 +647,10 @@ fn project_context(
                         latest.clone_from(&original);
                     }
                 }
-                "Codex" if reply_count < 2 => {
+                "Codex" => {
                     reply_count += 1;
-                    if let Some(reply) = excerpt(body) {
-                        if !replies.contains(&reply) {
-                            replies.push(reply);
-                        }
+                    if reply_count <= 2 {
+                        replies.push(excerpt(body));
                     }
                 }
                 _ => {}
@@ -676,6 +677,17 @@ fn project_context(
     {
         return false;
     }
+    // The final item ID can independently establish the most recent reply.
+    // Require a matching rollout count before trusting the preceding one.
+    // Keep redacted slots until after applying the limit.
+    let matched = item["expectedReplies"]
+        .as_u64()
+        .is_none_or(|n| complete && n == reply_count);
+    if !matched {
+        replies.truncate(1);
+    }
+    let mut replies: Vec<_> = replies.into_iter().flatten().collect();
+    replies.dedup();
     let available = latest.is_some() || (complete && original.is_some()) || !replies.is_empty();
     if complete && original.is_some() {
         item["original"] = json!(original);
@@ -685,7 +697,7 @@ fn project_context(
     }
     replies.reverse();
     item["replies"] = json!(replies);
-    complete && available
+    complete && available && matched
 }
 
 impl BriefingInput {
@@ -1225,7 +1237,7 @@ mod tests {
         let sample = json!({
             "id":"a","instanceId":"work","threadId":"thread","updatedAt":now()/1000,
             "project":"Example","codexStatus":"Codex running","note":"not granted","userMessageCount":2,
-            "briefingHistoryComplete":true,
+            "briefingReplyCount":52,
             "codexGenerated":true,"autoResolve":{"state":"resolved"}
         });
         b.store.put(&sample)?;
@@ -1250,7 +1262,7 @@ mod tests {
         let stale = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         assert_eq!(stale["tasks"][0]["running"], false);
         let mut incomplete = sample.clone();
-        incomplete["briefingHistoryComplete"] = json!(false);
+        incomplete["briefingReplyCount"] = Value::Null;
         b.store.put(&incomplete)?;
         let partial = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
         assert!(partial["tasks"][0]["original"].is_null());
@@ -1299,6 +1311,10 @@ mod tests {
             verified["tasks"][0]["replies"],
             json!(["Attempt 52", "گ".repeat(600)])
         );
+        history.execute("DELETE FROM thread_items WHERE item_id=52", [])?;
+        let partial = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        assert_eq!(partial["tasks"][0]["replies"], json!(["گ".repeat(600)]));
+        assert!(text(&partial["warning"]).contains("Some chat excerpts were unavailable"));
         let mut held = sample.clone();
         place(&mut held, "later");
         b.store.put(&held)?;

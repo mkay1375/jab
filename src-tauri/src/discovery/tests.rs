@@ -27,6 +27,7 @@ fn reads_live_wal_and_exclusive_pages() -> Result<()> {
     let tasks = discover(&profile, 2, &[])?.0;
     assert_eq!(tasks.len(), 1);
     assert_eq!(tasks[0]["turn"]["completedAt"], 20000);
+    assert!(tasks[0]["briefingReplyCount"].is_null());
     assert_eq!(tasks[0]["repo"]["name"], "widget");
     assert_eq!(tasks[0]["pullSuggestions"], json!([parse_pull(URL)]));
     assert!(tasks[0]["pull"].is_null());
@@ -276,6 +277,23 @@ fn old_handoffs_use_exact_ids_without_widening_discovery() -> Result<()> {
     assert_eq!(tasks[0]["threadId"], "monday");
     assert_eq!(tasks[1]["threadId"], "friday");
     assert_eq!(tasks[1]["userMessageCount"], 1);
+    assert!(tasks[1]["briefingReplyCount"].is_null());
+    let rollout = tmp.path().join("friday.jsonl");
+    fs::write(
+        &rollout,
+        concat!(
+        "{\"type\":\"session_meta\",\"payload\":{\"id\":\"friday\"}}\n",
+        "{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\"}}\n",
+        "{\"type\":\"response_item\",\"payload\":{\"type\":\"message\",\"role\":\"assistant\"}}\n",
+    ),
+    )?;
+    state.execute_batch("ALTER TABLE threads ADD COLUMN rollout_path TEXT")?;
+    state.execute(
+        "UPDATE threads SET rollout_path=?1 WHERE id='friday'",
+        [rollout.to_str().unwrap()],
+    )?;
+    let (tasks, _) = discover(&profile, 300000, &outstanding)?;
+    assert_eq!(tasks[1]["briefingReplyCount"], 1);
 
     // Keep live socket activity for a thread that is already in the window.
     let live = json!({"threadId":"monday","codexStatus":"Codex running"});

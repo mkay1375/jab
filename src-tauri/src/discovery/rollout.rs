@@ -9,6 +9,7 @@ use std::{
 #[derive(Default, Clone)]
 pub(super) struct Scan {
     pub count: u64,
+    pub replies: u64,
     // A best-effort scan is fine for display, but cannot prove emptiness.
     pub incomplete: bool,
     pub has_content: bool,
@@ -56,6 +57,12 @@ impl Parser {
         );
         let call = s(&item["call_id"]);
         let name = s(&item["name"]);
+        if event["type"] == "response_item"
+            && item["type"] == "message"
+            && item["role"] == "assistant"
+        {
+            self.result.replies += 1;
+        }
         match (s(&event["type"]), s(&item["type"])) {
             ("event_msg", "task_started") => {
                 self.result.status = "inProgress".into();

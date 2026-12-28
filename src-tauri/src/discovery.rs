@@ -589,13 +589,15 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         let mut unverified = !activity.status.is_empty() || activity.turn_id.is_some();
         // A best-effort count is useful on the board, but it does not
         // establish which requests may be shared as the first and latest.
-        let mut history_complete = activity.count.is_some();
+        let mut briefing_replies = None;
         if let Some(path) = field("rollout_path") {
-            history_complete = false;
             if let Some(scan) = rollout::scan(Path::new(s(&profile["home"])), Path::new(&path)) {
-                history_complete = !scan.incomplete
+                if !scan.incomplete
                     && scan.session_id.as_deref() == Some(id.as_str())
-                    && activity.count == Some(scan.count);
+                    && activity.count == Some(scan.count)
+                {
+                    briefing_replies = Some(scan.replies);
+                }
                 unverified |= scan.incomplete
                     || scan.has_content
                     || scan.session_id.as_deref() != Some(id.as_str());
@@ -634,7 +636,7 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
  "repo":github::remote_repo(&json!(field("git_origin_url")),&origin),"branch":field("git_branch"),
  "createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?,
  "codexStatus":label(&activity.status),"turn":activity.turn,"userMessageCount":activity.count,
- "briefingHistoryComplete":history_complete});
+ "briefingReplyCount":briefing_replies});
         if matches!(scope, Scope::Exact(_)) {
             unverified |= row.get::<_, bool>("has_user_event").unwrap_or(false);
             if let Some(db) = &history_db {
