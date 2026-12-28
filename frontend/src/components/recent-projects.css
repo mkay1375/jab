@@ -1,0 +1,335 @@
+html:has(.board-main:not([hidden])) {
+  --footer-clearance: 60px;
+  scroll-padding-bottom: var(--footer-clearance);
+}
+/* Revealing a shortcut or moving a pin should only scroll its own list. */
+html:has(.board-footer:focus-within, .pin-menu) {
+  scroll-padding-bottom: 0;
+}
+.main.board-main {
+  padding-bottom: 0;
+}
+.board-footer {
+  position: sticky;
+  bottom: 0;
+  z-index: 6;
+  flex-shrink: 0;
+  padding: 6px 0;
+  background: var(--bg);
+  box-shadow:
+    -5px 0 var(--bg),
+    5px 0 var(--bg);
+  container: footer / inline-size;
+  flex-wrap: wrap;
+  gap: 0 20px;
+}
+#project-shortcuts-label,
+#load-more {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.footer-projects {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+  flex: 1 1 0;
+}
+.recent-scroll {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  flex: 1;
+  min-width: 0;
+  scrollbar-width: none;
+  scroll-padding-inline: 10px;
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 10px,
+    black calc(100% - 10px),
+    transparent
+  );
+}
+.recent-scroll::-webkit-scrollbar {
+  display: none;
+}
+.recent-items {
+  display: flex;
+  align-items: center;
+  width: max-content;
+  min-height: 39px;
+  gap: 7px;
+  padding: 5px 6px;
+  margin: auto;
+}
+.recent-project {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 29px;
+  border-radius: 6px;
+  border: 1px solid var(--line);
+  padding: 0 10px;
+  background: var(--surface);
+  color: var(--ink);
+  white-space: nowrap;
+  font-weight: 500;
+  font-size: 12px;
+}
+.recent-project .project-mark {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+.recent-project[data-pinned='true'] {
+  color: var(--accent);
+  background: var(--tint);
+  font-weight: 600;
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line));
+}
+.recent-project[data-pinned='true'] + .recent-project[data-pinned='false'] {
+  position: relative;
+  margin-left: 12px;
+}
+.recent-project[data-pinned='true']
+  + .recent-project[data-pinned='false']::before {
+  content: '';
+  position: absolute;
+  inset: 4px auto 4px -11px;
+  width: 1px;
+  background: var(--line);
+}
+.recent-project:hover,
+.recent-project:focus-visible {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--line));
+  color: var(--accent);
+  background: var(--tint);
+}
+
+.recent-project:active {
+  background: var(--hover);
+}
+html:has(.board-main:not([hidden])) .toast {
+  bottom: calc(var(--footer-clearance) + 10px);
+}
+@media (max-width: 760px) {
+  .recent-project {
+    height: 35px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 1090px) {
+  html:has(.board-main:not([hidden])) {
+    --footer-clearance: 95px;
+  }
+}
+@container footer (max-width:640px) {
+  .footer-projects {
+    flex: 1 1 100%;
+    order: 1;
+  }
+}
+@container footer (max-width:325px) {
+  #load-more,
+  #project-shortcuts-label {
+    font-size: 11px;
+  }
+  #load-more {
+    margin-left: auto;
+  }
+}
+#project-shortcuts-label {
+  font-weight: 500;
+}
+.footer-projects .project-more {
+  flex: none;
+  width: 30px;
+  height: 29px;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+.project-more svg {
+  stroke-width: 2;
+}
+.project-more:hover,
+.project-more[aria-expanded='true'] {
+  background: var(--tint);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 25%, var(--line));
+}
+.shortcut-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.recent-project .shortcut-name {
+  max-width: min(230px, 45vw);
+}
+.pin-menu {
+  width: min(304px, calc(100vw - 32px));
+  max-height: min(var(--available-height), calc(100dvh - 92px));
+  display: flex;
+  flex-direction: column;
+  padding: 7px;
+  font-size: 13px;
+}
+.pin-heading,
+.pin-search,
+.pin-choice,
+.pin-box {
+  display: flex;
+  align-items: center;
+}
+.pin-heading {
+  justify-content: space-between;
+  margin: 2px 2px 7px 8px;
+}
+.pin-heading h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.25px;
+}
+.pin-done {
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13px;
+  border-radius: 5px;
+  padding: 5px 7px;
+}
+.pin-done:hover {
+  background: var(--tint);
+}
+.pin-search {
+  margin: 0 6px 7px;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  padding: 0 9px;
+  gap: 7px;
+}
+.pin-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--tint);
+}
+.pin-search input {
+  font-size: 13px;
+  padding: 0;
+  min-height: 32px;
+  width: 100%;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--ink);
+}
+.pin-list {
+  overflow: auto;
+  overscroll-behavior: contain;
+  max-height: 266px;
+  scrollbar-width: thin;
+}
+.pin-row {
+  position: relative;
+  display: flex;
+  align-items: stretch;
+  border-radius: 6px;
+}
+.pin-grip {
+  flex: none;
+  padding: 0 4px;
+  display: grid;
+  place-items: center;
+  cursor: grab;
+  color: var(--muted);
+  touch-action: none;
+  border-radius: 6px;
+}
+.pin-grip:hover,
+.pin-grip:focus-visible {
+  color: var(--accent);
+  background: var(--tint);
+  outline-offset: -2px;
+}
+.pin-grip[data-dragging='true'] {
+  background: var(--accent);
+  color: var(--accent-ink);
+  z-index: 1;
+  cursor: grabbing;
+}
+.pin-drop {
+  position: absolute;
+  inset-inline: 0;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.pin-grip + .pin-choice {
+  padding-left: 3px;
+}
+.pin-choice {
+  flex: 1;
+  min-width: 0;
+  padding: 0 10px;
+  min-height: 38px;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  border-radius: 6px;
+}
+.pin-choice .project-mark {
+  width: 8px;
+  height: 8px;
+}
+.pin-choice:is(:hover, :focus-visible) {
+  background: var(--hover);
+}
+.pin-choice:focus-visible {
+  outline-offset: -2px;
+}
+.pin-box {
+  flex: none;
+  justify-content: center;
+  height: 16px;
+  width: 16px;
+  margin-left: auto;
+  border: 1px solid color-mix(in srgb, var(--muted) 55%, var(--line));
+  border-radius: 4px;
+}
+.pin-choice[aria-checked='true'] .pin-box {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+.pin-message {
+  padding: 12px;
+  margin: 0;
+  color: var(--muted);
+  text-align: center;
+  font-size: 13px;
+}
+@media (max-width: 760px) {
+  .footer-projects .project-more {
+    width: 35px;
+    height: 35px;
+  }
+  .pin-menu {
+    margin-bottom: 27px;
+  }
+  .pin-grip {
+    padding-inline: 9px;
+  }
+  .pin-choice {
+    min-height: 42px;
+  }
+  .pin-list {
+    max-height: 252px;
+  }
+  .pin-search input {
+    font-size: 16px;
+    min-height: 38px;
+  }
+}

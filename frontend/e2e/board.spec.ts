@@ -269,13 +269,15 @@ test('shows pending moves, rejects duplicate actions, and supports undo', async 
   ).toHaveLength(2);
 });
 
-test('fills the window on short boards and keeps history below long boards', async ({
+test('keeps the footer in view on both long and short boards', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 640 });
   await openBoard(page);
   const history = page.getByRole('button', { name: 'Load previous 7 days' });
-  await expect(history).not.toBeInViewport();
+  await expect(history).toBeInViewport({ ratio: 1 });
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  await expect(history).toBeInViewport({ ratio: 1 });
 
   await page.locator('#search').fill('keyboard');
   await expect(history).toBeInViewport({ ratio: 1 });
@@ -333,6 +335,87 @@ test('loads task date history on Done and keeps the selected range in List', asy
   expect(history).toEqual([
     ['POST', { since: start.toLocaleDateString('sv-SE') }],
   ]);
+});
+
+test('reorders pinned projects in the shared menu and restores shortcuts after reload', async ({
+  page,
+  request,
+}) => {
+  const names = [
+    'Atlas',
+    'Design Kit',
+    'Workbench',
+    'Portal',
+    'Studio',
+    'Library',
+    'Mobile',
+    'Gateway',
+    'Sandbox',
+  ];
+  await page.route('**/api/projects?*', (route) =>
+    route.fulfill({
+      json: names.map((name, index) => ({
+        name,
+        path: '/workspace/' + index,
+        projectOpenUrl: 'codex://project/' + index,
+        lastUsed: names.length - index - 1,
+      })),
+    }),
+  );
+  await page.setViewportSize({ width: 390, height: 760 });
+  await openBoard(page);
+  const footer = page.locator('.board-footer');
+  const more = footer.getByRole('button', { name: 'Manage pinned projects' });
+  const pins = footer.locator('[data-pinned=true]');
+  const row = footer.locator('.recent-scroll');
+  const menu = page.getByRole('dialog', { name: 'Pin projects' });
+  const search = menu.getByRole('textbox');
+  await expect(row.locator('button')).toHaveText(names.slice(0, -1));
+  await row.hover();
+  await page.mouse.wheel(0, 300);
+  await expect
+    .poll(() => row.evaluate((el) => el.scrollLeft))
+    .toBeGreaterThan(0);
+  await expect(more).toBeInViewport({ ratio: 1 });
+
+  await more.click();
+  await expect(search).toBeFocused();
+  await search.fill('sand');
+  await search.press('Enter');
+  await search.clear();
+  await menu.getByRole('checkbox', { name: 'Design Kit' }).click();
+  await menu.getByRole('checkbox', { name: 'Workbench' }).click();
+  await expect(pins).toHaveText(['Sandbox', 'Design Kit', 'Workbench']);
+
+  const grip = (name: string) =>
+    menu.getByRole('button', { name: 'Reorder ' + name });
+  await grip('Workbench').dragTo(grip('Sandbox'));
+  await expect(pins).toHaveText(['Workbench', 'Sandbox', 'Design Kit']);
+  await grip('Design Kit').press('ArrowUp');
+  await expect(grip('Design Kit')).toBeFocused();
+  await expect(pins).toHaveText(['Workbench', 'Design Kit', 'Sandbox']);
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await expect
+    .poll(async () => {
+      const preferences = await (
+        await request.get(fixtureUrl + '/api/preferences')
+      ).json();
+      return JSON.parse(preferences['jab-pinned-projects'] ?? '[]');
+    })
+    .toEqual([2, 1, 8].map((i) => ['demo', 'local', '/workspace/' + i]));
+
+  await page.reload();
+  await expect(pins).toHaveText(['Workbench', 'Design Kit', 'Sandbox']);
+  await expect(row.locator('button')).toHaveCount(names.length);
+  const launch = page.waitForRequest('**/api/open-codex');
+  await pins.first().click();
+  expect((await launch).postDataJSON()).toEqual({ url: 'codex://project/2' });
+  await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
+  await more.click();
+  await menu.getByRole('checkbox', { name: 'Sandbox' }).click();
+  await menu.getByRole('button', { name: 'Done' }).click();
+  await expect(row).not.toContainText('Sandbox');
 });
 
 test('persists column layout and width on the server', async ({ page }) => {

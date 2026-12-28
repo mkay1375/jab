@@ -135,6 +135,12 @@ Select **All projects** at the top of the project list to clear the project sele
 
 ![All projects in the expanded sidebar](images/all-projects.png)
 
+The **Recent / Pinned Projects** row stays at the bottom of Board and List. Scroll sideways and click a project to start a new Codex chat without changing your board filters. Projects without a Codex link open in their environment’s terminal.
+
+Use **…** at the end of the row to search saved projects and check or uncheck them. Drag the handles beside checked projects to change their order, or focus a handle and press Up or Down. JAB saves your pins and their order on this board across restarts. Unpinned projects with chat activity follow in most recently used order.
+
+![Project shortcuts and the menu for pinning and reordering projects](images/recent-projects.png)
+
 In Board or List, use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Both this search and New Todo list existing folders from live Codex projects, the instance’s local project database, saved projects and saved workspaces. Chat history only affects ordering. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Both dialogs reload projects on open. Use **Refresh** to reload while the dialog is open. If an instance is unavailable, available projects remain searchable.
 
 [View project search results ordered by recent activity](images/project-finder.png).

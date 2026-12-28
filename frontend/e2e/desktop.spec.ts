@@ -56,6 +56,8 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
               return 1;
             case 'plugin:event|unlisten':
               return;
+            case 'projects':
+              return [];
             case 'save_preferences':
               return {};
             case 'column_layout':
