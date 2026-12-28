@@ -78,6 +78,7 @@ export interface Task {
   updatedAt?: number;
   todoLinkedAt?: number;
   statusChangedAt?: number;
+  resolvedAt?: number | null;
   project?: string;
   cwd?: string | null;
   projectFolder?: string | null;
@@ -173,6 +174,7 @@ export interface BoardSnapshot {
   revision?: number;
   serverNow: number;
   historySince: number;
+  historyStatus?: 'loading' | 'failed' | null;
   hasMore: boolean;
   loadedDays: number;
   lastSync: string | null;

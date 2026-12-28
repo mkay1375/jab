@@ -31,7 +31,7 @@ import {
   projectTarget,
 } from '../../public/board-model.js';
 import { useBoard } from './lib/board-query.ts';
-import { post, request } from './lib/api.ts';
+import { useBoardHistory } from './lib/board-history.ts';
 import { usePreferences } from './lib/preferences.ts';
 import { useTaskActions, type Notify } from './lib/task-actions.ts';
 import {
@@ -344,9 +344,7 @@ export function BoardApp() {
     setBriefing(show);
   }
   const [finderOpen, setFinderOpen] = useState(false);
-  const [historyBusy, setHistoryBusy] = useState(false);
-  const [historyError, setHistoryError] = useState('');
-  const historyPending = useRef(false);
+  const history = useBoardHistory(board, applyBoard, () => setToday(false));
   const [dragging, setDragging] = useState(false);
   const [editingCount, setEditingCount] = useState(0);
   const editingKeys = useRef(new Set<string>());
@@ -755,24 +753,6 @@ export function BoardApp() {
       document.removeEventListener('keydown', escape);
     };
   }, []);
-  async function loadHistory() {
-    if (historyPending.current) return;
-    historyPending.current = true;
-    setHistoryBusy(true);
-    try {
-      await request('/api/history/more', post());
-      setToday(false);
-      await load();
-      setHistoryError('');
-    } catch (error) {
-      setHistoryError(
-        error instanceof Error ? error.message : 'Could not load older chats.',
-      );
-    } finally {
-      historyPending.current = false;
-      setHistoryBusy(false);
-    }
-  }
   const renderCard = (entry: TaskEntry) => (
     <TaskCard
       key={entryKey(entry)}
@@ -888,7 +868,7 @@ export function BoardApp() {
     : navigation.open
       ? 'Collapse sidebar'
       : 'Expand sidebar';
-  const error = preferenceError || actions.error || historyError;
+  const error = preferenceError || actions.error || history.error;
   const issues = Object.values(board?.sources || {})
     .filter(Boolean)
     .join(' ');
@@ -1699,14 +1679,14 @@ export function BoardApp() {
                 className="history-btn"
                 id="load-more"
                 hidden={!board?.hasMore}
-                disabled={historyBusy}
-                aria-busy={historyBusy || undefined}
+                disabled={history.busy}
+                aria-busy={history.busy || undefined}
                 onClick={() => {
                   drag.cancel();
-                  void loadHistory();
+                  void history.load();
                 }}
               >
-                {historyBusy ? (
+                {history.busy ? (
                   'Loading…'
                 ) : (
                   <>
