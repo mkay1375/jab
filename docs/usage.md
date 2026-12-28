@@ -92,6 +92,20 @@ Existing reports remain readable without a migration. The latest matching legacy
 
 [Desktop briefing](images/daily-briefing.png) · [Narrow dark view](images/briefing-mobile.png) · [Briefing settings](images/briefing-settings.png)
 
+## Following tasks in Graph
+
+Select **Graph** beside **Board** and **List**, or use **Show in graph** on a task or in its details. The first column shows a project, the second shows its tasks, and the third shows work created by the selected task. A project label on a child shows where that work landed.
+
+![A project and the tasks created by a selected task](images/task-graph-light.png)
+
+- Select a task with a branch count to follow it. Return using the path above the graph or **Alt + ←**. The arrows beside each heading page through larger groups. Open the panel icon on a task to inspect its details or follow its creator.
+- Search with **/**. In Graph, **⌘K / Ctrl+K** jumps to a project in the loaded board. Search results include their ancestors for context. Clear **Linked only** to show standalone tasks. Graph includes older resolved tasks by default.
+- Drag to pan, scroll with two fingers, or use the arrow keys. Zoom at the pointer with the wheel or pinch. Press **0** to fit, **1** for 100%, **F** to center the selection, or **M** for the draggable overview map on wider screens. Press **?** for shortcuts and wheel preferences. **Esc** exits full screen.
+
+JAB connects two loaded tasks when Codex records a successful `create_thread` result for the same instance and environment. Attached chats, forks and subagents alone don’t establish creation links. Missing history can leave tasks unlinked. Try **Load previous 7 days** or enable **Board settings → General → Show Codex-generated chats** to include automated work.
+
+[Follow a nested branch in dark mode](images/task-graph-dark.png) · [See the narrow layout](images/task-graph-phone.png)
+
 ## Opening chats and projects
 
 On macOS and supported Windows instances, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **General → Card and list clicks** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
@@ -115,7 +129,7 @@ Select **All projects** at the top of the project list to clear the project sele
 
 ![All projects in the expanded sidebar](images/all-projects.png)
 
-Use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Both this search and New Todo list existing folders from live Codex projects, the instance’s local project database, saved projects and saved workspaces. Chat history only affects ordering. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Both dialogs reload projects on open. Use **Refresh** to reload while the dialog is open. If an instance is unavailable, available projects remain searchable.
+In Board or List, use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Both this search and New Todo list existing folders from live Codex projects, the instance’s local project database, saved projects and saved workspaces. Chat history only affects ordering. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Both dialogs reload projects on open. Use **Refresh** to reload while the dialog is open. If an instance is unavailable, available projects remain searchable.
 
 [View project search results ordered by recent activity](images/project-finder.png).
 
