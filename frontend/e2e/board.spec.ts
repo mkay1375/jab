@@ -1283,6 +1283,10 @@ test('windows long columns while retaining an active editor and drag across scro
   await expect(title).toBeHidden();
   await lane.locator('.column-toggle').click();
   await expect(title).toHaveValue('Unsaved new title');
+  await page.getByRole('button', { name: 'Daily briefing' }).click();
+  await expect(lane).toBeHidden();
+  await page.getByRole('button', { name: 'Task board' }).click();
+  await expect(title).toHaveValue('Unsaved new title');
   await title.press('Escape');
   await first.locator('.card-drag-handle').press('Enter');
   await expect(first).toHaveClass(/card-is-dragging/);

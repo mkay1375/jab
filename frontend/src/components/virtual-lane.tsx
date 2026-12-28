@@ -10,11 +10,11 @@ export interface LaneRow {
 export function VirtualLane({
   rows,
   pinned,
-  collapsed,
+  hidden,
 }: {
   rows: LaneRow[];
   pinned: ReadonlySet<string>;
-  collapsed: boolean;
+  hidden: boolean;
 }) {
   const root = useRef<HTMLLIElement>(null);
   const [focused, setFocused] = useState<string>();
@@ -26,7 +26,7 @@ export function VirtualLane({
   }, [rows, pinned, focused]);
   const virtual = useVirtualizer({
     // A hidden column measures zero. Keep pinned editors mounted until it reopens.
-    useCachedMeasurements: collapsed,
+    useCachedMeasurements: hidden,
     count: rows.length,
     getItemKey: useCallback((index: number) => rows[index].key, [rows]),
     estimateSize: (index) => rows[index].estimate,
