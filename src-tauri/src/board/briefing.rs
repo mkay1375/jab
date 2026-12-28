@@ -6,10 +6,13 @@ use std::{
     cmp::Reverse,
     collections::hash_map::DefaultHasher,
     hash::{Hash, Hasher},
+    sync::LazyLock,
 };
 
 const MAX_NOTES: usize = 60;
 const MAX_CHATS: usize = 12;
+const MAX_PROJECT_CHATS: usize = 160;
+const MAX_PAGES: usize = 6;
 
 impl Board {
     pub(super) fn record_resolution(&self, old: &Value, task: &mut Value, at: i64) {
@@ -45,6 +48,7 @@ pub(crate) fn source_key(profile: &Value) -> Option<Value> {
 pub(crate) struct BriefingInput {
     snapshot: Value,
     chats: Vec<(usize, Value, String)>,
+    context: bool,
     warnings: Vec<String>,
 }
 
@@ -281,8 +285,17 @@ fn period_item(
     } else {
         &task["title"]
     };
+    // Board placement and the underlying turn can differ, especially for
+    // auto-resolved generated tasks. A past report has no live running tasks.
+    let running = !newer
+        && !window.historical
+        && matches!(
+            text(&task["codexStatus"]),
+            "Codex running" | "Last recorded turn is in progress"
+        );
     let mut item = json!({
         "id":task["id"], "title":clipped(title,240), "state":status,
+        "lane":if newer { "unknown" } else { lane }, "running":running,
         "done":resolved && !activity_only,"changed":changed,"held":!newer && lane!="open" && !resolved,
         "at":at, "updatedAt":updated, "mergedAt":merged,"events":recent_events,
         "reopened":reopened, "requestNew":request_new, "requestAt":request_at,
@@ -418,18 +431,20 @@ impl Board {
                 changed,
                 item["updatedAt"].as_i64(),
             ));
-            let context =
-                !window.historical && (changed || window.earlier && item["held"] == false);
+            let context = !window.historical
+                && item["lane"] != "unknown"
+                && (changed || window.earlier && item["held"] == false);
             let note = (context && settings.notes && task["note"].is_string())
                 .then(|| clipped(&task["note"], 600));
+            let read_chat = if settings.context {
+                matches!(lane, "open" | "resolved")
+                    && (changed || attention == 2 || item["running"] == true)
+            } else {
+                settings.chats && lane == "open" && item["state"] != "Activity recorded"
+            };
             let thread = task["threadId"]
                 .as_str()
-                .filter(|_| {
-                    context
-                        && settings.chats
-                        && lane == "open"
-                        && item["state"] != "Activity recorded"
-                })
+                .filter(|_| context && read_chat)
                 .map(str::to_owned);
             rows.push((priority, item, source, thread, note));
         }
@@ -451,12 +466,17 @@ impl Board {
         // Keep every project eligible. Limit only the richer, optional context.
         let mut tasks = vec![];
         let mut chats = vec![];
+        let chat_limit = if settings.context {
+            MAX_PROJECT_CHATS
+        } else {
+            MAX_CHATS
+        };
         let mut chat_count = 0;
         let mut note_count = 0;
         for (_, mut item, source, thread, note) in rows {
             if let Some(thread) = thread {
                 chat_count += 1;
-                if chats.len() < MAX_CHATS {
+                if chats.len() < chat_limit {
                     chats.push((tasks.len(), source.clone(), thread));
                 }
             }
@@ -468,8 +488,13 @@ impl Board {
             }
             tasks.push(item);
         }
-        if chat_count > MAX_CHATS {
-            warnings.push(format!("Chat context limited to {MAX_CHATS} open tasks."));
+        if chat_count > chat_limit {
+            let scope = if settings.context {
+                "tasks"
+            } else {
+                "open tasks"
+            };
+            warnings.push(format!("Chat context limited to {chat_limit} {scope}."));
         }
         if note_count > MAX_NOTES {
             warnings.push(format!("Notes limited to {MAX_NOTES} tasks."));
@@ -478,8 +503,102 @@ impl Board {
             snapshot: json!({"from":window.from,"asOf":window.to,"tasks":tasks,"states":states}),
             warnings,
             chats,
+            context: settings.context,
         })
     }
+}
+
+// Trim attachment boilerplate before clipping. Remove common local paths,
+// links and credential forms from project excerpts before sending to Codex.
+fn excerpt(message: &str) -> Option<String> {
+    static PRIVATE: LazyLock<regex::Regex> = LazyLock::new(|| {
+        regex::Regex::new(
+            r#"(?ix)
+            (?:https?|file|codex|plugin)://[^\s)]+
+          | (?:~?/|[a-z]:\\|\\\\)[^\s/\\]+[/\\][^\s)]*
+          | [\w.+-]+@[\w.-]+\.\w+
+          | \b(?:sk-|gh[pousr]_|github_pat_)[a-z0-9_-]+
+          | \b[a-z0-9_-]{36,}\b
+          | \b(?:bearer\s+|[\w-]*(?:api[_-]?key|token|password|secret)["']?\s*[:=]\s*).*
+        "#,
+        )
+        .unwrap()
+    });
+    let message = message.rsplit("## My request:").next()?.trim();
+    if message.is_empty()
+        || message == "Attachment"
+        || [
+            "# Files mentioned by the user:",
+            "::browser-complete",
+            "<environment_context>",
+            "<send_user_message",
+            "-----BEGIN ",
+        ]
+        .iter()
+        .any(|prefix| message.starts_with(prefix))
+    {
+        return None;
+    }
+    let prefix = &message[..message.floor_char_boundary(message.len().min(8192))];
+    Some(PRIVATE.replace_all(prefix, "…").chars().take(600).collect())
+}
+
+// Read newest pages first. A truncated conversation can supply recent
+// evidence, but its oldest visible request is not necessarily the original.
+fn project_context(
+    item: &mut Value,
+    deadline: Instant,
+    mut read: impl FnMut(Option<&str>) -> Result<Value>,
+) -> bool {
+    let mut cursor = None;
+    let mut latest = None;
+    let mut original = None;
+    let mut replies = Vec::new();
+    let mut complete = false;
+    for _ in 0..MAX_PAGES {
+        if Instant::now() >= deadline {
+            break;
+        }
+        let Ok(page) = read(cursor.as_deref()) else {
+            break;
+        };
+        for m in page["messages"].as_array().into_iter().flatten().rev() {
+            match text(&m["role"]) {
+                "You" => {
+                    original = excerpt(text(&m["text"]));
+                    if latest.is_none() {
+                        latest.clone_from(&original);
+                    }
+                }
+                "Codex" if replies.len() < 2 => {
+                    if let Some(reply) = excerpt(text(&m["text"])) {
+                        if !replies.contains(&reply) {
+                            replies.push(reply);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        let Some(next) = page["nextCursor"].as_str().filter(|s| !s.is_empty()) else {
+            complete = true;
+            break;
+        };
+        if cursor.as_deref() == Some(next) {
+            break;
+        }
+        cursor = Some(next.to_owned());
+    }
+    let available = latest.is_some() || !replies.is_empty();
+    if complete && original.is_some() {
+        item["original"] = json!(original);
+    }
+    if latest.is_some() && (!complete || latest != original) {
+        item["latest"] = json!(latest);
+    }
+    replies.reverse();
+    item["replies"] = json!(replies);
+    complete && available
 }
 
 impl BriefingInput {
@@ -487,12 +606,26 @@ impl BriefingInput {
     /// history may need a socket round-trip or a WSL process.
     pub(crate) fn finish(mut self) -> Value {
         let mut missing = false;
+        // Bound follow-up reads even on a large board with an offline socket
+        // or WSL instance. Each in-flight request has its own transport timeout.
+        let deadline = Instant::now() + Duration::from_secs(15);
         for (index, source, thread) in self.chats {
             let read = if source["distro"].is_string() {
                 crate::wsl::conversation
             } else {
                 discovery::conversation
             };
+            if self.context {
+                if Instant::now() >= deadline {
+                    missing = true;
+                    break;
+                }
+                missing |=
+                    !project_context(&mut self.snapshot["tasks"][index], deadline, |cursor| {
+                        read(&source, &thread, cursor)
+                    });
+                continue;
+            }
             let page = read(&source, &thread, None).unwrap_or_default();
             let mut messages = page["messages"]
                 .as_array()
@@ -659,6 +792,7 @@ mod tests {
         let (_dir, b, mut settings) = fixture()?;
         settings.notes = true;
         settings.chats = true;
+        settings.context = true;
         let window = Window {
             from: 2000,
             to: 3000,
@@ -695,6 +829,8 @@ mod tests {
             .any(|t| t["id"] == "before" && t["changed"] == false));
         let item = items.iter().find(|t| t["id"] == "reopened").unwrap();
         assert_eq!(item["done"], true);
+        assert_eq!(item["lane"], "unknown");
+        assert_eq!(item["running"], false);
         assert_eq!(item["updatedAt"], 2500);
         assert_eq!(item["events"].as_array().unwrap().len(), 1);
         assert!(items.iter().any(|t| t["title"] == "Test"));
@@ -796,6 +932,107 @@ mod tests {
             2
         );
         Ok(())
+    }
+
+    #[test]
+    fn project_context_requires_opt_in_and_respects_scope_and_turn_status() -> Result<()> {
+        let (dir, mut b, mut settings) = fixture()?;
+        let history = rusqlite::Connection::open(dir.path().join("thread_history_1.sqlite"))?;
+        history.execute_batch(
+            "CREATE TABLE thread_items(thread_id,rollout_ordinal,item_type,item_json);",
+        )?;
+        let row = |index, item: Value| {
+            history.execute(
+                "INSERT INTO thread_items VALUES('thread',?1,?2,?3)",
+                (index, text(&item["type"]), item.to_string()),
+            )
+        };
+        row(
+            1,
+            json!({"type":"userMessage","content":[{"type":"text","text":"# Files mentioned by the user:\n## /workspace/test/data\n## My request:\nTry both approaches"}]}),
+        )?;
+        for i in 2..53 {
+            row(
+                i,
+                json!({"type":"agentMessage","text":format!("Attempt {i}")}),
+            )?;
+        }
+        row(
+            53,
+            json!({"type":"userMessage","content":[{"type":"text","text":"Recheck the second"}]}),
+        )?;
+        row(54, json!({"type":"agentMessage","text":"گ".repeat(700)}))?;
+        let sample = json!({
+            "id":"a","instanceId":"work","threadId":"thread","updatedAt":now()/1000,
+            "project":"Example","codexStatus":"Codex running","note":"not granted",
+            "codexGenerated":true,"autoResolve":{"state":"resolved"}
+        });
+        b.store.put(&sample)?;
+        settings.chats = true;
+        b.settings.show_generated = true;
+        assert!(b
+            .briefing(&settings, "", &live(), &Value::Null)?
+            .chats
+            .is_empty());
+        settings.chats = false;
+        settings.context = true;
+        b.settings.show_generated = false;
+        assert!(b
+            .briefing(&settings, "", &live(), &Value::Null)?
+            .chats
+            .is_empty());
+        b.settings.show_generated = true;
+        assert!(b
+            .briefing(&settings, "Other", &live(), &Value::Null)?
+            .chats
+            .is_empty());
+        let data = b.briefing(&settings, "", &live(), &Value::Null)?.finish();
+        let item = &data["tasks"][0];
+        assert_eq!(item["lane"], "resolved");
+        assert_eq!(item["running"], true);
+        assert_eq!(item["original"], "Try both approaches");
+        assert_eq!(item["latest"], "Recheck the second");
+        assert_eq!(item["replies"], json!(["Attempt 52", "گ".repeat(600)]));
+        assert!(item["messages"].is_null() && item["note"].is_null());
+        assert!(!data["states"].to_string().contains("approaches"));
+        let mut held = sample.clone();
+        place(&mut held, "later");
+        b.store.put(&held)?;
+        assert!(b
+            .briefing(&settings, "", &live(), &Value::Null)?
+            .chats
+            .is_empty());
+        let mut future = sample;
+        future["createdAt"] = future["updatedAt"].clone();
+        future["updatedAt"] = json!(now() / 1000 + 60);
+        b.store.put(&future)?;
+        let input = b.briefing(&settings, "", &live(), &Value::Null)?;
+        assert!(input.chats.is_empty());
+        assert_eq!(input.snapshot["tasks"][0]["running"], false);
+        Ok(())
+    }
+
+    #[test]
+    fn incomplete_pages_keep_only_recent_sanitized_evidence() {
+        let mut task = json!({});
+        let mut pages = 0;
+        let deadline = Instant::now() + Duration::from_secs(10);
+        let complete = project_context(&mut task, deadline, |_| {
+            pages += 1;
+            Ok(json!({"nextCursor":pages.to_string(),"messages":[
+                {"role":"You","text":"Compare /workspace/demo/a and C:\\demo\\b"},
+                {"role":"Codex","text":"See https://example.invalid/path\nAPI_KEY=private"},
+                {"role":"You","text":"<send_user_message_question_reply>"},
+                {"role":"Codex","text":"::browser-complete"}
+            ]}))
+        });
+        assert_eq!(pages, MAX_PAGES);
+        assert!(!complete && task["original"].is_null());
+        assert_eq!(task["latest"], "Compare … and …");
+        assert_eq!(task["replies"], json!(["See …\n…"]));
+        assert!(!project_context(&mut task, Instant::now(), |_| panic!(
+            "past deadline"
+        )));
     }
 
     #[test]
