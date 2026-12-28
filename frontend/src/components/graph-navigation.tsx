@@ -122,9 +122,10 @@ export function GraphInfo({
         </header>
         <div className="dialog-body">
           <p>
-            Follow arrows from a project to a task, then to the tasks it
-            created. Select a task to see its children, even in another project.
-            Use the panel icon to open task details.
+            All projects previews a branch from each matching project. Select a
+            project to browse its tasks or a branch count to see all the tasks
+            it created, including work in other projects. Use the panel icon to
+            open task details.
           </p>
           <dl>
             <dt>Projects</dt>

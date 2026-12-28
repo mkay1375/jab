@@ -616,3 +616,27 @@
 .task-graph .overview:active * {
   cursor: grabbing;
 }
+.task-graph .project-tree + .project-tree {
+  margin-top: 24px;
+}
+.task-graph .project-tree .twig {
+  margin-top: 12px;
+}
+.task-graph .project-tree .offspring {
+  padding-top: 10px;
+}
+.task-graph .trail > button {
+  white-space: nowrap;
+  flex-shrink: 0;
+  max-width: 40%;
+}
+.task-graph.all-projects-graph .origin .root-card {
+  min-height: 76px;
+  padding-block: 12px;
+}
+.task-graph.all-projects-graph .root-card bdi {
+  -webkit-line-clamp: 2;
+}
+.task-graph.all-projects-graph .fixed-head {
+  background: var(--sheet);
+}

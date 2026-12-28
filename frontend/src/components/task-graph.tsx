@@ -1,4 +1,6 @@
 import {
+  Fragment,
+  type ReactNode,
   useEffect,
   useLayoutEffect,
   useMemo,
@@ -23,6 +25,7 @@ import {
   graphPage,
   graphPath,
   locateTask,
+  projectOverview,
   refreshSelection,
   type TaskGraphModel,
 } from '../lib/task-graph.ts';
@@ -36,6 +39,9 @@ interface GraphProps extends CameraPreferences {
   relations: Pick<TaskGraphModel, 'parent' | 'children'>;
   matches: TaskEntry[];
   board: BoardSnapshot;
+  project: string;
+  branch: boolean;
+  setBranch: (branch: boolean) => void;
   located: string | null;
   onlyLinked: boolean;
   includeDescendants: boolean;
@@ -106,6 +112,7 @@ function Node({
   child,
   highlight,
   otherProject,
+  incoming,
   style,
   activate,
   inspect,
@@ -117,6 +124,7 @@ function Node({
   child: boolean;
   highlight: boolean;
   otherProject: boolean;
+  incoming?: TaskEntry;
   style?: CSSProperties;
   activate: () => void;
   inspect: () => void;
@@ -163,6 +171,15 @@ function Node({
         </span>
         <span className="meta">
           <StatusView board={board} entry={entry} />
+          {incoming && (
+            <span
+              className="other-project"
+              title={'Created by ' + incoming.task.title}
+            >
+              <ArrowLeft size={12} aria-hidden="true" />
+              <bdi>{projectLabel(incoming.task)}</bdi>
+            </span>
+          )}
           {otherProject && (
             <span className="other-project" title={label}>
               <span className="project-mark" />
@@ -207,6 +224,26 @@ function useGraphSize() {
 }
 
 // Use the same coordinates for the card positions, connectors and minimap.
+function columns(w: number, compact: boolean) {
+  const width = Math.max(w, 790);
+  const left = width * (width > 1060 ? 0.048 : 0.033);
+  const rootWidth = width * 0.202,
+    taskWidth = width * 0.282;
+  const gap = (width - 2 * left - rootWidth - 2 * taskWidth) / 2;
+  const middle = left + rootWidth + gap,
+    right = middle + taskWidth + gap;
+  return {
+    width,
+    left,
+    middle,
+    right,
+    rootWidth,
+    taskWidth,
+    gap,
+    cardHeight: compact ? 75 : 84,
+  };
+}
+
 function layout(
   w: number,
   h: number,
@@ -215,36 +252,22 @@ function layout(
   rows: number,
   leaves: number,
 ) {
-  const width = Math.max(w, 790),
-    height = Math.max(h, nested ? 400 : 365);
-  const left = width * (width > 1060 ? 0.048 : 0.033);
-  const rootWidth = width * 0.202,
-    taskWidth = width * 0.282;
-  const gap = (width - 2 * left - rootWidth - 2 * taskWidth) / 2;
-  const middle = left + rootWidth + gap,
-    right = middle + taskWidth + gap;
+  const horizontal = columns(w, compact);
+  const height = Math.max(h, nested ? 400 : 365);
   const top = nested ? 98 : 58,
     bottom = 58;
   const room = height - top - bottom;
   const center = top + room / 2;
-  const cardHeight = compact ? 75 : 84;
   const spread = (length: number, spacing: number) => (index: number) =>
     center +
     (index - (length - 1) / 2) * Math.min(spacing, room / Math.max(3, length));
   return {
-    width,
+    ...horizontal,
     height,
-    left,
-    middle,
-    right,
-    rootWidth,
-    taskWidth,
-    gap,
     center,
-    cardHeight,
     rowY: spread(rows, 164),
     leafY: spread(leaves, 139),
-    scale: Math.min(1, w / width, h / height),
+    scale: Math.min(1, w / horizontal.width, h / height),
   };
 }
 
@@ -267,6 +290,303 @@ function edge(
   );
 }
 
+type Project = { key: string; name: string; count: number };
+
+function projectCard(group: Project, onProject: GraphProps['onProject']) {
+  return (
+    <button
+      type="button"
+      className="root-card"
+      onClick={() => onProject(group.key)}
+      title={'Show project · ' + group.name}
+    >
+      <span className="folder-symbol">
+        <FolderOpen size={22} aria-hidden="true" />
+      </span>
+      <span className="root-info">
+        <bdi>{group.name}</bdi>
+        <small>
+          {group.count} {group.count === 1 ? 'task' : 'tasks'}
+        </small>
+      </span>
+    </button>
+  );
+}
+
+function OverviewMap({
+  width,
+  height,
+  children,
+}: {
+  width: number;
+  height: number;
+  children: ReactNode;
+}) {
+  return (
+    <div className="overview" title="Click or drag to move around the graph">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label="Graph overview"
+      >
+        {children}
+        <rect className="map-window" vectorEffect="non-scaling-stroke" />
+      </svg>
+    </div>
+  );
+}
+
+function overviewLayout(
+  graph: TaskGraphModel,
+  w: number,
+  h: number,
+  mobile: boolean,
+  compact: boolean,
+) {
+  const projects = projectOverview(graph);
+  if (projects.length < 2) return null;
+  const horizontal = columns(w, compact);
+  const pitch = horizontal.cardHeight + (compact ? 12 : 16);
+  const space = compact ? 16 : 26;
+  const gaps = (projects.length - 1) * space;
+  // Leave room for headings and controls, then give every project one
+  // row before using spare height for a second branch.
+  const available = mobile ? 0 : Math.floor((h - 130 - gaps) / pitch);
+  let extra = Math.max(0, available - projects.length);
+  const previews = projects.map((project) => {
+    if (extra && project.rows.length > 1) {
+      extra--;
+      return project;
+    }
+    return { ...project, rows: project.rows.slice(0, 1) };
+  });
+  const count = previews.reduce((n, project) => n + project.rows.length, 0);
+  const contentHeight = count * pitch + gaps;
+  const height = Math.max(h, contentHeight + 124);
+  let y = (height - contentHeight + pitch) / 2;
+  const positions = previews.map((project) => {
+    const rows = project.rows.map((row) => {
+      const top = y;
+      y += pitch;
+      return { ...row, top };
+    });
+    y += space;
+    return {
+      project,
+      rows,
+      center: (rows[0].top + rows[rows.length - 1].top) / 2,
+    };
+  });
+
+  return { ...horizontal, height, positions };
+}
+
+function AllProjects({
+  overview,
+  graph,
+  board,
+  onDetails,
+  onProject,
+  onBranch,
+  active,
+  mobile,
+  w,
+  mapOpen,
+}: Pick<GraphProps, 'board' | 'onDetails' | 'onProject'> & {
+  overview: NonNullable<ReturnType<typeof overviewLayout>>;
+  graph: TaskGraphModel;
+  onBranch: (id: string) => void;
+  active: string;
+  mobile: boolean;
+  w: number;
+  mapOpen: boolean;
+}) {
+  const {
+    width,
+    height,
+    left,
+    middle,
+    right,
+    gap,
+    rootWidth,
+    taskWidth,
+    cardHeight,
+    positions,
+  } = overview;
+  function task(
+    entry: TaskEntry,
+    project: string,
+    child: boolean,
+    top: number,
+  ) {
+    const id = entry.task.id;
+    const creator = graph.parent.get(id);
+    const incoming =
+      !child && creator && projectKey(creator.task) !== project
+        ? creator
+        : undefined;
+    const inspect = () => onDetails(entry);
+    return (
+      <Node
+        entry={entry}
+        board={board}
+        selected={!child && id === active}
+        highlight={false}
+        child={child}
+        childCount={graph.children.get(id)?.length ?? 0}
+        otherProject={projectKey(entry.task) !== project}
+        incoming={incoming}
+        activate={
+          graph.branches.has(id) || incoming ? () => onBranch(id) : inspect
+        }
+        inspect={inspect}
+        style={
+          mobile
+            ? undefined
+            : {
+                left: child ? right : middle,
+                top,
+                width: taskWidth,
+                height: cardHeight,
+              }
+        }
+      />
+    );
+  }
+
+  const title = (
+    <div className="level">
+      <Folder size={15} aria-hidden="true" />
+      <h2>Projects</h2>
+      <span className="total">{positions.length}</span>
+    </div>
+  );
+  if (mobile)
+    return (
+      <div className="mobile-tree">
+        {title}
+        {positions.map(({ project, rows }) => (
+          <div className="project-tree" key={project.key}>
+            {projectCard(project, onProject)}
+            {rows.map(({ entry, child, top }) => (
+              <div className="twig" key={entry.task.id}>
+                {task(entry, project.key, false, top)}
+                {child && (
+                  <div className="offspring">
+                    {task(child, project.key, true, top)}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+
+  const links = positions.map(({ project, center, rows }) => (
+    <g key={project.key}>
+      {rows.map(({ entry, child, top }) => (
+        <Fragment key={entry.task.id}>
+          {edge(left + rootWidth, center, middle, top, true, 'project')}
+          {child && edge(middle + taskWidth, top, right, top, true, 'child')}
+        </Fragment>
+      ))}
+    </g>
+  ));
+  return (
+    <>
+      <div
+        className="fixed-head"
+        style={{
+          width,
+          transform: `translateX(-50%) scale(${Math.min(1, w / width)})`,
+        }}
+      >
+        <div
+          className="levels"
+          style={{
+            left,
+            width: width - 2 * left,
+            gridTemplateColumns: `${rootWidth}px repeat(2, ${taskWidth}px)`,
+            columnGap: gap,
+          }}
+        >
+          {title}
+          <div className="level">
+            <Rows3 size={15} aria-hidden="true" />
+            <h2>Tasks</h2>
+          </div>
+          <div className="level">
+            <GitFork size={15} aria-hidden="true" />
+            <h2>Created tasks</h2>
+          </div>
+        </div>
+      </div>
+      <div className="scene" style={{ width, height }}>
+        <svg className="edges" aria-hidden="true" width={width} height={height}>
+          {links}
+        </svg>
+        {positions.map(({ project, rows, center }) => (
+          <Fragment key={project.key}>
+            <div
+              className="origin"
+              style={{ left, top: center, width: rootWidth }}
+            >
+              {projectCard(project, onProject)}
+            </div>
+            {rows.map(({ entry, child, top }) => (
+              <Fragment key={entry.task.id}>
+                {task(entry, project.key, false, top)}
+                {child && task(child, project.key, true, top)}
+              </Fragment>
+            ))}
+          </Fragment>
+        ))}
+      </div>
+      {mapOpen && (
+        <OverviewMap width={width} height={height}>
+          {links}
+          {positions.map(({ project, center, rows }) => (
+            <Fragment key={project.key}>
+              <rect
+                x={left}
+                y={center - cardHeight / 2}
+                width={rootWidth}
+                height={cardHeight}
+                rx={15}
+                className="map-project"
+              />
+              {rows.map(({ entry, child, top }) => (
+                <Fragment key={entry.task.id}>
+                  <rect
+                    x={middle}
+                    y={top - cardHeight / 2}
+                    width={taskWidth}
+                    height={cardHeight}
+                    rx={15}
+                    className={
+                      entry.task.id === active ? 'map-focus' : undefined
+                    }
+                  />
+                  {child && (
+                    <rect
+                      x={right}
+                      y={top - cardHeight / 2}
+                      width={taskWidth}
+                      height={cardHeight}
+                      rx={15}
+                    />
+                  )}
+                </Fragment>
+              ))}
+            </Fragment>
+          ))}
+        </OverviewMap>
+      )}
+    </>
+  );
+}
+
 export function TaskGraph(props: GraphProps) {
   const { entries, matches, includeDescendants, relations } = props;
   const graph = useMemo(
@@ -280,6 +600,9 @@ function GraphCanvas({
   graph,
   board,
   located,
+  project,
+  branch,
+  setBranch,
   onlyLinked,
   showTime,
   onProject,
@@ -289,6 +612,12 @@ function GraphCanvas({
   wheel,
   setWheel,
 }: GraphProps & { graph: TaskGraphModel }) {
+  const { frame, w, h, mobile, compact } = useGraphSize();
+  const backToAll = !!project || !!located || branch;
+  const overview = useMemo(
+    () => (backToAll ? null : overviewLayout(graph, w, h, mobile, compact)),
+    [backToAll, graph, w, h, mobile, compact],
+  );
   const [selection, setSelection] = useState(() => locateTask(graph, located));
   const current = refreshSelection(graph, selection);
   if (current !== selection) setSelection(current);
@@ -301,26 +630,34 @@ function GraphCanvas({
   const group = graph.groups[index];
   const family = source ? graph.branches.get(source.task.id)! : group.roots;
   const kids = graph.branches.get(focus) ?? [];
-  const { frame, w, h, mobile, compact } = useGraphSize();
   const size = mobile
     ? 5
     : Math.min(
         6,
         Math.max(
           3,
-          Math.floor((h - (source ? 120 : 90)) / (compact ? 88 : 100)),
+          Math.floor(
+            (h - (source || backToAll ? 120 : 90)) / (compact ? 88 : 100),
+          ),
         ),
       );
   const { page, items: rows } = graphPage(family, focus, size);
   const { page: kidPage, items: leaves } = graphPage(kids, current.child, size);
 
+  const active =
+    overview &&
+    !overview.positions.some((group) =>
+      group.rows.some((row) => row.entry.task.id === focus),
+    )
+      ? overview.positions[0].rows[0].entry.task.id
+      : focus;
   const { controls, mapOpen } = useCamera(frame, {
     w,
     h,
     mobile,
-    group: key,
-    focus,
-    page: kidPage,
+    group: overview ? null : key,
+    focus: active,
+    page: overview ? 0 : kidPage,
     full,
     setFull,
     wheel,
@@ -332,7 +669,7 @@ function GraphCanvas({
   }
 
   useEffect(() => {
-    if (!source) return;
+    if (overview || (!source && !branch)) return;
     function back(event: KeyboardEvent) {
       if (
         !event.altKey ||
@@ -346,18 +683,32 @@ function GraphCanvas({
       )
         return;
       event.preventDefault();
-      select(source!, parent);
+      if (source) select(source, parent);
+      else setBranch(false);
     }
     window.addEventListener('keydown', back);
     return () => window.removeEventListener('keydown', back);
-  }, [source, parent]);
-
-  const breadcrumbs = source && (
+  }, [overview, source, parent, branch, setBranch]);
+  const breadcrumbs = (source || backToAll) && (
     <nav className="trail" aria-label="Task ancestry">
-      <button type="button" onClick={() => select(trail[0], trail[1])}>
-        <Folder size={13} aria-hidden="true" />
-        <bdi>{group.name}</bdi>
-      </button>
+      {backToAll && (
+        <button
+          type="button"
+          onClick={() => {
+            if (project || located) onProject('');
+            setBranch(false);
+          }}
+        >
+          <ArrowLeft size={13} aria-hidden="true" />
+          All projects
+        </button>
+      )}
+      {source && (
+        <button type="button" onClick={() => select(trail[0], trail[1])}>
+          <Folder size={13} aria-hidden="true" />
+          <bdi>{group.name}</bdi>
+        </button>
+      )}
       {trail.slice(0, -1).map(({ task }, i) => (
         <span key={task.id}>
           <ChevronRight size={12} aria-hidden="true" />
@@ -421,22 +772,7 @@ function GraphCanvas({
       <bdi>{source.task.title}</bdi>
     </button>
   ) : (
-    <button
-      type="button"
-      className="root-card"
-      onClick={() => onProject(key)}
-      title={'Show project · ' + group.name}
-    >
-      <span className="folder-symbol">
-        <FolderOpen size={22} aria-hidden="true" />
-      </span>
-      <span className="root-info">
-        <bdi>{group.name}</bdi>
-        <small>
-          {group.count} {group.count === 1 ? 'task' : 'tasks'}
-        </small>
-      </span>
-    </button>
+    projectCard(group, onProject)
   );
 
   const makeNode = (
@@ -497,7 +833,7 @@ function GraphCanvas({
     rowY,
     leafY,
     scale,
-  } = layout(w, h, !!source, compact, rows.length, leaves.length);
+  } = layout(w, h, !!source || backToAll, compact, rows.length, leaves.length);
   const activeY = rowY(rows.findIndex((entry) => entry.task.id === focus));
   const links = (
     <>
@@ -521,6 +857,7 @@ function GraphCanvas({
       ref={frame}
       className={[
         'task-graph',
+        overview && 'all-projects-graph',
         mobile && 'small',
         compact && 'compact',
         !showTime && 'hide-time',
@@ -531,7 +868,23 @@ function GraphCanvas({
       tabIndex={0}
       aria-keyshortcuts="ArrowLeft ArrowRight ArrowDown ArrowUp 0 1 F M"
     >
-      {mobile ? (
+      {overview ? (
+        <AllProjects
+          overview={overview}
+          graph={graph}
+          board={board}
+          onDetails={onDetails}
+          onProject={onProject}
+          onBranch={(id) => {
+            setSelection(locateTask(graph, id));
+            setBranch(true);
+          }}
+          active={active}
+          mobile={mobile}
+          w={w}
+          mapOpen={mapOpen}
+        />
+      ) : mobile ? (
         <div className="mobile-tree">
           {breadcrumbs}
           {projectHeader}
@@ -627,51 +980,38 @@ function GraphCanvas({
             )}
           </div>
           {mapOpen && (
-            <div
-              className="overview"
-              title="Click or drag to move around the graph"
-            >
-              <svg
-                viewBox={`0 0 ${width} ${height}`}
-                role="img"
-                aria-label="Graph overview"
-              >
-                {links}
+            <OverviewMap width={width} height={height}>
+              {links}
+              <rect
+                x={left}
+                y={center - cardHeight / 2}
+                width={rootWidth}
+                height={cardHeight}
+                rx={15}
+                className="map-project"
+              />
+              {rows.map(({ task }, i) => (
                 <rect
-                  x={left}
-                  y={center - cardHeight / 2}
-                  width={rootWidth}
+                  key={task.id}
+                  x={middle}
+                  y={rowY(i) - cardHeight / 2}
+                  width={taskWidth}
                   height={cardHeight}
                   rx={15}
-                  className="map-project"
+                  className={task.id === focus ? 'map-focus' : undefined}
                 />
-                {rows.map(({ task }, i) => (
-                  <rect
-                    key={task.id}
-                    x={middle}
-                    y={rowY(i) - cardHeight / 2}
-                    width={taskWidth}
-                    height={cardHeight}
-                    rx={15}
-                    className={task.id === focus ? 'map-focus' : undefined}
-                  />
-                ))}
-                {leaves.map(({ task }, i) => (
-                  <rect
-                    key={task.id}
-                    x={right}
-                    y={leafY(i) - cardHeight / 2}
-                    width={taskWidth}
-                    height={cardHeight}
-                    rx={15}
-                  />
-                ))}
+              ))}
+              {leaves.map(({ task }, i) => (
                 <rect
-                  className="map-window"
-                  vectorEffect="non-scaling-stroke"
+                  key={task.id}
+                  x={right}
+                  y={leafY(i) - cardHeight / 2}
+                  width={taskWidth}
+                  height={cardHeight}
+                  rx={15}
                 />
-              </svg>
-            </div>
+              ))}
+            </OverviewMap>
           )}
         </>
       )}

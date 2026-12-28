@@ -94,12 +94,12 @@ Existing reports remain readable without a migration. The latest matching legacy
 
 ## Following tasks in Graph
 
-Select **Graph** beside **Board** and **List**, or use **Show in graph** on a task or in its details. The first column shows a project, the second shows its tasks, and the third shows work created by the selected task. A project label on a child shows where that work landed.
+Select **Graph** beside **Board** and **List**, or use **Show in graph** on a task or in its details. **All projects** shows every matching project on one canvas, including projects with standalone tasks or work created elsewhere. Each project previews one or two tasks and a child from each branch. Select a project to browse its tasks, or select a branch count to see all its children. Choose **All projects** above the graph to return.
 
-![A project and the tasks created by a selected task](images/task-graph-light.png)
+![Three projects and their task creation links](images/task-graph-light.png)
 
-- Select a task with a branch count to follow it. Return using the path above the graph or **Alt + ←**. The arrows beside each heading page through larger groups. Open the panel icon on a task to inspect its details or follow its creator.
-- Search with **/**. In Graph, **⌘K / Ctrl+K** jumps to a project in the loaded board. Search results include their ancestors for context. Clear **Linked only** to show standalone tasks. Graph includes older resolved tasks by default.
+- Follow a branch across projects. Return using the path above the graph or **Alt + ←**. The arrows beside each heading page through larger groups. Open the panel icon on a task to inspect its details or follow its creator.
+- Search with **/**. In Graph, **⌘K / Ctrl+K** jumps to a project in the loaded board. Search results include their ancestors for context. Use **Filters → Only linked tasks** to hide standalone tasks. Graph includes older resolved tasks by default.
 - Drag to pan, scroll with two fingers, or use the arrow keys. Zoom at the pointer with the wheel or pinch. Press **0** to fit, **1** for 100%, **F** to center the selection, or **M** for the draggable overview map on wider screens. Press **?** for shortcuts and wheel preferences. **Esc** exits full screen.
 
 JAB connects two loaded tasks when Codex records a successful `create_thread` result for the same instance and environment. Attached chats, forks and subagents alone don’t establish creation links. Missing history can leave tasks unlinked. Try **Load previous 7 days** or enable **Board settings → General → Show Codex-generated chats** to include automated work.
@@ -193,13 +193,13 @@ Within each project, cards are ordered by latest status change, newest first, wi
 
 ## Filters, views, and history
 
-The board title and Board/List switch share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in both views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
+The board title and Board, List and Graph buttons share a row with **Display**, **Filters**, and search when there is enough space. They wrap on narrower screens. **Display** contains **Sort by** in all three views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
 
 ![Grouped controls and visible card actions with synthetic tasks](images/toolbar-controls-light.jpg)
 
 [View the filters in dark appearance](images/toolbar-filters-dark.png).
 
-Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in both Board and List. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
+Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in Board, List and Graph. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
 
 Remove individual status selections with the chips below the toolbar, or choose **All statuses** to show every status. Deselecting every status shows an empty state with a recovery action. **Reset** inside Filters clears status and instance selections and turns off **Hide older resolved chats**. **Clear all filters** also clears search, project, and attention. The board remembers status selections across reloads. Use Tab and Space to select statuses, and Escape or Done to close Filters.
 
@@ -227,15 +227,15 @@ the last known status change. The last activity timestamp is a fallback when a
 more specific timestamp is unavailable; creation dates are not used. These ages
 also update every second in Board, List, and task details.
 
-**Hide older resolved chats** is on by default. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your local time zone, including those with an attached chat updated today.
+**Hide older resolved chats** is on by default in Board and List. It keeps all loaded chats in Open, On Hold, and custom columns visible. In Resolved, it shows only chats updated today in your local time zone, including those with an attached chat updated today.
 
-The first sync loads chats active today. At the bottom of Board or List, select **Load previous 7 days** to include the preceding week and turn off **Hide older resolved chats**. Each click extends the range by seven local calendar days, up to 365 days back. Newly loaded older chats start in **Resolved**. Cards already on the board stay in their columns.
+The first sync loads chats active today. At the bottom of any task view, select **Load previous 7 days** to include the preceding week and turn off **Hide older resolved chats**. Each click extends the range by seven local calendar days, up to 365 days back. Newly loaded older chats start in **Resolved**. Cards already on the board stay in their columns.
 
 ![Board with the history button below the columns](images/board-history.png)
 
 The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
 
-The sidebar starts collapsed on desktop; use the menu button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board and List. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
+The sidebar starts collapsed on desktop; use the menu button to expand it. Drag the expanded sidebar’s right edge to resize it; the width is remembered on this board. You can also focus the edge and use the arrow keys, Home, or End. Double-click the edge to restore the default width. Its state is saved on this board. Open **Board settings → General → Appearance** to choose System, Light, or Dark; the default follows your system, and the saved choice applies when you open the app. Project labels use readable names such as **JAB**, while project folders and repository identifiers keep their original values. Search and filter tasks by project, instance, date, and attention, or switch between Board, List and Graph. Open task details for the prompt or latest saved request, chat transcript, PR link, and task actions. The full transcript remains available in the board window.
 
 Select fields and their open menus follow the active theme in browsers that support customizable selects. Selected options have a checkmark; keyboard focus stays visible. Other browsers keep their native picker.
 

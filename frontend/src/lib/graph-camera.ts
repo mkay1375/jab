@@ -5,7 +5,8 @@ export interface CameraLayout {
   w: number;
   h: number;
   mobile: boolean;
-  group: string;
+  /** A root project key, or null for the shared project overview. */
+  group: string | null;
   focus: string;
   page: number;
 }
@@ -23,8 +24,7 @@ interface Point {
 
 const limit = (v: number, min: number, max: number) =>
   Math.max(min, Math.min(max, v));
-const minZoom = 0.25,
-  maxZoom = 3;
+const maxZoom = 3;
 const midpoint = (a: Point, b: Point) => ({
   x: (a.x + b.x) / 2,
   y: (a.y + b.y) / 2,
@@ -56,8 +56,10 @@ export function createGraphCamera(el: HTMLElement, toolbar: HTMLElement) {
     header = 0,
     footer = 0,
     home = 1,
+    fit = 1,
     lower = 0,
     upper = 0;
+  let minZoom = 0.25;
   let x = 0,
     y = 0,
     z = 1,
@@ -125,6 +127,20 @@ export function createGraphCamera(el: HTMLElement, toolbar: HTMLElement) {
 
   function restore(mode: 'home' | 'fit' | 'reset' = 'home') {
     let target = mode === 'reset' ? 1 : home;
+    if (!options.mobile && options.group === null) {
+      // Start at the top at a readable scale. Fit can shrink the entire
+      // graph into the area between the headings and fixed controls.
+      if (mode === 'fit') target = fit;
+      paint(
+        (width - worldW * target) / 2,
+        target <= fit
+          ? center().y - ((upper + lower) * target) / 2
+          : header + 10 - lower * target,
+        target,
+        mode === 'home',
+      );
+      return;
+    }
     if (mode === 'fit' && options.mobile)
       target = limit(
         Math.min(home, (height - footer) / worldH),
@@ -207,6 +223,16 @@ export function createGraphCamera(el: HTMLElement, toolbar: HTMLElement) {
     upper = next.mobile
       ? worldH
       : Math.max(...cards.map((n) => n.offsetTop + n.offsetHeight / 2));
+    minZoom = 0.25;
+    if (next.group === null) {
+      fit = Math.min(
+        1,
+        width / worldW,
+        Math.max(1, height - header - footer - 20) / (upper - lower),
+      );
+      minZoom = Math.min(minZoom, fit);
+      if (!next.mobile) home = Math.min(1, width / worldW, Math.max(0.8, fit));
+    }
     const resized =
       lastW !== worldW ||
       lastH !== worldH ||
@@ -216,6 +242,8 @@ export function createGraphCamera(el: HTMLElement, toolbar: HTMLElement) {
       cancel();
       restore();
       if (next.mobile) locate(scene.querySelector('.located'));
+      if (before && next.group === null && before.group !== null)
+        locate(scene.querySelector('.selected'));
       return;
     }
     if (pristine) restore();

@@ -116,6 +116,56 @@ export function buildTaskGraph(
 
 export type TaskGraphModel = ReturnType<typeof buildTaskGraph>;
 
+// Group by the task's own project, including work created in a different
+// project. Context-only ancestors must not introduce unrelated projects.
+export function projectOverview(graph: TaskGraphModel) {
+  const projects = new Map<
+    string,
+    { key: string; name: string; count: number; roots: TaskEntry[] }
+  >();
+  for (const id of graph.matching) {
+    const entry = graph.nodes.get(id)!;
+    const key = projectKey(entry.task);
+    let group = projects.get(key);
+    if (!group) {
+      group = { key, name: projectLabel(entry.task), count: 0, roots: [] };
+      projects.set(key, group);
+    }
+    group.count++;
+    const creator = graph.parent.get(id);
+    if (
+      !creator ||
+      !graph.matching.has(creator.task.id) ||
+      projectKey(creator.task) !== key
+    )
+      group.roots.push(entry);
+  }
+
+  // Keep the overview bounded by project count, even for long histories.
+  // Show active branches first, preserving board order within each category.
+  const hasChildren = (entry: TaskEntry) => graph.branches.has(entry.task.id);
+  return [...projects.values()]
+    .map(({ roots, ...project }) => {
+      const creators = roots.filter(hasChildren);
+      const preview = creators
+        .concat(roots.filter((entry) => !hasChildren(entry)))
+        .slice(0, 2);
+      return {
+        ...project,
+        creators: creators.length,
+        rows: preview.map((entry) => {
+          const children = graph.branches.get(entry.task.id) ?? [];
+          // Prefer a local example when a foreign child already has a project row.
+          const child =
+            children.find(({ task }) => projectKey(task) === project.key) ??
+            children[0];
+          return { entry, child };
+        }),
+      };
+    })
+    .sort((a, b) => b.creators - a.creators);
+}
+
 export interface GraphSelection {
   focus: string;
   child?: string;

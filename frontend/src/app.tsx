@@ -335,6 +335,7 @@ export function BoardApp() {
     }
   });
   const [view, setView] = useState<RenderModel['view']>('board');
+  const [graphBranch, setGraphBranch] = useState(false);
   const [graphFull, setGraphFull] = useState(false);
   const [wheel, setWheel] = useState<WheelMode>('auto');
   const [graphTime, setGraphTime] = useState(true);
@@ -487,12 +488,7 @@ export function BoardApp() {
     // Keep every project reachable from the sidebar, even without creation links.
     const onlyLinked =
       graphActive &&
-      (linkedOnly ??
-        (graphTarget
-          ? linked(graphTarget.id)
-          : filtered.visible.some(
-              (entry) => inColumn(entry) && linked(entry.task.id),
-            )));
+      (linkedOnly ?? (graphTarget ? linked(graphTarget.id) : false));
     const matches = (entry: TaskEntry) =>
       inColumn(entry) && (!onlyLinked || linked(entry.task.id));
     const result =
@@ -582,6 +578,7 @@ export function BoardApp() {
   const changeFilters = (change: () => void) => {
     drag.cancel();
     setGraphTarget(null);
+    setGraphBranch(false);
     change();
   };
   const changeStatuses = (value: readonly string[] | null) =>
@@ -1651,6 +1648,9 @@ export function BoardApp() {
                     graphTarget?.sequence,
                     openOnly,
                   ])}
+                  project={shown.filters.project}
+                  branch={graphBranch}
+                  setBranch={setGraphBranch}
                   entries={graphEntries}
                   relations={relations}
                   matches={visible}

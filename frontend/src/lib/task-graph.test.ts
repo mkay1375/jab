@@ -5,6 +5,7 @@ import {
   graphPath,
   graphRelations,
   locateTask,
+  projectOverview,
   refreshSelection,
 } from './task-graph.ts';
 import type { Task, TaskEntry } from './types.ts';
@@ -84,6 +85,42 @@ describe('task creation graph', () => {
       focus: 'root',
       child: 'hit',
     });
+  });
+
+  it('includes standalone and receiving projects once, without adding filtered ancestors', () => {
+    const parent = entry('parent');
+    const remote = entry('remote', 'parent', { project: 'api' });
+    const local = entry('local', 'parent');
+    const only = entry('standalone', undefined, { project: 'notes' });
+    const entries = [parent, remote, local, only];
+    const groups = projectOverview(buildTaskGraph(entries, entries, true));
+    expect(groups).toEqual([
+      {
+        key: 'atlas',
+        name: 'Atlas',
+        count: 2,
+        creators: 1,
+        rows: [{ entry: parent, child: local }],
+      },
+      {
+        key: 'api',
+        name: 'API',
+        count: 1,
+        creators: 0,
+        rows: [{ entry: remote }],
+      },
+      {
+        key: 'notes',
+        name: 'Notes',
+        count: 1,
+        creators: 0,
+        rows: [{ entry: only }],
+      },
+    ]);
+    const results = projectOverview(
+      buildTaskGraph(entries, [remote, only], true),
+    );
+    expect(results.map((p) => p.key)).toEqual(['api', 'notes']);
   });
 
   it('keeps a located task visible across new or missing creation links', () => {

@@ -714,6 +714,12 @@ it('keeps Graph usable without links and scopes the linked filter to Graph', asy
   };
   await render();
   expect(el('.node.child').textContent).toContain('Review settings');
+  expect(el('#task-total').textContent).toMatch(/^3 tasks/);
+  expect(container.querySelectorAll('.root-card')).toHaveLength(2);
+  const linked = [...container.querySelectorAll('label')].find(
+    (label) => label.textContent === 'Only linked tasks',
+  )!;
+  await act(() => linked.click());
   expect(el('#task-total').textContent).toMatch(/^2 tasks/);
   await act(() => el('.linked-chip').click());
   expect(el('#task-total').textContent).toMatch(/^3 tasks/);

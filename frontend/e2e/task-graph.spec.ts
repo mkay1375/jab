@@ -12,6 +12,62 @@ test.beforeEach(async ({ request, page }) => {
   );
 });
 
+test('Graph fits all projects on one canvas and opens a complete branch', async ({
+  page,
+  request,
+}) => {
+  await page.locator('#graph-view-button').click();
+  const graph = page.locator('.task-graph');
+  const projects = graph.locator('.root-card');
+  await expect(projects).toHaveCount(3);
+  for (const name of ['Atlas Web', 'Design System', 'Search API'])
+    await expect(projects.filter({ hasText: name })).toBeInViewport({
+      ratio: 1,
+    });
+
+  await graph.locator('[data-id="search"] .node-main').click();
+  await expect(
+    graph.getByRole('button', { name: 'Next created tasks' }),
+  ).toBeEnabled();
+  await graph
+    .locator('.trail')
+    .getByRole('button', { name: 'All projects' })
+    .click();
+  await projects.filter({ hasText: 'Design System' }).click();
+  await expect(page.locator('#page-title')).toContainText('Design System');
+  await graph
+    .locator('.trail')
+    .getByRole('button', { name: 'All projects' })
+    .click();
+  await expect(projects).toHaveCount(3);
+
+  // The fit action must include the first and last project even when the
+  // combined height needs more zoom range than a single branch.
+  const { board } = await (await request.get(fixture + '/state')).json();
+  const more = Array.from({ length: 26 }, (_, i) => {
+    const id = 'extra-' + i;
+    const cwd = '/workspace/' + id;
+    return {
+      ...board.tasks[0],
+      id,
+      threadId: id,
+      project: id,
+      projectFolder: cwd,
+      mainProjectFolder: cwd,
+      cwd,
+    };
+  });
+  await request.post(fixture + '/update', {
+    data: { board: { tasks: board.tasks.concat(more) } },
+  });
+  await expect(projects).toHaveCount(29);
+  await graph.getByRole('button', { name: 'Overview map' }).click();
+  await expect(graph.locator('.overview .map-project')).toHaveCount(29);
+  await graph.getByRole('button', { name: 'Fit graph' }).click();
+  await expect(projects.first()).toBeInViewport({ ratio: 0.98 });
+  await expect(projects.last()).toBeInViewport({ ratio: 0.98 });
+});
+
 test('Graph reveals a nested task from Board and List and follows live creation links', async ({
   page,
   request,
@@ -130,6 +186,11 @@ test.describe('Narrow Graph', () => {
   }) => {
     await page.locator('#graph-view-button').tap();
     const graph = page.locator('.task-graph');
+    await expect(graph.locator('.project-tree')).toHaveCount(3);
+    await graph.getByRole('button', { name: 'Fit graph' }).tap();
+    await expect(graph.locator('.root-card').last()).toBeInViewport({
+      ratio: 0.98,
+    });
     await page.locator('#search').fill('custom date');
     const child = graph.locator('.located .node-main');
     await expect(child).toBeInViewport({ ratio: 0.9 });
