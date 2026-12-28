@@ -18,6 +18,7 @@ pub(super) struct Scan {
     pub turn: Value,
     pub turn_id: Option<String>,
     pub created: Vec<Value>,
+    pub helper_pulls: Vec<Value>,
     pub messages: Vec<String>,
 }
 #[derive(Default)]
@@ -29,10 +30,12 @@ struct Parser {
     completed: Option<i64>,
     id: String,
     evidence: evidence::Evidence,
+    helper: evidence::Helper,
 }
 impl Parser {
     fn answer(&mut self, text: &str) {
         if !text.trim().is_empty() {
+            self.helper.confirm(text, &mut self.result.helper_pulls);
             self.answer = text.trim().to_owned();
             self.result.messages.retain(|t| t != text);
             self.result.messages.insert(0, text.to_owned());
@@ -68,6 +71,7 @@ impl Parser {
                 self.result.status = "inProgress".into();
                 self.questions.clear();
                 self.answer.clear();
+                self.helper = Default::default();
                 self.started = timestamp(&event["timestamp"]);
                 self.completed = None;
                 self.id = s(&item["turn_id"]).to_owned();
@@ -114,7 +118,10 @@ impl Parser {
                 }
                 self.evidence.record(item);
             }
-            ("response_item", _) => self.evidence.record(item),
+            ("response_item", _) => {
+                self.helper.record(item);
+                self.evidence.record(item)
+            }
             _ => (),
         }
     }
