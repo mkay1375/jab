@@ -57,7 +57,19 @@ fn load_more_history_resolves_only_newly_loaded_chats() -> Result<()> {
     let mut reopened = b.find("demo-new")?;
     crate::columns::place(&mut reopened, "open");
     b.store.put(&reopened)?;
-    b.load_more_history(None)?;
+
+    // Advance the rolling cutoff by one local day, as it does overnight.
+    // Restoring that day must not write a second resolution to the card.
+    b.days -= 1;
+    assert!(b.since() > older);
+    b.load_more_history(Some(&week_start.to_string()))?;
+    assert_eq!(b.since(), older);
+    assert_eq!(b.find("demo-new")?, reopened);
+
+    // Refill and expand farther back in one request. Only the previously
+    // unseen week should receive initial placement in Resolved.
+    b.days -= 1;
+    b.load_more_history(Some(&(week_start - chrono::Days::new(7)).to_string()))?;
     assert_eq!(
         b.since(),
         Board::day_start(week_start - chrono::Days::new(7)) / 1000

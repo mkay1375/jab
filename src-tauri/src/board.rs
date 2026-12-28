@@ -72,6 +72,7 @@ pub struct Board {
     pub revision: u64,
     pub days: u64,
     history: History,
+    earliest_since: i64,
     pub last_sync: Value,
     pub sources: Value,
     pub syncing: bool,
@@ -173,6 +174,7 @@ impl Board {
             revision: 0,
             days: 0,
             history: History::Queued,
+            earliest_since: Self::day_start(Local::now().date_naive()) / 1000,
             last_sync: Value::Null,
             sources: json!({}),
             syncing: false,
@@ -223,19 +225,27 @@ impl Board {
             self.queue_history();
             return Ok(());
         }
-        let previous = Self::day_start(today - Days::new(self.days)) / 1000;
+        // The rolling cutoff advances at midnight. Restoring days that were
+        // already loaded this session must preserve their Open cards, even
+        // if a single request also brings in genuinely older history.
+        let previous = self
+            .earliest_since
+            .min(Self::day_start(today - Days::new(self.days)) / 1000);
         let since = Self::day_start(today - Days::new(days)) / 1000;
-        let tx = self.store.db.unchecked_transaction()?;
-        for mut task in self.visible_since(since)? {
-            if crate::storage::visible_at(&task).is_some_and(|at| at < previous as f64)
-                && self.task_column(&task) == "open"
-            {
-                // Initial placement of cached history isn't a completion today.
-                crate::columns::place(&mut task, "resolved");
-                self.store.put(&task)?;
+        if since < previous {
+            let tx = self.store.db.unchecked_transaction()?;
+            for mut task in self.visible_since(since)? {
+                if crate::storage::visible_at(&task).is_some_and(|at| at < previous as f64)
+                    && self.task_column(&task) == "open"
+                {
+                    // Initial placement of cached history isn't a completion today.
+                    crate::columns::place(&mut task, "resolved");
+                    self.store.put(&task)?;
+                }
             }
+            tx.commit()?;
         }
-        tx.commit()?;
+        self.earliest_since = previous.min(since);
         self.days = days;
         self.queue_history();
         Ok(())
