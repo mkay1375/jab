@@ -124,8 +124,17 @@ impl Archive {
                 // edit already seen in the report that is being refreshed.
                 for (id, current) in states.as_object_mut().into_iter().flatten() {
                     let old = &self.memory["last"]["states"][id.as_str()];
-                    if old["signature"].is_string() && old["signature"] == current["signature"] {
+                    if !old["signature"].is_string() {
+                        continue;
+                    }
+                    if old["signature"] == current["signature"] {
                         current["editObservedAt"] = old["editObservedAt"].clone();
+                    } else if old["activityAt"].is_number()
+                        && old["activityAt"] == current["activityAt"]
+                    {
+                        // The task may not have existed at the original start.
+                        // Its changed signature still dates a newly observed edit.
+                        current["editObservedAt"] = json!(plan.window.to);
                     }
                 }
             }

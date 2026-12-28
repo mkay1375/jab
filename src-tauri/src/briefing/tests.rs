@@ -251,19 +251,25 @@ fn regenerating_since_does_not_move_an_unchanged_edit_to_today() -> Result<()> {
     archive.insert(
         &original,
         json!({"generatedAt":at.timestamp_millis()}),
-        json!({"a":{"signature":"same","editObservedAt":at.timestamp_millis()}}),
+        json!({"a":{"signature":"same","editObservedAt":at.timestamp_millis()},
+            "b":{"signature":"original","activityAt":at.timestamp_millis()}}),
     )?;
     let later = at + Duration::days(4);
     let refresh = plan(&archive, later, json!({"regenerate":at.timestamp_millis()}))?;
     archive.insert(
         &refresh,
         json!({"generatedAt":later.timestamp_millis()}),
-        json!({"a":{"signature":"same","editObservedAt":later.timestamp_millis()}}),
+        json!({"a":{"signature":"same","editObservedAt":later.timestamp_millis()},
+            "b":{"signature":"renamed","activityAt":at.timestamp_millis()}}),
     )?;
     let next = plan(&archive, later + Duration::minutes(1), json!({}))?;
     assert_eq!(
         archive.previous_states(&next)["a"]["editObservedAt"],
         at.timestamp_millis()
+    );
+    assert_eq!(
+        archive.previous_states(&next)["b"]["editObservedAt"],
+        later.timestamp_millis()
     );
     Ok(())
 }

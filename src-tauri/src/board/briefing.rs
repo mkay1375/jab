@@ -623,9 +623,13 @@ fn project_context(
                 _ => {}
             }
         }
-        let Some(next) = page["nextCursor"].as_str().filter(|s| !s.is_empty()) else {
-            complete = true;
-            break;
+        let next = match &page["nextCursor"] {
+            Value::Null => {
+                complete = true;
+                break;
+            }
+            Value::String(next) if !next.trim().is_empty() => next.as_str(),
+            _ => break,
         };
         if cursor.as_deref() == Some(next) {
             break;
@@ -1226,6 +1230,16 @@ mod tests {
 
     #[test]
     fn interrupted_pagination_never_promotes_a_middle_request() {
+        let mut malformed = json!({});
+        let deadline = Instant::now() + Duration::from_secs(10);
+        assert!(!project_context(&mut malformed, deadline, |_| Ok(json!({
+            "nextCursor":42,"messages":[
+                {"role":"You","text":"Intermediate"},
+                {"role":"You","text":"Latest"}
+            ]
+        }))));
+        assert!(malformed["original"].is_null());
+        assert_eq!(malformed["latest"], "Latest");
         for empty in [true, false] {
             let mut item = json!({});
             let deadline = Instant::now() + Duration::from_secs(10);
