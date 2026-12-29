@@ -2,7 +2,7 @@
 
 A native macOS, Windows and Linux board for Codex chats and GitHub pull requests. Track active work, keep notes, defer a task and review recent conversations from a single window.
 
-[JAB.mp4](https://github.com/user-attachments/assets/1878bdf3-e9e1-4aa7-a92f-bb65bfdc06ce)
+https://github.com/user-attachments/assets/c60ee41b-3080-41ac-98b4-0e2535f19f23
 
 ## Features
 
