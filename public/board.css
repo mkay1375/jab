@@ -150,7 +150,7 @@ kbd{font-size:13px;border:1px solid var(--line);border-radius:4px;padding:0 4px;
 .project-content{display:grid;grid-template-rows:minmax(0,1fr);opacity:1;visibility:visible;transition:grid-template-rows .22s ease,opacity .22s ease,visibility 0s}
 .project-content>.project-tasks{min-height:0;overflow:hidden}
 .project-collapsed>.project-content{grid-template-rows:minmax(0,0fr);opacity:0;visibility:hidden;transition:grid-template-rows .22s ease,opacity .22s ease,visibility 0s .22s}
-.project-codex-link,.project-repo-link{display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle;color:var(--muted);padding:3px;border-radius:4px;margin-inline-start:4px}
+.project-codex-link,.project-repo-link{display:inline-flex;gap:3px;align-items:center;justify-content:center;flex-shrink:0;vertical-align:middle;color:var(--muted);padding:3px;border-radius:4px;margin-inline-start:4px}
 .project-codex-link .icon,.project-repo-link .icon{width:15px;height:15px}
 .project-codex-link:hover,.project-repo-link:hover{color:var(--accent);background:var(--tint)}
 .group-header small{margin-left:auto;font-size:12px;font-weight:400;padding-right:3px;opacity:.8}
