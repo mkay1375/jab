@@ -645,7 +645,24 @@ impl Board {
                     patch["attachedParentId"] = json!(parent)
                 }
             }
-            if !t["pull"].is_null() || !unchanged || previous["pull"] != old["pull"] {
+            // Only a sole explicit attachment can supersede an automatic link.
+            // Missing or ambiguous evidence can come from a partial scan.
+            let stable_link = unchanged && previous["pull"] == old["pull"];
+            if stable_link
+                && patch["linkSource"] == "attachment"
+                && patch["pull"].is_object()
+                && matches!(
+                    text(&old["linkSource"]),
+                    "attachment" | "creation" | "branch"
+                )
+                && !discovery::same_pull(&old["pull"], &patch["pull"])
+            {
+                // Discard the old PR timer before reconcile can advance it.
+                if t["autoResolve"]["reason"].is_string() {
+                    t["autoResolve"] = Value::Null;
+                }
+                clear_pull(&mut t);
+            } else if !stable_link || !t["pull"].is_null() {
                 for key in ["pull", "linkSource", "match"] {
                     patch.as_object_mut().unwrap().remove(key);
                 }
