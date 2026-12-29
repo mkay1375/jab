@@ -64,6 +64,19 @@ export function subscribeBoard(reload: () => void) {
   return listen<number>('board-changed', reload);
 }
 
+export function bindDesktopKeyboard(signal?: AbortSignal) {
+  if (!navigator.platform.startsWith('Mac')) return;
+  // WKWebView forwards unhandled Escape presses to AppKit. Cancel keypress
+  // only, so keydown shortcuts and native dialog cancellation still run.
+  window.addEventListener(
+    'keypress',
+    (event) => {
+      if (event.key === 'Escape') event.preventDefault();
+    },
+    { signal },
+  );
+}
+
 export function bindDesktopLinks() {
   document.addEventListener('click', (event) => {
     const link = event.target instanceof Element && event.target.closest('a');

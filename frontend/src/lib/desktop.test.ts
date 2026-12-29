@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { desktopRequest } from './desktop.ts';
+import { desktopRequest, bindDesktopKeyboard } from './desktop.ts';
 
 vi.mock('@tauri-apps/api/core', () => ({
   isTauri: () => true,
@@ -78,4 +78,19 @@ it('routes MCP permissions to the native settings command', () => {
   expect(invoke).toHaveBeenCalledWith('mcp_settings', {
     input: { body, id: 'settings', instanceId: null, before: null },
   });
+});
+
+it('consumes only the Escape keypress after desktop shortcuts run', () => {
+  const controller = new AbortController();
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  bindDesktopKeyboard(controller.signal);
+  const send = (type: string, key: string) =>
+    window.dispatchEvent(new KeyboardEvent(type, { key, cancelable: true }));
+  try {
+    expect(send('keydown', 'Escape')).toBe(true);
+    expect(send('keypress', 'Escape')).toBe(false);
+    expect(send('keypress', 'Enter')).toBe(true);
+  } finally {
+    controller.abort();
+  }
 });
