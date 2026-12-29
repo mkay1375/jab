@@ -435,6 +435,144 @@ fn same_session_in_three_environments_survives_reconnect() -> Result<()> {
 }
 
 #[test]
+fn replacing_a_pull_attachment_invalidates_an_in_flight_github_check() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = tempfile::tempdir()?;
+    let state = rusqlite::Connection::open(home.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id,created_at,updated_at,source,archived);
+         CREATE TABLE thread_attachments(thread_id,attachment_type,identity_key,payload);",
+    )?;
+    state.execute(
+        "INSERT INTO threads VALUES ('chat',?1,?1,'cli',0)",
+        [now() / 1000],
+    )?;
+    let attach = |number: u64| {
+        state.execute("DELETE FROM thread_attachments", [])?;
+        state.execute(
+            "INSERT INTO thread_attachments VALUES ('chat','pull_request','key',?1)",
+            [json!({"url":format!("https://github.com/acme/widget/pull/{number}")}).to_string()],
+        )
+    };
+    let mut board = Board::new(Store::open(dir.path(), None)?)?;
+    board.profiles = vec![json!({"id":"demo","enabled":true,"home":home.path()})];
+    let engine = Engine {
+        state: Mutex::new(board),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    };
+    attach(12)?;
+    engine.sync()?;
+    let mut checked = vec![];
+    engine.github(
+        true,
+        |_, row| {
+            checked.push(row["pull"]["number"].clone());
+            attach(34)?;
+            engine.sync()?;
+            Ok(json!({"pullState":"merged","pullTitle":"Old PR"}))
+        },
+        |_| panic!("unexpected retry"),
+    )?;
+    {
+        let mut b = engine.lock();
+        let task = b.find("demo-chat")?;
+        assert_eq!(task["pull"]["number"], 34);
+        assert!(task["pullState"].is_null());
+        assert!(task["pullTitle"].is_null());
+        assert!(task["autoResolve"]["reason"].is_null());
+        assert!(b
+            .take_pull_checks(Instant::now() + Duration::from_secs(3), false)
+            .contains(text(&task["id"])));
+    }
+    engine.sync()?;
+    engine.github(
+        true,
+        |_, row| {
+            checked.push(row["pull"]["number"].clone());
+            Ok(json!({"pullState":"open"}))
+        },
+        |_| panic!("unexpected retry"),
+    )?;
+    assert_eq!(checked, [12, 34]);
+    let b = engine.lock();
+    let task = b.find("demo-chat")?;
+    assert_eq!(task["pullState"], "open");
+    assert_eq!(b.task_column(&task), "open");
+    Ok(())
+}
+
+#[test]
+fn pull_attachment_replacement_clears_only_the_previous_pulls_resolution() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true});
+    b.profiles = vec![p.clone()];
+    let chat = json!({"threadId":"chat","updatedAt":now()/1000});
+    let attached = |repo: &str| {
+        let mut row = chat.clone();
+        row["pull"] = json!({"host":"github.com","owner":"demo","name":repo,"number":12});
+        row["linkSource"] = json!("attachment");
+        row
+    };
+    let sync = |row| b.merge(&p, vec![row], &index(b.visible()?));
+    sync(attached("first"))?;
+    let original = b.find("demo-chat")?;
+    for (state, reason, timer, manual) in [
+        ("closed", "close", "pending", false),
+        ("merged", "merge", "resolved", false),
+        ("merged", "merge", "resolved", true),
+    ] {
+        let mut old = original.clone();
+        old["pullState"] = json!(state);
+        old["pullTitle"] = json!("Previous");
+        old["mergedAt"] = json!("2026-01-01");
+        old["githubError"] = json!(true);
+        old["autoResolve"] = json!({"state":timer,"reason":reason,"deadline":0});
+        if manual {
+            crate::columns::place(&mut old, "resolved");
+        }
+        b.store.put(&old)?;
+        assert_eq!(sync(attached("second"))?.checks, [text(&old["id"])]);
+        let task = b.find("demo-chat")?;
+        assert_eq!(task["pull"]["name"], "second");
+        for key in ["pullState", "mergedAt", "pullTitle", "autoResolve"] {
+            assert!(task[key].is_null(), "{key}");
+        }
+        assert_eq!(task["githubError"], false);
+        assert_eq!(
+            b.task_column(&task),
+            if manual { "resolved" } else { "open" }
+        );
+    }
+
+    let mut old = original;
+    old["pullState"] = json!("open");
+    old["pullTitle"] = json!("Keep");
+    b.store.put(&old)?;
+    let mut ambiguous = chat.clone();
+    ambiguous["match"] = json!("Multiple attached PRs");
+    for row in [chat.clone(), ambiguous, attached("FIRST")] {
+        assert!(sync(row)?.checks.is_empty());
+        let task = b.find("demo-chat")?;
+        assert_eq!(task["pull"], old["pull"]);
+        assert_eq!(task["pullTitle"], "Keep");
+    }
+
+    old["linkSource"] = json!("manual");
+    b.store.put(&old)?;
+    sync(attached("second"))?;
+    let task = b.find("demo-chat")?;
+    assert_eq!(task["pull"], old["pull"]);
+    assert_eq!(task["linkSource"], "manual");
+    assert_eq!(task["pullTitle"], "Keep");
+    Ok(())
+}
+
+#[test]
 fn pull_checks_follow_status_changes_and_debounce_per_card() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let mut board = Board::new(Store::open(dir.path(), None)?)?;
