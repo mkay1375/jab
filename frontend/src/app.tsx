@@ -76,9 +76,7 @@ import { TaskDetail } from './components/task-detail.tsx';
 import {
   ServerOffsetContext,
   useServerOffset,
-  CodexLink,
   ProjectLinks,
-  instanceName,
   entryKey,
 } from './components/task-shared.tsx';
 
@@ -251,54 +249,6 @@ export class TaskFocusBoundary extends Component<
   render() {
     return this.props.children;
   }
-}
-
-function ProjectActions({
-  group,
-  board,
-  notify,
-}: {
-  group: ProjectGroup;
-  board: BoardSnapshot;
-  notify: Notify;
-}) {
-  const task = projectTarget(group.entries) as Task | undefined;
-  const urls = [
-    ...new Set(
-      group.entries
-        .map((entry) => entry.task.repositoryUrl)
-        .filter((value): value is string => Boolean(value)),
-    ),
-  ];
-  return (
-    <>
-      {task?.projectOpenUrl && (
-        <CodexLink
-          className="project-codex-link"
-          url={task.projectOpenUrl}
-          notify={notify}
-          data-project-open={task.projectOpenUrl}
-          title={`New chat in ${group.name} · ${instanceName(board, task)} · ${task.mainProjectFolder || task.projectFolder || task.cwd}`}
-          aria-label={`Open ${group.name} in Codex for a new chat`}
-        >
-          <Icon name="chatgpt" />
-        </CodexLink>
-      )}
-      {urls.map((url) => (
-        <a
-          key={url}
-          className="project-repo-link"
-          href={url}
-          target="_blank"
-          rel="noopener noreferrer"
-          title={`Open ${group.name} on GitHub · ${url}`}
-          aria-label={`Open ${group.name} repository on GitHub`}
-        >
-          <Icon name="github" />
-        </a>
-      ))}
-    </>
-  );
 }
 
 function useDay() {
@@ -1260,8 +1210,11 @@ export function BoardApp() {
                     <span className="project-mark" />
                     <span className="project-name">{group.name}</span>
                   </button>
-                  <ProjectActions
-                    group={group}
+                  <ProjectLinks
+                    entries={group.entries}
+                    name={group.name}
+                    sidebar
+                    instance={shown.filters.instance}
                     board={shownBoard}
                     notify={notify}
                   />

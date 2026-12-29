@@ -880,3 +880,59 @@ it('keeps Graph usable without links and scopes the linked filter to Graph', asy
   expect(el<HTMLInputElement>('#today-only').checked).toBe(true);
   expect(container.querySelectorAll('.list-entry')).toHaveLength(3);
 });
+
+it('launches shared projects only in the chosen Codex instance', async () => {
+  const board = snapshot();
+  board.instances = ['Personal', 'Business'].map((name) => ({
+    id: name.toLowerCase(),
+    name,
+    enabled: true,
+    custom: false,
+  }));
+  const [project] = board.tasks;
+  board.tasks = board.instances.map(({ id }) => ({
+    ...project,
+    id,
+    instanceId: id,
+    projectOpenUrl: `jab://${id}/new`,
+  }));
+  data.board = board;
+  await render();
+  const sidebar = '#project-nav .project-codex-link';
+  const lane = '#lane-open .group-header .project-codex-link';
+  for (const selector of [sidebar, lane]) {
+    expect(container.querySelectorAll(selector)).toHaveLength(2);
+    for (const name of ['Personal', 'Business']) {
+      expect(el(`${selector}[aria-label*="${name}"]`).dataset.projectOpen).toBe(
+        `jab://${name.toLowerCase()}/new`,
+      );
+    }
+  }
+
+  const filter = el<HTMLSelectElement>('#instance-filter');
+  await act(() => {
+    filter.value = 'personal';
+    filter.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  for (const selector of [lane, sidebar]) {
+    expect(container.querySelectorAll(selector)).toHaveLength(1);
+    await act(async () => el(selector).click());
+    expect(fetch).toHaveBeenLastCalledWith(
+      '/api/open-codex',
+      expect.objectContaining({
+        body: JSON.stringify({ url: 'jab://personal/new' }),
+      }),
+    );
+  }
+  expect(fetch).toHaveBeenCalledTimes(2);
+
+  data.board = {
+    ...board,
+    tasks: board.tasks.map((task) =>
+      task.instanceId === 'personal' ? { ...task, projectOpenUrl: null } : task,
+    ),
+  };
+  await render();
+  expect(el('#project-nav .project-select')).toBeTruthy();
+  expect(el(sidebar)).toBeNull();
+});

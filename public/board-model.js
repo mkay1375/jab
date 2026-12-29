@@ -23,6 +23,18 @@ export function projectTarget(entries) {
       || String(a.projectOpenUrl || a.projectFolder || a.cwd || '').localeCompare(String(b.projectOpenUrl || b.projectFolder || b.cwd || '')))[0];
 }
 
+export function projectLaunchTargets(entries, instance = '') {
+  const profiles = new Map();
+  for (const entry of entries) {
+    const id = entry.task.instanceId;
+    if (instance && id !== instance) continue;
+    if (!profiles.has(id)) profiles.set(id, []);
+    profiles.get(id).push(entry);
+  }
+  return [...profiles.values()].map(projectTarget).filter(task => task?.projectOpenUrl)
+    .sort((a, b) => a.instanceId.localeCompare(b.instanceId));
+}
+
 export function taskStatus(task) {
   const merged = task.pullState === 'merged';
   const mergedStatus = { kind: 'complete', label: 'PR merged', icon: 'merge' };

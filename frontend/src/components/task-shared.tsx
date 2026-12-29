@@ -20,7 +20,7 @@ import {
   formatRunningTime,
   formatTimeAgo,
   isDone,
-  projectTarget,
+  projectLaunchTargets,
   runningStartedAt,
   taskAutoResolveDefault,
   taskAutoResolveEnabled,
@@ -215,15 +215,19 @@ export function ProjectLinks({
   name,
   board,
   notify,
+  sidebar = false,
+  instance = '',
   disabled = false,
 }: {
   entries: TaskEntry[];
   name: string;
   board: BoardSnapshot;
   notify: Notify;
+  sidebar?: boolean;
+  instance?: string;
   disabled?: boolean;
 }) {
-  const task = projectTarget(entries) as Task | undefined;
+  const targets = projectLaunchTargets(entries, instance) as Task[];
   const urls = [
     ...new Set(
       entries
@@ -233,27 +237,26 @@ export function ProjectLinks({
   ];
   return (
     <>
-      <span>{name}</span>
-      {task?.projectOpenUrl && (
-        <CodexLink
-          className="project-codex-link"
-          url={task.projectOpenUrl}
-          notify={notify}
-          disabled={disabled}
-          data-project-open={task.projectOpenUrl}
-          title={
-            'New chat in ' +
-            name +
-            ' · ' +
-            instanceName(board, task) +
-            ' · ' +
-            (task.mainProjectFolder || task.projectFolder || task.cwd)
-          }
-          aria-label={'Open ' + name + ' in Codex for a new chat'}
-        >
-          <Icon name="chatgpt" />
-        </CodexLink>
-      )}
+      {!sidebar && <span>{name}</span>}
+      {targets.map((task) => {
+        const profile = instanceName(board, task);
+        const folder = task.mainProjectFolder || task.projectFolder || task.cwd;
+        return (
+          <CodexLink
+            key={task.instanceId}
+            className="project-codex-link"
+            url={task.projectOpenUrl}
+            notify={notify}
+            disabled={disabled}
+            data-project-open={task.projectOpenUrl}
+            title={`New chat in ${name} · ${profile} · ${folder}`}
+            aria-label={`Open ${name} in Codex for a new chat · ${profile}`}
+          >
+            <Icon name="chatgpt" />
+            {targets.length > 1 && Array.from(profile)[0]}
+          </CodexLink>
+        );
+      })}
       {urls.map((url) => (
         <a
           key={url}
