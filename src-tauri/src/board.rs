@@ -96,6 +96,7 @@ pub struct Board {
     pub last_sync: Value,
     // Process-local evidence only. A cached task can outlive its thread.
     pub(crate) scanned_running: HashMap<String, HashSet<String>>,
+    pub(crate) unavailable_profiles: HashSet<String>,
     pub sources: Value,
     pub syncing: bool,
     pub github: bool,
@@ -198,6 +199,7 @@ impl Board {
             history: History::Queued,
             last_sync: Value::Null,
             scanned_running: HashMap::new(),
+            unavailable_profiles: HashSet::new(),
             sources: json!({}),
             syncing: false,
             github: false,
@@ -731,8 +733,9 @@ impl Board {
                 result.checks.push(id.clone());
             }
         }
-        // Discovery skips older cards. After a successful profile scan, advance
-        // their timers only if no fresh activity or concurrent edit superseded them.
+        // A successful scan can omit archived chats as well as older ones.
+        // Advance expired timers only if discovery and concurrent edits left
+        // the saved task unchanged.
         let at = now();
         for (id, old) in before {
             if old["instanceId"] == p["id"]
@@ -740,7 +743,6 @@ impl Board {
                 && old["autoResolve"]["deadline"]
                     .as_i64()
                     .is_some_and(|d| d <= at)
-                && crate::storage::visible_at(old).is_some_and(|time| time < since)
                 && self.store.row(id)?.as_ref() == Some(old)
             {
                 let mut task = old.clone();

@@ -138,6 +138,69 @@ fn older_open_pull_countdown_finishes_without_rediscovery() -> Result<()> {
 }
 
 #[test]
+fn archived_chat_stops_forcing_scans_after_pull_deadline() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![json!({"id":"demo","enabled":true,"name":"Demo","home":home.path()})];
+    let db = rusqlite::Connection::open(home.path().join("state_1.sqlite"))?;
+    db.execute_batch("CREATE TABLE threads(id,created_at,updated_at,source,archived);")?;
+    for id in ["archived", "live"] {
+        db.execute(
+            "INSERT INTO threads VALUES (?1,?2,?2,'cli',0)",
+            rusqlite::params![id, now() / 1000],
+        )?;
+    }
+    let engine = Engine {
+        state: Mutex::new(b),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    };
+    engine.sync()?;
+    let b = engine.lock();
+    for id in ["demo-archived", "demo-live"] {
+        let mut old = b.find(id)?;
+        old["pull"] = json!({"number":42});
+        old["pullState"] = json!("open");
+        let mut merged = old.clone();
+        merged["pullState"] = json!("merged");
+        pull_change(&mut merged, &old, &b.settings, now());
+        b.store.put(&merged)?;
+    }
+    db.execute("UPDATE threads SET archived=1 WHERE id='archived'", [])?;
+    for id in ["demo-archived", "demo-live"] {
+        let mut task = b.find(id)?;
+        task["autoResolve"]["deadline"] = json!(now() - 1);
+        b.store.put(&task)?;
+    }
+    drop(b);
+    assert!(engine.due()?);
+    db.execute_batch("ALTER TABLE threads RENAME TO unavailable")?;
+    engine.sync()?;
+    assert!(engine.lock().sources["codex"].is_string());
+    assert_eq!(engine.lock().store.due(now())?.len(), 2);
+    assert!(!engine.due()?);
+
+    db.execute_batch("ALTER TABLE unavailable RENAME TO threads")?;
+    engine.sync()?;
+    assert!(engine.lock().sources["codex"].is_null());
+    assert!(!engine.due()?);
+    db.execute("UPDATE threads SET archived=0", [])?;
+    engine.sync()?;
+    let b = engine.lock();
+    for id in ["demo-archived", "demo-live"] {
+        let task = b.find(id)?;
+        assert_eq!(task["autoResolve"]["state"], "resolved");
+        assert_eq!(task["resolutionEvents"].as_array().unwrap().len(), 1);
+        assert_eq!(task["resolutionEvents"][0]["event"], "auto-resolved");
+    }
+    Ok(())
+}
+
+#[test]
 fn history_date_waits_for_matching_discovery_and_retries_failed_reads() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let home = tempfile::tempdir()?;
