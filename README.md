@@ -2,6 +2,8 @@
 
 A native macOS, Windows and Linux board for Codex chats and GitHub pull requests. Track active work, keep notes, defer a task and review recent conversations from a single window.
 
+https://github.com/user-attachments/assets/1878bdf3-e9e1-4aa7-a92f-bb65bfdc06ce
+
 ## Features
 
 - 📋 **Task tracking** — Group chats by project and move tasks between Open, On Hold and Resolved.
