@@ -1,42 +1,61 @@
 # JAB — Just a Board
 
-A native macOS, Windows and Linux board for Codex chats and GitHub pull requests. Track active work, keep notes, defer a task and review recent conversations from a single window.
+[![Latest release](https://img.shields.io/github/v/release/mkay1375/jab?label=release&color=5555CC)](https://github.com/mkay1375/jab/releases/latest)
+[![Total downloads](https://img.shields.io/github/downloads/mkay1375/jab/total?color=16866D)](https://github.com/mkay1375/jab/releases)
+[![MIT license](https://img.shields.io/github/license/mkay1375/jab?color=1572B6)](LICENSE)
+[![Platforms: macOS, Windows and Linux](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-5555CC)](#getting-started)
+
+## Your Codex chats are already tasks. Give them a board.
+
+One chat per task. Multiple projects. Dozens of conversations.
+
+You pin active chats, archive finished ones, and still find yourself opening conversations just to check their status.
+
+JAB automatically turns your existing Codex chats into a live task board.
+
+**[Download JAB](https://github.com/mkay1375/jab/releases/latest)** · [Getting started](#getting-started) · [Documentation](#documentation)
 
 https://github.com/user-attachments/assets/c60ee41b-3080-41ac-98b4-0e2535f19f23
 
-## Features
+## Why JAB?
 
-- 📋 **Task tracking** — Group chats by project and move tasks between Open, On Hold and Resolved.
-- 📝 **[Todos](docs/usage.md#todos)** — Save prompts locally. On macOS or the default Windows profile, start a Todo in Codex Desktop and continue in the same chat.
-- ⚡ **Live updates** — See running tasks, completed turns, failures and requests for input. Opt in to private desktop alerts when tasks stop running.
-- 🔎 **Search and filters** — Narrow results by project, profile, date or attention. Switch between Board and List views.
-- 💬 **Chat details** — Read transcripts, rename tasks and add searchable notes without changing the underlying conversation.
-- 🔗 **GitHub PRs** — Match pull requests automatically, review suggested links or link a PR manually.
-- ✅ **Auto-resolution** — Resolve short completed tasks and closed or merged PRs after a configurable countdown. Cancel a countdown to keep the task open. Use the clock icon to override the board default for one task, then **Use Settings** in task details to restore it.
-- 📰 **[Daily briefing](docs/usage.md#daily-briefing)** — Read a Persian update for each project in priority order. See what changed, what's running and a suggested follow-up, then open a task in Codex or the sidebar.
-- 🖥️ **Multiple Codex instances** — Follow work across profiles including individually selected WSL distributions.
-- 💻 **Terminal access** — Open Terminal in a task’s working directory, including its worktree.
-- 🔌 **[Read-only MCP](docs/mcp.md)** — Let Codex search selected projects, inspect tasks and optionally read notes, conversation history and saved briefings.
-- 🏠 **Local storage** — Keep settings, notes and task state in a private SQLite database on your computer.
+- ⚡ **Know what's running.** Follow multiple Codex tasks in real time across projects and profiles.
+- 🔔 **See what needs your attention.** Spot approval requests, questions from Codex, and failed runs. Get optional desktop alerts.
+- 💬 **Pick up where you left off.** Read the conversation on the board or [open the chat in Codex](docs/usage.md#opening-chats-and-projects) on macOS and supported Windows profiles.
+- 🔀 **Follow work through merge.** Track linked GitHub pull requests. JAB can automatically move a task to **Resolved** when its PR merges or closes.
+- 🔒 **Keep your data local.** JAB stores your board, notes, and settings in a SQLite database on your computer.
 
 ## Getting started
 
-### Windows and Linux
+Choose the package for your operating system and processor from the [latest release](https://github.com/mkay1375/jab/releases/latest). See the [setup guide](docs/setup.md) for dependencies, upgrades, and WSL support.
 
-Download the x64 or ARM64 package from [GitHub Releases](https://github.com/mkay1375/jab/releases/latest). Choose the setup executable on Windows or AppImage, DEB or RPM on Linux. See [platform setup](docs/setup.md) for dependencies and WSL support.
+| Platform | Download | Install |
+| --- | --- | --- |
+| macOS 13 or later | [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.17.1/JAB_0.17.1_aarch64.dmg) · [Intel](https://github.com/mkay1375/jab/releases/download/v0.17.1/JAB_0.17.1_x86_64.dmg) (v0.17.1) | Open the disk image, drag **JAB** to **Applications**, then eject the image. |
+| Windows 11 | [x64 or ARM64](https://github.com/mkay1375/jab/releases/latest) | Run the matching `-setup.exe` installer. |
+| Linux | [x64 or ARM64](https://github.com/mkay1375/jab/releases/latest) | Choose AppImage, DEB, or RPM for your distribution. |
 
-### macOS
+Quit JAB before upgrading and keep your existing data directory.
 
-Download JAB 0.18.0 for [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_aarch64.dmg) or [Intel](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_x86_64.dmg). Requires macOS 13 or later.
+**macOS users** — These community builds use ad hoc signatures without Apple Developer ID signing or notarization. Gatekeeper may block the app. **Stop if macOS reports damage or malware.** See [Apple’s guidance on opening apps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
 
-Quit JAB, open the disk image, drag **JAB** to **Applications** and eject the image. Keep the existing data directory when upgrading.
+Open Codex once, then launch JAB. Your local chats appear on the board automatically. To track pull requests, [set up GitHub CLI](docs/setup.md#github).
 
-These community builds use ad hoc signatures without Apple Developer ID signing or notarization. Gatekeeper may block the app. **Stop if macOS reports damage or malware.** See [Apple’s guidance on opening apps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
+## More features
 
-## Guides
+- **[Organize your work](docs/usage.md#lanes-and-manual-completion).** Move tasks between **Open**, **On Hold**, and **Resolved**. Add tags and searchable notes, or create [custom columns](docs/usage.md#custom-columns).
+- **[Find a task](docs/usage.md#filters-views-and-history).** Switch between Board and List views and filter by project, profile, or date.
+- **[Todos](docs/usage.md#todos).** Save prompts locally. On macOS or the default Windows profile, start a Todo in Codex Desktop and continue in the same chat.
+- **[Automatic resolution](docs/usage.md#automatic-resolution).** Set a countdown for short tasks and linked PRs, cancel it to keep a task open, or override the default for a single task.
+- **[Daily briefing](docs/usage.md#daily-briefing).** Get a Persian summary of what changed, what's in progress, and what to do next for each project.
+- **Multiple Codex instances.** Track several profiles and choose which [WSL distributions](docs/usage.md#windows-subsystem-for-linux) to sync.
+- **[Terminal access](docs/usage.md#opening-chats-and-projects).** Open a terminal in a task's working directory, including its worktree.
+- **[Read-only MCP](docs/mcp.md).** Let Codex search selected projects and inspect tasks. Choose whether to share notes, conversation history, and saved briefings.
 
-- [Setup and board data](docs/setup.md)
-- [Using the board](docs/usage.md)
-- [Configuration and private data](docs/configuration.md)
-- [Development and tests](docs/development.md)
-- [Building and signing packages](docs/release.md)
+## Documentation
+
+[Setup and board data](docs/setup.md) · [User guide](docs/usage.md) · [Configuration and private data](docs/configuration.md) · [Development and tests](docs/development.md) · [Building and signing packages](docs/release.md)
+
+## Star the project
+
+⭐ If JAB makes your Codex workflow easier, give it a star. It helps others discover the project.
