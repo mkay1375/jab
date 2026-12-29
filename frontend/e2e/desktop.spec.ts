@@ -1,33 +1,16 @@
-import { expect, test, type Locator } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { BoardSnapshot, ChatData } from '../src/lib/types.ts';
 import example from './contracts/note.json' with { type: 'json' };
 
-test('desktop subscribes before reading, sends native edits and reloads on revision gaps', async ({
-  page,
-  request,
-}) => {
-  const snapshot = await (
-    await request.post('http://127.0.0.1:4199/__fixture/reset')
-  ).json();
-  // A stale snapshot may still have legacy drafts. They must stay private.
-  snapshot.todos = [
-    { id: 'legacy', title: 'Private draft', status: 'uncertain' },
-  ];
-  snapshot.instances[0].todoEligible = true;
-  snapshot.drafts = [
-    {
-      id: '00000000-0000-4000-8000-000000000001',
-      title: 'Update the shortcuts',
-      instanceId: 'demo',
-      cwd: 'C:\\workspace\\demo-project',
-      note: '',
-      status: 'draft',
-    },
-  ];
+async function installDesktopBridge(
+  page: Page,
+  fixture: { snapshot: BoardSnapshot; chat?: ChatData },
+) {
   const calls: { name: string; input: unknown }[] = [];
   await page.exposeFunction('recordCommand', (name: string, input: unknown) =>
     calls.push({ name, input }),
   );
-  await page.addInitScript((snapshot) => {
+  await page.addInitScript(({ snapshot, chat }) => {
     let listener: ((arg: unknown) => void) | undefined;
     let revision = 1;
     let notifications = false;
@@ -44,13 +27,17 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
         },
         async invoke(
           name: string,
-          args: { value?: boolean; input: { body: { note: string } } },
+          args: {
+            url?: string;
+            value?: boolean;
+            input: { body: { note: string } };
+          },
         ) {
           await (
             window as unknown as {
               recordCommand: (n: string, i: unknown) => Promise<void>;
             }
-          ).recordCommand(name, args?.input ?? args?.value);
+          ).recordCommand(name, args?.input ?? args?.value ?? args?.url);
 
           switch (name) {
             case 'plugin:event|listen':
@@ -87,6 +74,11 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
               }
               notifications = args?.value ?? notifications;
               return notifications;
+            case 'conversation':
+              return chat;
+            case 'external_link':
+            case 'open_codex':
+              return;
             case 'board':
               return board();
             case 'note': {
@@ -101,7 +93,67 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
         },
       },
     });
-  }, snapshot);
+  }, fixture);
+  return calls;
+}
+
+test('desktop opens the full transcript and returns to the board in the same window', async ({
+  page,
+  request,
+}) => {
+  const snapshot = await (
+    await request.post('http://127.0.0.1:4199/__fixture/reset')
+  ).json();
+  const chat = await (await request.get('/api/chats/demo-running')).json();
+  chat.openUrl = 'jab://personal/threads/00000000-0000-0000-0000-000000000001';
+  const calls = await installDesktopBridge(page, { snapshot, chat });
+  await page.goto('/');
+  await page
+    .locator('[data-highlight-key="chat:demo-running"]')
+    .getByRole('button', { name: /^Open details/ })
+    .click();
+  await page.locator('#chat-tab').click();
+  await page.getByRole('link', { name: 'Open full transcript' }).click();
+  await expect(page).toHaveURL(/\/chats\/demo-running$/);
+  await expect(page.locator('#chat-title')).toHaveText(chat.title);
+  await page.getByRole('link', { name: 'Reference' }).click();
+  // A modified click bypasses the React handler and exercises the desktop fallback.
+  await page
+    .getByRole('link', { name: /Open in Codex/ })
+    .click({ modifiers: ['Shift'] });
+  await expect
+    .poll(() => calls.find((c) => c.name === 'open_codex')?.input)
+    .toMatchObject({ body: { url: chat.openUrl } });
+  await page.getByRole('link', { name: 'JAB', exact: true }).click();
+  await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
+  expect(
+    calls.filter((c) => c.name === 'external_link').map((c) => c.input),
+  ).toEqual(['https://example.com/']);
+});
+
+test('desktop subscribes before reading, sends native edits and reloads on revision gaps', async ({
+  page,
+  request,
+}) => {
+  const snapshot = await (
+    await request.post('http://127.0.0.1:4199/__fixture/reset')
+  ).json();
+  // A stale snapshot may still have legacy drafts. They must stay private.
+  snapshot.todos = [
+    { id: 'legacy', title: 'Private draft', status: 'uncertain' },
+  ];
+  snapshot.instances[0].todoEligible = true;
+  snapshot.drafts = [
+    {
+      id: '00000000-0000-4000-8000-000000000001',
+      title: 'Update the shortcuts',
+      instanceId: 'demo',
+      cwd: 'C:\\workspace\\demo-project',
+      note: '',
+      status: 'draft',
+    },
+  ];
+  const calls = await installDesktopBridge(page, { snapshot });
   await page.goto('/');
   await expect(page.locator('#task-total')).toHaveText(/^5 tasks/);
   await expect(
