@@ -41,6 +41,7 @@ import type {
 } from '../lib/types.ts';
 import { Icon } from './icon.tsx';
 import { RuntimeIndicator } from './runtime-indicator.tsx';
+import type { RuntimeMotion } from '../lib/runtime-motion.ts';
 import { Button } from './ui/button.tsx';
 
 export const entryKey = (entry: TaskEntry) => entry.kind + ':' + entry.task.id;
@@ -373,13 +374,17 @@ export function TaskRuntime({
   task,
   board,
   mode,
+  motion,
 }: {
   task: Task;
   board: BoardSnapshot;
   mode: RuntimeIndicatorPreference;
+  motion?: RuntimeMotion;
 }) {
-  const startedAt = runningStartedAt(task) as number | null;
-  const now = useServerNow(board, Boolean(startedAt));
+  const running = runningStartedAt(task) as number | null;
+  const startedAt =
+    running ?? (motion?.phase === 'exit' ? motion.startedAt : null);
+  const now = useServerNow(board, Boolean(running));
   if (!startedAt) return null;
   return (
     <RuntimeIndicator
@@ -387,6 +392,7 @@ export function TaskRuntime({
       mode={mode}
       startedAt={startedAt}
       now={now}
+      motion={motion}
     />
   );
 }

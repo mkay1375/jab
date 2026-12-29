@@ -228,18 +228,56 @@ html[data-theme="dark"]{--runtime-a:#93afcf;--runtime-b:#c6b28c;--runtime-c:#c69
   from{opacity:.015;transform:scaleY(.55)}
   to{opacity:var(--breath-peak);transform:scaleY(1)}
 }
-:is(.task-card,.runtime-sample):has(>.task-runtime-aurora){
+:is(.task-card,.runtime-sample):has(>.task-runtime-aurora:not([data-runtime-motion=exit])){
   --muted:light-dark(#424e62,#d0dbe8);--blue:light-dark(#205991,#b8e3ff);
   --accent:light-dark(#372e98,#d5d9ff);--green:light-dark(#064c43,#b6ffda);
 }
-.task-runtime-aurora{
-  top:0;
+.task-runtime-aurora{top:0}
+.task-runtime-sky{
+  position:absolute;inset:0;opacity:var(--aurora-opacity);
   background:radial-gradient(ellipse at 9% 12%,var(--sun),transparent 53%),
     linear-gradient(155deg,var(--sky),var(--wave) 47%,var(--deep) 91%,#081023);
   mask-image:linear-gradient(to right,#0005 0%,#0004 27%,#000a 65%,#0006),
     linear-gradient(to top,#000 0%,#0007 8%,transparent 19%);
 }
 .task-runtime-aurora canvas{display:block;width:100%;height:100%}
+.task-runtime-glint{
+  position:absolute;inset:0;opacity:.34;
+  background:radial-gradient(ellipse 59% 2px at 50% 100%,currentColor 32%,transparent),
+    radial-gradient(ellipse 63% 96% at 50% 108%,color-mix(in srgb,currentColor 32%,transparent),transparent);
+}
+/* The outer layer moves independently of the drifting sky or pulsing edge. */
+@media(prefers-reduced-motion:no-preference){
+  .task-runtime-aurora[data-runtime-motion]{
+    mask-image:linear-gradient(to bottom,transparent 28%,#000 61%);mask-size:100% 260%;
+    animation:aurora-rise .68s cubic-bezier(.2,.68,.26,1) both,runtime-fade .43s ease-out both;
+  }
+  .task-runtime-aurora[data-runtime-motion=exit]{
+    animation:aurora-rise .48s cubic-bezier(.3,0,.5,1) reverse both,runtime-fade .48s ease-in-out reverse both;
+  }
+  .task-runtime-edge[data-runtime-motion]{
+    transform-origin:center bottom;
+    mask-image:linear-gradient(90deg,transparent,#000 12% 88%,transparent);mask-position:center;
+    animation:edge-spread .56s cubic-bezier(.16,.76,.26,1) both,runtime-fade .26s ease-out both;
+  }
+  .task-runtime-edge[data-runtime-motion=enter] .task-runtime-glint{
+    animation:edge-glint .82s ease-out both;animation-delay:inherit;
+  }
+  .task-runtime-edge[data-runtime-motion=exit]{
+    animation:edge-spread .45s cubic-bezier(.35,0,.55,1) reverse both,runtime-fade .42s ease-out reverse both;
+  }
+  .task-card.task-highlight-complete:has(>[data-runtime-motion=exit]){--runtime-handoff:215ms}
+  .task-card:has(>[data-runtime-motion])>.card-footer>.status:not(.task-pending-status){
+    animation:runtime-fade 95ms ease 80ms both;
+  }
+}
+@keyframes runtime-fade{from{opacity:0}to{opacity:1}}
+@keyframes aurora-rise{from{mask-position:0 0}to{mask-position:0 100%}}
+@keyframes edge-spread{
+  from{transform:scale(.13,.25);mask-size:100% 100%}
+  to{transform:scale(1);mask-size:136% 100%}
+}
+@keyframes edge-glint{0%,100%{opacity:.34}24%{opacity:1}}
 @media(prefers-reduced-motion:reduce){.task-runtime-aurora canvas{display:none}}
 .task-card[data-task-pending]>.task-runtime{display:none}
 
