@@ -245,6 +245,57 @@ test('opens task details, reads saved chat, and loads earlier messages', async (
   ).toBeFocused();
 });
 
+test('reuses saved requests until a new turn syncs while details are closed', async ({
+  page,
+  request,
+}) => {
+  const id = 'demo-running';
+  const content = page.locator('#detail-content');
+  const open = () => cardAction(page, id, 'Open details');
+  const close = () =>
+    page.getByRole('button', { name: 'Close task details' }).click();
+  let reads = 0;
+  let prompt = 'Check keyboard navigation.';
+  await page.route('**/api/chats/demo-running', async (route) => {
+    reads++;
+    await route.fulfill({
+      json: { messages: [{ role: 'You', text: prompt }] },
+    });
+  });
+  await openBoard(page);
+  await open();
+  await expect(content).toContainText(prompt);
+  // Development Strict Mode may cancel and restart the initial read.
+  reads = 0;
+  await close();
+
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: { task: { id, title: 'Review keyboard navigation' } },
+  });
+  await expect(taskCard(page, id)).toContainText('Review keyboard navigation');
+  await open();
+  await expect(content).toContainText(prompt);
+  await close();
+  expect(reads).toBe(0);
+
+  prompt = 'Also test the Escape key.';
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: {
+      task: {
+        id,
+        title: 'Test keyboard shortcuts',
+        turn: { id: 'follow-up', startedAt: Date.now() },
+        userMessageCount: 2,
+      },
+    },
+  });
+  await expect(taskCard(page, id)).toContainText('Test keyboard shortcuts');
+  expect(reads).toBe(0);
+  await open();
+  await expect(content).toContainText(prompt);
+  expect(reads).toBe(1);
+});
+
 test('shows pending moves, rejects duplicate actions, and supports undo', async ({
   page,
   request,
