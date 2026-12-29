@@ -2,16 +2,16 @@
 
 A native macOS, Windows and Linux board for Codex chats and GitHub pull requests. Track active work, keep notes, defer a task and review recent conversations from a single window.
 
-![Board with synthetic example tasks](docs/images/task-board.png)
+![JAB board with Todo, Open, On Hold and Resolved columns](docs/images/task-board.png)
 
 ## Features
 
-- 📋 **Task tracking** — Group chats by project and move tasks between Open, On Hold and Resolved. [See lane controls](docs/images/card-drag-light.png).
+- 📋 **Task tracking** — Group chats by project and move tasks between Open, On Hold and Resolved.
 - 📝 **[Todos](docs/usage.md#todos)** — Save prompts locally. On macOS or the default Windows profile, start a Todo in Codex Desktop and continue in the same chat.
 - ⚡ **Live updates** — See running tasks, completed turns, failures and requests for input. Opt in to private desktop alerts when tasks stop running.
 - 🔎 **Search and filters** — Narrow results by project, profile, date or attention. Switch between Board and List views.
-- 💬 **Chat details** — Read transcripts, rename tasks and [add searchable notes](docs/images/compact-notes-editor-dark.jpg) without changing the underlying conversation.
-- 🔗 **GitHub PRs** — Match pull requests automatically, review [suggested links](docs/images/pr-suggestions-dark.jpg) or link a PR manually.
+- 💬 **Chat details** — Read transcripts, rename tasks and add searchable notes without changing the underlying conversation.
+- 🔗 **GitHub PRs** — Match pull requests automatically, review suggested links or link a PR manually.
 - ✅ **Auto-resolution** — Resolve short completed tasks and closed or merged PRs after a configurable countdown. Cancel a countdown to keep the task open. Use the clock icon to override the board default for one task, then **Use Settings** in task details to restore it.
 - 📰 **[Daily briefing](docs/usage.md#daily-briefing)** — Read a Persian update for each project in priority order. See what changed, what's running and a suggested follow-up, then open a task in Codex or the sidebar.
 - 🖥️ **Multiple Codex instances** — Follow work across profiles including individually selected WSL distributions.

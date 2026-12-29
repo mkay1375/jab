@@ -12,8 +12,6 @@ For Business, custom homes, WSL and Linux, tasks open in details and projects op
 
 Select **List WSL distributions** and add a distribution. Leave Linux Codex home blank for the distro user's `~/.codex`, or enter an absolute Linux path. Save to start syncing. This can start a stopped distribution. Set up Codex and optional GitHub CLI credentials inside each distribution. Disable Sync to stop polling. If the cached data is stale, check the distro name, Linux permissions and profile path. Restore the bundled helper by reinstalling the matching package. JAB retries automatically. Keep the original instance to retain its task associations.
 
-![Synthetic Windows capabilities and WSL selection](images/windows-instances.png)
-
 To receive alerts, open **Board settings → General**, turn on **Desktop notifications** and save. Notifications are off by default. They omit conversation titles, paths and messages. If alerts do not appear, check System Settings → Notifications.
 
 A new chat from today appears in **Open** when the board discovers it. When GitHub confirms its linked PR was closed or merged, it shows a cancellable countdown before moving to **Resolved**. In **Board settings → Auto-resolve → Countdown, limits and PRs**, turn off **Auto-resolve closed or merged PRs** to keep these tasks open. This option is on by default and covers both merged PRs and PRs closed without merging. Turning it off cancels pending PR countdowns and prevents quick-answer rules from resolving closed or merged PR tasks; tasks already marked or auto-resolved stay resolved. Completed answers that take less than two minutes get a 30-second progress bar by default before moving to **Resolved** automatically; use **Cancel** to keep one in **Open**. In **Board settings**, you can change the countdown (1–3600 seconds), set the short-task limit (1–86400 seconds, default 120), set the maximum user messages per session (0–1000000, default 3), or disable auto-resolve. Sessions with more than the configured message count stay open even when their latest answer is quick; closed or merged PRs still qualify regardless of message count when their option is enabled. Set the maximum to 0 to keep user conversations open. Lowering it cancels time-based countdowns that exceed the new limit. Existing saved countdown preferences are preserved. Settings persist across restarts. Delay changes apply to new countdowns; disabling cancels pending countdowns.
@@ -28,11 +26,7 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 
 Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** to keep only its count visible. Search, project and instance filters apply to drafts. Switch back to Board view and clear task status, attention, origin or tag filters if the column is hidden.
 
-![Saving a Todo with an instance and project selected](images/todo-editor.png)
-
-[Skill picker in light mode](images/todo-skills-light.png) · [Skill picker in dark mode](images/todo-skills-dark.png)
-
-![A folder chosen for a single Todo](images/todo-folder.png)
+![New Todo with an instance, project, model and reasoning effort selected and a private note separate from the prompt](images/todo-editor.png)
 
 The private note stays out of the initial prompt. Once the Todo becomes a task, the usual settings for sharing task notes with MCP and daily briefings apply.
 
@@ -40,11 +34,7 @@ The private note stays out of the initial prompt. Once the Todo becomes a task, 
 
 **If a Todo stays queued**, use **Open in Codex** to check the linked chat. **Retry wake** asks Desktop to pick up that same chat without resending the prompt. After an interrupted handoff JAB may be unable to confirm whether Codex received the prompt. Use **View Todo** to recover the text and check the chat before submitting anything manually. If the chat becomes active without a receipt, JAB keeps the original Todo for review and leaves the private note off the card. Deleting the Todo removes the local copy and cannot cancel work in Codex.
 
-![Saved and queued Todos in dark appearance](images/todos-dark.png)
-
 On Windows, install Codex Desktop from the Microsoft Store and open it once. **Start in Codex** and inline skill suggestions use its bundled CLI. No separate CLI installation is needed. Use the default Windows home and check the active account in Codex before starting. If you saved a Todo before Windows launch support, edit and save it again to confirm the home and project. For a browsed folder, select it again.
-
-![A saved Windows Todo with Start in Codex enabled](images/windows-todo-start.png)
 
 On macOS, starting a Todo requires an enabled local instance, a saved project or a folder chosen with **Browse folder…**, and a compatible OpenAI-signed ChatGPT app with its bundled Codex CLI. Open the selected desktop profile once before saving the Todo. If you saved it earlier, edit and save it again after setup. Custom instances also need a desktop profile folder. Each instance needs its own home and profile. If you configured an App Server socket, it must be reachable to check the chat before sending. Avoid using the new chat until the handoff completes. Codex checks for activity and accepts the submission in separate steps. If macOS blocks opening the chat, check **System Settings → Privacy & Security → Automation**. The queue and wake features are experimental and may change with Desktop updates. On unsupported Windows profiles, Linux and WSL, copy the saved prompt into Codex manually.
 
@@ -53,10 +43,6 @@ On macOS, starting a Todo requires an enabled local instance, a saved project or
 Turn on **Board settings → General → Show Codex-generated chats** to include automated chats on the board and in List. Hover over the sparkles icon to see its meaning. Use **Filters → Chat origin** to see only your chats or only generated chats. JAB uses the origin reported by Codex. Because the initial prompt can count as a user message, JAB treats a second recorded user message as a sign you took over the chat. It then uses your personal rules.
 
 In **Auto-resolve**, the two switches work independently. You can keep your chats open while automated chats move to Resolved after their own countdown (30 seconds by default). By default, the countdown starts when JAB detects a running chat. Completing the run does not reset the timer. Check **Running** under **Keep open** to keep automated chats in Open while Codex works and start the full countdown when the run finishes. Moving the card to Resolved leaves Codex running. Your short-task, message and PR limits apply only to your chats. By default, failures and requests for input or approval stop the countdown and return auto-resolved chats to Open. When work resumes, a fresh countdown starts unless **Running** is checked. Clear **Failed runs** or **Waiting for input** to allow auto-resolve in that state. Hiding generated chats cancels their pending countdowns and excludes them from new briefings.
-
-![Independent countdowns and exceptions](images/generated-chat-rules.png)
-
-![Generated chat with the sparkles tooltip](images/generated-chat-card.png)
 
 ## Daily briefing
 
@@ -96,15 +82,13 @@ For very large reports, the MCP tool returns a shorter response marked `truncate
 
 Existing reports remain readable without a migration. The latest matching legacy report supplies a starting timestamp. Use **New briefing** for reports created before JAB recorded time ranges.
 
-[Desktop briefing](images/daily-briefing.png) · [Narrow dark view](images/briefing-mobile.png) · [Briefing settings](images/briefing-settings.png)
-
 ## Following tasks in Graph
 
-Select **Graph** beside **Board** and **List** to browse projects. To locate a specific task from a [Board card](images/board-task-actions.png) or [List row](images/list-task-actions.png), open its details and select **Show in graph**.
+Select **Graph** beside **Board** and **List** to browse projects. To locate a specific task from a **Board card** or **List row**, open its details and select **Show in graph**.
 
 **All projects** shows up to 1,000 matching tasks per page, grouped by project. Use the arrows beside **Tasks** to browse more results. A project can appear on several pages, with its count showing tasks on the current page. Select a project to browse its tasks, or select a branch count to see all its children. Choose **All projects** above the graph to return.
 
-![Three projects and their task creation links](images/task-graph-light.png)
+![Graph showing how a project connects to tasks and the follow-up tasks they created](images/task-graph.png)
 
 - Follow a branch across projects. Return using the path above the graph or **Alt + ←**. The arrows beside each heading page through larger groups. Open the panel icon on a task to inspect its details or follow its creator.
 - Search with **/**. In Graph, **⌘K / Ctrl+K** jumps to a project in the loaded board. Search results include their ancestors for context. Use **Filters → Only linked tasks** to hide standalone tasks. Graph includes older resolved tasks by default.
@@ -112,34 +96,19 @@ Select **Graph** beside **Board** and **List** to browse projects. To locate a s
 
 JAB connects two loaded tasks when Codex records a successful `create_thread` result for the same instance and environment. Attached chats, forks and subagents alone don’t establish creation links. Missing history can leave tasks unlinked. Try **Load previous 7 days** or enable **Board settings → General → Show Codex-generated chats** to include automated work.
 
-[Browse a page of 1,000 tasks](images/task-graph-pagination.png) · [Follow a nested branch in dark mode](images/task-graph-dark.png) · [See the narrow layout](images/task-graph-phone.png)
-
 ## Opening chats and projects
 
 On macOS and supported Windows instances, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **General → Card and list clicks** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
 
 Hover over a card or tab into it to reveal its action buttons and PR link. The drag handle and the sparkle on Codex-generated chats stay visible. To keep the actions and PR link visible, turn off **Board settings → General → Show card actions on hover** and select **Save settings**. Buttons stay visible on touch screens. With reduced motion enabled, they appear immediately on hover.
 
-[Card at rest](images/card-actions-idle.png) · [Card on hover](images/card-actions-hover.png)
-
 The General tab previews appearance changes immediately. Switch tabs to edit more settings before saving. Dots mark tabs with unsaved edits. Cancel restores the saved appearance.
-
-![Board settings with Open in Codex selected and macOS notifications off](images/settings-general.png)
-
-[View Board settings in dark appearance](images/settings-dark.png) · [Narrow window](images/settings-mobile.png)
 
 In **Codex instances**, toggle Sync directly or select the pencil to edit an instance. Expand **Optional connections** to set a desktop profile folder or App Server socket where available. You can undo removal of an existing custom instance before saving.
 
-![Codex instances with individual sync switches](images/settings-instances.png)
-
 In **Task details**, choose **Copy Codex link** on either tab to copy the chat’s `codex://threads/…` link. The link contains no profile information. Use **Open in Codex** when you need JAB to select the correct profile. If clipboard access is blocked, copy the selected text manually and choose **Done**. Tasks without a valid chat link omit the copy action.
 
-![Copy Codex link in the task details header](images/copy-codex-link.png)
-![Link copied confirmation](images/codex-link-copied.png)
-
 Choose a project from the header or the expanded sidebar. Select **All projects** in either place to clear the project selection. The sidebar hides its project list when collapsed. The sidebar count includes tasks across projects that match your other board filters.
-
-![All projects in the expanded sidebar](images/all-projects.png)
 
 The **Recent / Pinned Projects** row stays at the bottom of Board and List. Scroll sideways and click a project to start a new Codex chat without changing your board filters. Projects without a Codex link open in their environment’s terminal.
 
@@ -147,11 +116,7 @@ Click the eye beside **Recent / Pinned Projects** to hide or show all shortcuts.
 
 Use **…** at the end of the row to search saved projects and check or uncheck them. Drag the handles beside checked projects to change their order, or focus a handle and press Up or Down. JAB saves your pins and their order on this board across restarts. Unpinned projects with chat activity follow in most recently used order.
 
-![Project shortcuts and the menu for pinning and reordering projects](images/recent-projects.png)
-
 In Board or List, use **Go to project** in the sidebar (or **⌘K / Ctrl+K**) to search by name or folder across enabled Codex instances. Both this search and New Todo list existing folders from live Codex projects, the instance’s local project database, saved projects and saved workspaces. Chat history only affects ordering. Each folder appears once per instance. Folders with recent chat activity appear first, with alphabetical ordering for ties. Click a result or use the arrow keys and Enter to open Codex for a new conversation in that folder. Each result shows its instance and path. Both dialogs reload projects on open. Use **Refresh** to reload while the dialog is open. If an instance is unavailable, available projects remain searchable.
-
-[View project search results ordered by recent activity](images/project-finder.png).
 
 You can also [start a saved Todo](#todos) on macOS or Windows. Respond to approval requests in Codex. New conversations appear automatically when the selected profile syncs.
 
@@ -165,12 +130,6 @@ The board automatically links explicit PR attachments, confirmed PR creation res
 
 After a card changes status, JAB waits two seconds for further changes to that card before checking GitHub. The regular one-minute check still catches merges made outside the board. A merged PR shows **PR merged** and a merge icon beside its number, even when auto-resolve is off.
 
-![Open and merged pull requests on synthetic task cards](images/pr-status.png)
-
-![PR suggestion controls in a synthetic dark-mode fixture](images/pr-suggestions-dark.jpg)
-
-[View the synthetic light-mode preview](images/pr-suggestions-light.jpg). These previews use fictitious task and repository data.
-
 ## Custom columns
 
 Choose **Display → Add column** to name a column, pick its color and choose its position. To insert beside a specific column, click its six-dot handle and select **Add column to the right**. Use **Display → Go to column** to bring an offscreen column into view.
@@ -181,15 +140,9 @@ Drag a card by its own grip or click the grip to choose a destination. You can a
 
 JAB saves columns and task placement locally. Existing task layouts and saved Todos need no setup.
 
-[Column controls with synthetic tasks](images/custom-columns.png)
-
 ## Lanes and manual completion
 
 When you mark a task resolved, its card shows **Resolving…**, a spinner, and a moving activity line while the save finishes. Every action on that task pauses, including opening its chat, editing, links, Terminal, auto-resolve, and dragging; the cursor stays normal. Other tasks remain usable. The same lock follows the task into List or an open task drawer, and also applies to moving tasks between lanes or resolving a column. After six seconds, the card shows **Still resolving…** with a reassurance message. There is no minimum wait: controls return as soon as the operation finishes. Failed saves leave the task available with **Try again**. Reduced-motion preferences replace the animation with a static indicator.
-
-![Resolving a task with its card actions disabled, using synthetic data](images/task-resolving-light.jpg)
-
-[View the resolving state in dark appearance](images/task-resolving-dark.jpg).
 
 **On Hold** holds open tasks you want to revisit and stays visible even when empty. Collapse it into a rail when you want more room for other columns. Choose **Move to On Hold** on a card or in its details, and **Move to Open** when ready to continue. This choice survives syncs and restarts, stops auto-resolution, and keeps deferred tasks visible across days.
 
@@ -198,8 +151,6 @@ Cards moving between expanded columns lift slightly, follow a shallow arc, and l
 Click a column header to collapse it into a narrow vertical rail. Its name, task count, and attention count stay visible while the other columns share the freed width. Click the rail to reopen it. **Focus Open** collapses the other columns; **Expand all** restores them. Column layout is saved in the local board database. The latest saved change wins. On the first visit after upgrading, the app seeds the shared layout from its existing preference; otherwise On Hold and Resolved start collapsed. On smaller screens, scroll the columns horizontally.
 
 When a visible card moves into a collapsed column, it shrinks toward the task count and the column stays closed. Turn on Reduce Motion in your system settings to skip the animation.
-
-![A task moving from Open toward the collapsed Resolved column](images/collapsed-card-flight.png)
 
 Each lane groups chats by project and sorts projects alphabetically. The project name appears once and opens the main Git checkout, even for chats in linked worktrees. Each chat’s Terminal action still opens its own working folder.
 
@@ -215,19 +166,11 @@ Within each project, cards are ordered by latest status change, newest first, wi
 
 The sticky header puts the sidebar toggle, project selector, **Board**, **List**, **Graph**, search, **Filters** and **Display** on one line. Narrow windows use icons. Click the magnifying glass or press **/** to expand search. The attention shortcut is in **Filters**. **Display** contains **Sort by** in all three views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Date**, **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
 
-![Grouped controls and visible card actions with synthetic tasks](images/toolbar-controls-light.jpg)
-
-[View the filters in dark appearance](images/toolbar-filters-dark.png).
-
 Use **Filters → Date** in Board, List or Graph. **Last activity** includes activity in attached chats. **Created** uses the chat’s creation date. **Resolved** finds currently resolved tasks with a known resolution date in the loaded chat history. Importing an old chat into Resolved does not count as resolving it today.
 
 Choose a preset, pick one day or select both ends of a range. Dates include both endpoints in your local time zone, up to 365 days back. Dots mark days with matching tasks already loaded. **Done** applies the date filter and loads any missing chat history back to the start date. Closing the panel or pressing Escape discards date edits. If you leave a confirmed range open overnight, JAB restores the first day when the loaded history shifts forward, within the 365-day limit.
 
 You can keep working while older tasks load. If loading fails, use **Retry** to complete the results. An active date filter pauses **Hide older resolved chats** and hides Todo drafts. Click the date below the toolbar to edit it or its **×** to clear it and restore the previous setting.
-
-![Date picker with a seven-day selection on a synthetic board](images/task-dates.png)
-
-[See how to retry a partial result in List view](images/task-dates-retry.png).
 
 Under **Filters → Status**, select any combination of **Needs attention**, **Turn completed**, **Running**, **PR open**, **PR merged**, **Resolved**, and **Other activity**. Changes apply immediately in Board, List and Graph. A task matches any selected status and must also match your project, instance, search, date, and attention filters. Status counts reflect those other filters. **PR merged** identifies a linked merged PR, including in the Resolved lane. **Resolved** covers other tasks in that lane. Reopened tasks show running or waiting activity while a new turn is in progress. A completed turn with a **PR open** activity badge is included under **PR open**.
 
@@ -243,12 +186,6 @@ Choose **Board settings → General → Task runtime indicator**, then select **
 
 The indicator resets for each new turn. It disappears when the task stops running or is resolved. Tasks without a reliable start time have no indicator.
 
-![Task runtime choices in Board settings](images/runtime-settings.png)
-
-![Progress bars at 15, 45, 75 and 90 minutes](images/runtime-bars-light.jpg)
-
-[Progress bars in dark appearance](images/runtime-bars-dark.jpg) · [Bottom edge in dark appearance](images/runtime-edge-dark.jpg)
-
 Other statuses show **Now** for ages under a minute, then **x ago** in that same
 position, for example **3m ago**, **2h ago**, or **1d ago**. Completed turns use their recorded finish
 time; manually resolved tasks, automatic resolution, and merged PRs use their
@@ -261,8 +198,6 @@ also update every second in Board, List, and task details.
 
 The first sync loads chats active today. At the bottom of any task view, select **Load previous 7 days** to include the preceding week and turn off **Hide older resolved chats**. Each click extends the range by seven local calendar days, up to 365 days back. Older chats that JAB discovers for the first time through history start in **Resolved**. Cards already on the board stay in their columns.
 
-![Board with the history button below the columns](images/board-history.png)
-
 The app reads lifecycle events from the current chat history file to detect resumed turns when the history database still contains an earlier interrupted turn. Pending Codex questions show **Waiting for input**, including asynchronous questions while Codex continues working. Answering the question clears that status. If Codex finishes independently, the board clears the earlier question unless the final message ends in a question or a recognized request such as “Please choose a branch.” A turn without a final message keeps the question pending.
 
 The sidebar starts collapsed on desktop. Select the split-panel icon beside the project selector to expand or collapse it.
@@ -271,10 +206,6 @@ Drag the expanded sidebar’s right edge to resize it; the width is remembered o
 
 Select fields and their open menus follow the active theme in browsers that support customizable selects. Selected options have a checkmark; keyboard focus stays visible. Other browsers keep their native picker.
 
-![Light theme instance picker with synthetic demo data](images/select-picker-light.jpg)
-
-![Dark theme sort picker with synthetic demo data](images/select-picker-dark.jpg)
-
 ## Task tags
 
 Use the tag icon on a card, list row or in task details to assign or remove tags. Type a name to find an existing tag, or choose **New tag**, pick a color and select **Create & add**. Changes save immediately in the local board database and leave Codex chats unchanged. Select **Done** to close the picker. If the task no longer matches your filters, it disappears when the picker closes.
@@ -282,8 +213,6 @@ Use the tag icon on a card, list row or in task details to assign or remove tags
 Tags are shared across projects and instances on this board. Use the pencil beside a tag in the picker to rename it or change its color everywhere. Deleting a tag removes it from all tasks, including older history. To remove it from just one task, uncheck it instead.
 
 Click a tag on a task or use **Filters → Tags**. **Match any** shows tasks with at least one selected tag. **Match all** requires every selected tag. **Untagged** replaces the selection and shows tasks without tags. Counts reflect your other filters. Search also matches tag names. Board and List share the same selection until you clear it or reload.
-
-[Task tag picker](images/task-tags-dark.jpg) · [Filtering by tags](images/tag-filters-dark.jpg) · [Mobile picker](images/task-tags-mobile.jpg)
 
 ### Manage tags
 
@@ -294,7 +223,7 @@ Open **Manage tags** from the sidebar, **Filters** or the task tag picker. Searc
 - To combine two tags, select the one to remove, choose **Merge** and select the tag to keep. Check the preview and confirm. Tasks that had both tags keep one copy. Any filter on the removed tag follows the retained tag.
 - **Delete** removes a tag and its assignments. Both merge and delete apply across all history and preserve tasks and notes.
 
-[Manage tags](images/tag-manager-light.png) · [Create and assign](images/tag-manager-create.png) · [Merge preview](images/tag-manager-merge.png) · [Mobile editor](images/tag-manager-mobile.png)
+![Merge preview showing that a task tagged both Frontend and UI counts once and only UI will remain](images/tag-manager-merge.png)
 
 ## Renaming tasks
 
@@ -315,11 +244,6 @@ explicit overrides keep their own On or Off choice.
 
 Cards show **Rename task** and **Add/Edit note** icons beside the title. The footer contains activity, a linked PR, **Open details**, **Open Terminal**, **Open in Codex** when available, **Move to On Hold/Open**, and **Resolve**. These actions stay visible, and every action keeps its keyboard focus through background updates. The Clock check icon is also available in List and task details.
 
-
-![Clock check task controls with synthetic data](images/task-auto-resolve-light.jpg)
-
-[View the dark appearance](images/task-auto-resolve-dark.jpg).
-
 ![Auto-resolve rules and countdown preview](images/settings-rules.png)
 
 **Restore defaults** resets the three numeric limits. The two switches keep their current values.
@@ -331,8 +255,6 @@ Tasks taking at least the configured short-task limit, unfinished/failed/interru
 ## Synchronization
 
 Open **Display** to check sync status or select **Sync now** to refresh the board.
-
-![Sync controls in Display](images/workspace-header.png)
 
 The sync status shows **Synced now** for the first minute after a successful sync, then **Synced at** with its time. Errors and active syncs keep their own status messages.
 
@@ -347,9 +269,6 @@ animation; a board-specific rename also replaces it immediately. The shimmer
 settles to a static placeholder after four sweeps and stays static when reduced
 motion is enabled.
 
-Screenshots with synthetic tasks: [light appearance](images/title-shimmer-light.jpg)
-and [dark appearance](images/title-shimmer-dark.jpg).
-
 Choose the **Rename task** icon beside a card’s title to rename it in place. The tick saves
 and the cross cancels; Enter saves a title and Escape cancels an edit.
 Choose the **Add note / Edit note** icon, or click an existing note, to edit
@@ -361,7 +280,3 @@ the note or cancel to keep the saved text. The eraser is disabled when the draft
 Longer notes have a three-line preview with
 **Show more**.
 Notes are searchable and saved locally with the board. Editing a note leaves the Codex conversation unchanged.
-
-Screenshots with synthetic tasks: [compact cards](images/compact-notes-light.jpg),
-[note editor with Clear note](images/clear-note.png), and
-[mobile editor](images/compact-notes-mobile-light.jpg).

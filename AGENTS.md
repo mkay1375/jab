@@ -57,6 +57,9 @@ GitHub rewrites commit IDs during rebase. In place of the two-parent and origina
 Keep tokens, chat data, and local configuration out of commits. Preserve localhost binding and private runtime-state permissions. Read `RTK.md` in this directory if it exists and follow its instructions.
 
 ## Screenshots & Personal Information
+- Keep a screenshot in `docs/images/` only when the README or a guide uses it to explain something readers would struggle to understand from text alone. Link it beside the relevant instructions with descriptive alt text. Skip redundant theme and window-size variants.
+- When changing the UI, check the README and guides for screenshots showing the affected views. Recapture outdated images and update their captions and links in the same PR. Remove images and references that no longer help readers, and delete files after their last use.
+- Attach screenshots needed only for PR review to the PR. Keep them out of the repository.
 - Capture screenshots and demos from isolated synthetic fixtures. Do not use the live board, real chats, task titles, prompts, account details, or private project names.
 - Use fictitious names and generic paths such as `/workspace/demo-project`. Keep personal usernames, email addresses, home directories, credentials, and profile paths out of shared images and documentation.
 - Review every image visually before committing it; check extracted text and image metadata when available. Keep any personal captures in ignored local storage, never in tracked screenshot directories.
