@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { desktopRequest } from './desktop.ts';
+import { bindDesktopLinks, desktopRequest } from './desktop.ts';
 
 vi.mock('@tauri-apps/api/core', () => ({
   isTauri: () => true,
@@ -78,4 +78,30 @@ it('routes MCP permissions to the native settings command', () => {
   expect(invoke).toHaveBeenCalledWith('mcp_settings', {
     input: { body, id: 'settings', instanceId: null, before: null },
   });
+});
+
+it('keeps tauri:// navigation on the app host and supported paths', () => {
+  const assign = vi.fn();
+  const doc = document.implementation.createHTMLDocument();
+  vi.stubGlobal('document', doc);
+  vi.stubGlobal('location', { protocol: 'tauri:', host: 'localhost', assign });
+  try {
+    bindDesktopLinks();
+    const link = doc.body.appendChild(doc.createElement('a'));
+    for (const href of [
+      'tauri://localhost/chats/demo-running',
+      'tauri://other/chats/demo-running',
+      'tauri://localhost/unsupported',
+      'tauri://localhost/',
+    ]) {
+      link.href = href;
+      link.click();
+    }
+    expect(assign.mock.calls).toEqual([
+      ['tauri://localhost/chats/demo-running'],
+      ['tauri://localhost/'],
+    ]);
+  } finally {
+    vi.unstubAllGlobals();
+  }
 });
