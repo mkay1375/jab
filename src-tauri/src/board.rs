@@ -649,8 +649,14 @@ impl Board {
             }
             // Only a sole explicit attachment can supersede an automatic link.
             // Missing or ambiguous evidence can come from a partial scan.
-            let stable_link = unchanged && previous["pull"] == old["pull"];
-            if stable_link
+            // Replacement and reconciliation must agree after a note or rename:
+            // otherwise the old PR can resolve the chat before its link changes.
+            let lifecycle_unchanged = unchanged
+                || (!previous.is_null()
+                    && lifecycle_revision(&old) == lifecycle_revision(previous));
+            let same_link = previous["pull"] == old["pull"];
+            if lifecycle_unchanged
+                && same_link
                 && patch["linkSource"] == "attachment"
                 && patch["pull"].is_object()
                 && matches!(
@@ -664,7 +670,7 @@ impl Board {
                     t["autoResolve"] = Value::Null;
                 }
                 clear_pull(&mut t);
-            } else if !stable_link || !t["pull"].is_null() {
+            } else if !unchanged || !same_link || !t["pull"].is_null() {
                 for key in ["pull", "linkSource", "match"] {
                     patch.as_object_mut().unwrap().remove(key);
                 }
@@ -714,8 +720,7 @@ impl Board {
                 && crate::storage::visible_at(&old).is_some_and(|at| at < since)
                 && crate::storage::visible_at(&t).is_some_and(|at| at >= since);
             // A note or rename must not consume the first evidence of a resumed turn.
-            if unchanged
-                || (!previous.is_null() && lifecycle_revision(&old) == lifecycle_revision(previous))
+            if lifecycle_unchanged
                 || back_in_history
                 || old["codexGenerated"] != t["codexGenerated"] && !old.is_null()
             {

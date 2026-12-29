@@ -665,6 +665,22 @@ fn pull_attachment_replacement_clears_only_the_previous_pulls_resolution() -> Re
         );
     }
 
+    // A concurrent note must not let an expired timer resolve the replacement PR.
+    let mut edited = original.clone();
+    edited["pullState"] = json!("merged");
+    edited["autoResolve"] = json!({"state":"pending","reason":"merge","deadline":0});
+    b.store.put(&edited)?;
+    let before = index(b.visible()?);
+    edited["note"] = json!("Keep");
+    record_edit(&mut edited, true);
+    b.store.put(&edited)?;
+    b.merge(&p, vec![attached("second")], &before)?;
+    let task = b.find("demo-chat")?;
+    assert_eq!(b.task_column(&task), "open");
+    assert_eq!(task["resolutionEvents"], original["resolutionEvents"]);
+    assert_eq!(task["pull"]["name"], "second");
+    assert_eq!(task["note"], "Keep");
+
     let mut old = original;
     old["pullState"] = json!("open");
     old["pullTitle"] = json!("Keep");
