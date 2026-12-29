@@ -576,10 +576,7 @@ impl Engine {
                     }
                     _ => anyhow::bail!("Unknown command"),
                 }
-                t["revision"] = json!(old["revision"]
-                    .as_u64()
-                    .unwrap_or_default()
-                    .saturating_add(1));
+                record_edit(&mut t, matches!(action, "note" | "rename"));
                 if b.write(&old, t)? && action != "pull" {
                     b.schedule_pull(text(&old["id"]).to_owned(), Instant::now());
                 }
