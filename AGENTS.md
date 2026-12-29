@@ -45,7 +45,7 @@ Choose the fastest test that can reproduce the regression. Check existing covera
 Reserve Playwright for critical workflows across layers and behavior that needs a real browser, such as focus, drag and drop, layout or reload persistence. For each new browser test, explain in the PR which failure cheaper tests would miss. Avoid repeating permutations across suites, asserting incidental CSS values or combining unrelated workflows to reduce the count. Prefer observable state or Playwright's clock to fixed waits.
 
 ## Commit & Pull Request Guidelines
-Recent commits use short, imperative subjects such as “Add persistent On Hold lane and sort tasks by latest activity”; follow that style. PRs should explain the behavior change, relevant issue links, and validation performed. Include screenshots for visual changes and document any upgrade steps.
+Recent commits use short, imperative subjects such as “Add persistent On Hold lane and sort tasks by latest activity”; follow that style. PRs should explain the behavior change, relevant issue links, and validation performed. Document any upgrade steps in the PR. For visual changes, share screenshots directly in chat.
 
 ### Batch merges
 
@@ -59,7 +59,7 @@ Keep tokens, chat data, and local configuration out of commits. Preserve localho
 ## Screenshots & Personal Information
 - Keep a screenshot in `docs/images/` only when the README or a guide uses it to explain something readers would struggle to understand from text alone. Link it beside the relevant instructions with descriptive alt text. Skip redundant theme and window-size variants.
 - When changing the UI, check the README and guides for screenshots showing the affected views. Recapture outdated images and update their captions and links in the same PR. Remove images and references that no longer help readers, and delete files after their last use.
-- Attach screenshots needed only for PR review to the PR. Keep them out of the repository.
+- Share review-only screenshots in chat. Keep them out of the PR and the repository.
 - Capture screenshots and demos from isolated synthetic fixtures. Do not use the live board, real chats, task titles, prompts, account details, or private project names.
 - Use fictitious names and generic paths such as `/workspace/demo-project`. Keep personal usernames, email addresses, home directories, credentials, and profile paths out of shared images and documentation.
 - Review every image visually before committing it; check extracted text and image metadata when available. Keep any personal captures in ignored local storage, never in tracked screenshot directories.
