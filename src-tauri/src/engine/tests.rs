@@ -138,6 +138,69 @@ fn older_open_pull_countdown_finishes_without_rediscovery() -> Result<()> {
 }
 
 #[test]
+fn archived_chat_stops_forcing_scans_after_pull_deadline() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    b.profiles = vec![json!({"id":"demo","enabled":true,"name":"Demo","home":home.path()})];
+    let db = rusqlite::Connection::open(home.path().join("state_1.sqlite"))?;
+    db.execute_batch("CREATE TABLE threads(id,created_at,updated_at,source,archived);")?;
+    for id in ["archived", "live"] {
+        db.execute(
+            "INSERT INTO threads VALUES (?1,?2,?2,'cli',0)",
+            rusqlite::params![id, now() / 1000],
+        )?;
+    }
+    let engine = Engine {
+        state: Mutex::new(b),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    };
+    engine.sync()?;
+    let b = engine.lock();
+    for id in ["demo-archived", "demo-live"] {
+        let mut old = b.find(id)?;
+        old["pull"] = json!({"number":42});
+        old["pullState"] = json!("open");
+        let mut merged = old.clone();
+        merged["pullState"] = json!("merged");
+        pull_change(&mut merged, &old, &b.settings, now());
+        b.store.put(&merged)?;
+    }
+    db.execute("UPDATE threads SET archived=1 WHERE id='archived'", [])?;
+    for id in ["demo-archived", "demo-live"] {
+        let mut task = b.find(id)?;
+        task["autoResolve"]["deadline"] = json!(now() - 1);
+        b.store.put(&task)?;
+    }
+    drop(b);
+    assert!(engine.due()?);
+    db.execute_batch("ALTER TABLE threads RENAME TO unavailable")?;
+    engine.sync()?;
+    assert!(engine.lock().sources["codex"].is_string());
+    assert_eq!(engine.lock().store.due(now())?.len(), 2);
+    assert!(!engine.due()?);
+
+    db.execute_batch("ALTER TABLE unavailable RENAME TO threads")?;
+    engine.sync()?;
+    assert!(engine.lock().sources["codex"].is_null());
+    assert!(!engine.due()?);
+    db.execute("UPDATE threads SET archived=0", [])?;
+    engine.sync()?;
+    let b = engine.lock();
+    for id in ["demo-archived", "demo-live"] {
+        let task = b.find(id)?;
+        assert_eq!(task["autoResolve"]["state"], "resolved");
+        assert_eq!(task["resolutionEvents"].as_array().unwrap().len(), 1);
+        assert_eq!(task["resolutionEvents"][0]["event"], "auto-resolved");
+    }
+    Ok(())
+}
+
+#[test]
 fn history_date_waits_for_matching_discovery_and_retries_failed_reads() -> Result<()> {
     let dir = tempfile::tempdir()?;
     let home = tempfile::tempdir()?;
@@ -290,6 +353,59 @@ fn resumed_history_reopens_without_overriding_a_concurrent_resolution() -> Resul
 }
 
 #[test]
+fn concurrent_metadata_edits_preserve_resumed_activity() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true,"name":"Demo"});
+    b.profiles = vec![p.clone()];
+    let chat = |turn: &str, status: &str| json!({"threadId":"chat","updatedAt":now()/1000,"turn":{"id":turn},"codexStatus":status});
+    b.merge(
+        &p,
+        vec![chat("first", "Last turn completed")],
+        &HashMap::new(),
+    )?;
+    let engine = Arc::new(Engine {
+        state: Mutex::new(b),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    });
+    let original = engine.lock().find("demo-chat")?;
+    let id = text(&original["id"]);
+    for (action, body, key, turn) in [
+        ("note", json!({"note":"Keep"}), "note", "second"),
+        ("rename", json!({"title":"Keep"}), "customTitle", "third"),
+    ] {
+        request(&engine, "done", id, json!({"done":true}))?;
+        let before = index(engine.lock().visible()?);
+        assert!(before.contains_key(id));
+        request(&engine, action, id, body)?;
+        let b = engine.lock();
+        let running = chat(turn, "Codex running");
+        b.merge(&p, vec![running.clone()], &before)?;
+        let task = b.find(id)?;
+        assert_eq!(task[key], "Keep");
+        assert_eq!(task["turn"]["id"], turn);
+        assert_eq!(b.task_column(&task), "open");
+        b.merge(&p, vec![running], &index(b.visible()?))?;
+        assert_eq!(b.task_column(&b.find(id)?), "open");
+    }
+
+    // A later note must not mask a resolution made during the same scan.
+    let before = index(engine.lock().visible()?);
+    request(&engine, "done", id, json!({"done":true}))?;
+    request(&engine, "note", id, json!({"note":"Updated"}))?;
+    let b = engine.lock();
+    b.merge(&p, vec![chat("fourth", "Codex running")], &before)?;
+    let task = b.find(id)?;
+    assert_eq!(task["note"], "Updated");
+    assert_eq!(b.task_column(&task), "resolved");
+    Ok(())
+}
+
+#[test]
 fn legacy_short_answer_examples() -> Result<()> {
     let cases: Vec<Value> = serde_json::from_str(include_str!(
         "../../../frontend/e2e/contracts/auto-resolve.json"
@@ -431,6 +547,160 @@ fn same_session_in_three_environments_survives_reconnect() -> Result<()> {
     assert_eq!(b.find("first-shared")?["id"], ids[1]);
     assert_eq!(b.store.tasks()?.len(), 3);
     assert_eq!(b.store.task_id("local", "first", "shared")?, None);
+    Ok(())
+}
+
+#[test]
+fn replacing_a_pull_attachment_invalidates_an_in_flight_github_check() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let home = tempfile::tempdir()?;
+    let state = rusqlite::Connection::open(home.path().join("state_1.sqlite"))?;
+    state.execute_batch(
+        "CREATE TABLE threads(id,created_at,updated_at,source,archived);
+         CREATE TABLE thread_attachments(thread_id,attachment_type,identity_key,payload);",
+    )?;
+    state.execute(
+        "INSERT INTO threads VALUES ('chat',?1,?1,'cli',0)",
+        [now() / 1000],
+    )?;
+    let attach = |number: u64| {
+        state.execute("DELETE FROM thread_attachments", [])?;
+        state.execute(
+            "INSERT INTO thread_attachments VALUES ('chat','pull_request','key',?1)",
+            [json!({"url":format!("https://github.com/acme/widget/pull/{number}")}).to_string()],
+        )
+    };
+    let mut board = Board::new(Store::open(dir.path(), None)?)?;
+    board.profiles = vec![json!({"id":"demo","enabled":true,"home":home.path()})];
+    let engine = Engine {
+        state: Mutex::new(board),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    };
+    attach(12)?;
+    engine.sync()?;
+    let mut checked = vec![];
+    engine.github(
+        true,
+        |_, row| {
+            checked.push(row["pull"]["number"].clone());
+            attach(34)?;
+            engine.sync()?;
+            Ok(json!({"pullState":"merged","pullTitle":"Old PR"}))
+        },
+        |_| panic!("unexpected retry"),
+    )?;
+    {
+        let mut b = engine.lock();
+        let task = b.find("demo-chat")?;
+        assert_eq!(task["pull"]["number"], 34);
+        assert!(task["pullState"].is_null());
+        assert!(task["pullTitle"].is_null());
+        assert!(task["autoResolve"]["reason"].is_null());
+        assert!(b
+            .take_pull_checks(Instant::now() + Duration::from_secs(3), false)
+            .contains(text(&task["id"])));
+    }
+    engine.sync()?;
+    engine.github(
+        true,
+        |_, row| {
+            checked.push(row["pull"]["number"].clone());
+            Ok(json!({"pullState":"open"}))
+        },
+        |_| panic!("unexpected retry"),
+    )?;
+    assert_eq!(checked, [12, 34]);
+    let b = engine.lock();
+    let task = b.find("demo-chat")?;
+    assert_eq!(task["pullState"], "open");
+    assert_eq!(b.task_column(&task), "open");
+    Ok(())
+}
+
+#[test]
+fn pull_attachment_replacement_clears_only_the_previous_pulls_resolution() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true});
+    b.profiles = vec![p.clone()];
+    let chat = json!({"threadId":"chat","updatedAt":now()/1000});
+    let attached = |repo: &str| {
+        let mut row = chat.clone();
+        row["pull"] = json!({"host":"github.com","owner":"demo","name":repo,"number":12});
+        row["linkSource"] = json!("attachment");
+        row
+    };
+    let sync = |row| b.merge(&p, vec![row], &index(b.visible()?));
+    sync(attached("first"))?;
+    let original = b.find("demo-chat")?;
+    for (state, reason, timer, manual) in [
+        ("closed", "close", "pending", false),
+        ("merged", "merge", "resolved", false),
+        ("merged", "merge", "resolved", true),
+    ] {
+        let mut old = original.clone();
+        old["pullState"] = json!(state);
+        old["pullTitle"] = json!("Previous");
+        old["mergedAt"] = json!("2026-01-01");
+        old["githubError"] = json!(true);
+        old["autoResolve"] = json!({"state":timer,"reason":reason,"deadline":0});
+        if manual {
+            crate::columns::place(&mut old, "resolved");
+        }
+        b.store.put(&old)?;
+        assert_eq!(sync(attached("second"))?.checks, [text(&old["id"])]);
+        let task = b.find("demo-chat")?;
+        assert_eq!(task["pull"]["name"], "second");
+        for key in ["pullState", "mergedAt", "pullTitle", "autoResolve"] {
+            assert!(task[key].is_null(), "{key}");
+        }
+        assert_eq!(task["githubError"], false);
+        assert_eq!(
+            b.task_column(&task),
+            if manual { "resolved" } else { "open" }
+        );
+    }
+
+    // A concurrent note must not let an expired timer resolve the replacement PR.
+    let mut edited = original.clone();
+    edited["pullState"] = json!("merged");
+    edited["autoResolve"] = json!({"state":"pending","reason":"merge","deadline":0});
+    b.store.put(&edited)?;
+    let before = index(b.visible()?);
+    edited["note"] = json!("Keep");
+    record_edit(&mut edited, true);
+    b.store.put(&edited)?;
+    b.merge(&p, vec![attached("second")], &before)?;
+    let task = b.find("demo-chat")?;
+    assert_eq!(b.task_column(&task), "open");
+    assert_eq!(task["resolutionEvents"], original["resolutionEvents"]);
+    assert_eq!(task["pull"]["name"], "second");
+    assert_eq!(task["note"], "Keep");
+
+    let mut old = original;
+    old["pullState"] = json!("open");
+    old["pullTitle"] = json!("Keep");
+    b.store.put(&old)?;
+    let mut ambiguous = chat.clone();
+    ambiguous["match"] = json!("Multiple attached PRs");
+    for row in [chat.clone(), ambiguous, attached("FIRST")] {
+        assert!(sync(row)?.checks.is_empty());
+        let task = b.find("demo-chat")?;
+        assert_eq!(task["pull"], old["pull"]);
+        assert_eq!(task["pullTitle"], "Keep");
+    }
+
+    old["linkSource"] = json!("manual");
+    b.store.put(&old)?;
+    sync(attached("second"))?;
+    let task = b.find("demo-chat")?;
+    assert_eq!(task["pull"], old["pull"]);
+    assert_eq!(task["linkSource"], "manual");
+    assert_eq!(task["pullTitle"], "Keep");
     Ok(())
 }
 

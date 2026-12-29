@@ -110,7 +110,11 @@ beforeEach(() => {
           typeof body.columnId === 'string' ? body.columnId : null;
         task.manualDone = false;
       }
-      return new Response(JSON.stringify(backend), { status: 200 });
+      const tasks = backend.tasks.filter(
+        (task) =>
+          !task.manualDone || (task.updatedAt ?? 0) >= backend.historySince,
+      );
+      return Response.json({ ...backend, tasks });
     }),
   );
 });
@@ -145,6 +149,45 @@ for (const source of ['open', 'later', 'resolved'] as const) {
     );
   }
 }
+it.each(['open', 'later', 'custom-review'])(
+  'restores %s when resolving an older chat removes it from the snapshot',
+  async (source) => {
+    const snapshot = initial(source);
+    snapshot.columns = [
+      { id: 'custom-review', name: 'In review', color: 'Amber' },
+    ];
+    snapshot.historySince = new Date().setHours(0, 0, 0, 0) / 1000;
+    const task = snapshot.tasks[0];
+    task.updatedAt = snapshot.historySince - 1;
+    if (source === 'custom-review') {
+      task.later = true;
+      task.columnId = source;
+    }
+    await mount(snapshot);
+    await act(() => controller.moveTask(task, 'resolved'));
+    expect(backend.tasks[0].manualDone).toBe(true);
+    await act(() => controller.moveTask(task, 'later'));
+    expect(calls).toHaveLength(1);
+    await act(async () => {
+      notify.mock.calls.at(-1)?.[1]?.();
+    });
+    expect(calls).toHaveLength(2);
+    expect(boardEntries(backend)[0].lane).toBe(source);
+  },
+);
+it('ignores a stale resolve Undo after another move', async () => {
+  const snapshot = initial();
+  const task = snapshot.tasks[0];
+  await mount(snapshot);
+  await act(() => controller.moveTask(task, 'resolved'));
+  const undo = notify.mock.calls.at(-1)?.[1];
+  await act(() => controller.moveTask(task, 'later'));
+  await act(async () => {
+    undo?.();
+  });
+  expect(calls).toHaveLength(2);
+  expect(laneOf(backend.tasks[0])).toBe('later');
+});
 it('retains the original lane on failure, reports an error, and permits retry', async () => {
   const snapshot = initial('resolved');
   await mount(snapshot);

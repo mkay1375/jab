@@ -5,7 +5,7 @@ use crate::{board::*, discovery, lifecycle::*, platform, wsl};
 use anyhow::{ensure, Context, Result};
 use serde_json::{json, Value};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     sync::{mpsc, Arc, Mutex, MutexGuard},
     thread,
     time::{Duration, Instant},
@@ -124,7 +124,10 @@ impl Engine {
     fn due(&self) -> Result<bool> {
         let b = self.lock();
         Ok(b.store.due(now())?.iter().any(|task| {
-            b.settings.visible(task) && profile(&b.profiles, &task["instanceId"]).is_ok()
+            // Failed sources retry on file changes, refresh or the regular poll.
+            !b.unavailable_profiles.contains(text(&task["instanceId"]))
+                && b.settings.visible(task)
+                && profile(&b.profiles, &task["instanceId"]).is_ok()
         }))
     }
     fn sync(&self) -> Result<()> {
@@ -141,7 +144,7 @@ impl Engine {
         let mut errors = vec![];
         // A supplemental lookup for pending Todos can warn even when the
         // main history scan has delivered all chats for the requested dates.
-        let mut history_complete = true;
+        let mut unavailable = HashSet::new();
         let enabled: Vec<_> = profiles.iter().filter(|p| p["enabled"] == true).collect();
         for batch in enabled.chunks(4) {
             thread::scope(|scope| -> Result<()> {
@@ -195,7 +198,7 @@ impl Engine {
                             }
                         }
                         Err(e) => {
-                            history_complete = false;
+                            unavailable.insert(text(&p["id"]).to_owned());
                             errors.push(format!("{}: {e}", text(&p["name"])));
                         }
                     }
@@ -204,9 +207,10 @@ impl Engine {
             })?;
         }
         let mut b = self.lock();
-        b.finish_sync(history_complete);
+        b.finish_sync(unavailable.is_empty());
         b.sources["board"] = Value::Null;
         if b.profiles == profiles {
+            b.unavailable_profiles = unavailable;
             b.sources["codex"] = if errors.is_empty() {
                 Value::Null
             } else {
@@ -576,10 +580,7 @@ impl Engine {
                     }
                     _ => anyhow::bail!("Unknown command"),
                 }
-                t["revision"] = json!(old["revision"]
-                    .as_u64()
-                    .unwrap_or_default()
-                    .saturating_add(1));
+                record_edit(&mut t, matches!(action, "note" | "rename"));
                 if b.write(&old, t)? && action != "pull" {
                     b.schedule_pull(text(&old["id"]).to_owned(), Instant::now());
                 }

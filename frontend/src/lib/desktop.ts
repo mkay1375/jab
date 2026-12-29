@@ -83,11 +83,9 @@ export function bindDesktopLinks() {
     if (!link || event.defaultPrevented || !link.href) return;
     event.preventDefault();
     const url = new URL(link.href);
-    if (['https:', 'http:'].includes(url.protocol)) {
-      void invoke('external_link', { url: url.href }).catch((error) =>
-        window.alert(String(error)),
-      );
-    } else if (url.origin === location.origin) {
+    // Custom Tauri URLs can have an opaque origin. Compare the scheme and host
+    // (including the port) for both tauri://localhost and Windows HTTP(S).
+    if (url.protocol === location.protocol && url.host === location.host) {
       if (url.pathname === '/open-codex') {
         void desktopRequest('/api/open-codex', {
           body: JSON.stringify({
@@ -96,6 +94,10 @@ export function bindDesktopLinks() {
         }).catch((error) => window.alert(error.message));
       } else if (/^\/chats\/[\w-]+$/.test(url.pathname) || url.pathname === '/')
         location.assign(url.href);
+    } else if (['https:', 'http:'].includes(url.protocol)) {
+      void invoke('external_link', { url: url.href }).catch((error) =>
+        window.alert(String(error)),
+      );
     }
   });
 }

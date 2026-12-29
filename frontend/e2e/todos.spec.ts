@@ -293,7 +293,13 @@ test('an uncertain Todo can wake its linked thread without sending again', async
   await expect(
     lane.getByRole('button', { name: /Start in Codex/ }),
   ).toHaveCount(0);
-  await lane.getByRole('button', { name: /Retry wake/ }).click();
+  const retry = lane.getByRole('button', { name: /Retry wake/ });
+  await expect(retry).toHaveCSS('opacity', '1');
+  await expect(lane.getByRole('button', { name: 'Open in Codex' })).toHaveCSS(
+    'opacity',
+    '0',
+  );
+  await retry.click();
   await expect(page.locator('#task-total')).toHaveText(/^6 tasks/);
   await expect(lane).toContainText('delivery wasn’t confirmed');
   await expect(lane.getByRole('button', { name: /Retry wake/ })).toHaveCount(0);

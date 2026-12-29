@@ -245,6 +245,57 @@ test('opens task details, reads saved chat, and loads earlier messages', async (
   ).toBeFocused();
 });
 
+test('reuses saved requests until a new turn syncs while details are closed', async ({
+  page,
+  request,
+}) => {
+  const id = 'demo-running';
+  const content = page.locator('#detail-content');
+  const open = () => cardAction(page, id, 'Open details');
+  const close = () =>
+    page.getByRole('button', { name: 'Close task details' }).click();
+  let reads = 0;
+  let prompt = 'Check keyboard navigation.';
+  await page.route('**/api/chats/demo-running', async (route) => {
+    reads++;
+    await route.fulfill({
+      json: { messages: [{ role: 'You', text: prompt }] },
+    });
+  });
+  await openBoard(page);
+  await open();
+  await expect(content).toContainText(prompt);
+  // Development Strict Mode may cancel and restart the initial read.
+  reads = 0;
+  await close();
+
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: { task: { id, title: 'Review keyboard navigation' } },
+  });
+  await expect(taskCard(page, id)).toContainText('Review keyboard navigation');
+  await open();
+  await expect(content).toContainText(prompt);
+  await close();
+  expect(reads).toBe(0);
+
+  prompt = 'Also test the Escape key.';
+  await request.post(`${fixtureUrl}/__fixture/update`, {
+    data: {
+      task: {
+        id,
+        title: 'Test keyboard shortcuts',
+        turn: { id: 'follow-up', startedAt: Date.now() },
+        userMessageCount: 2,
+      },
+    },
+  });
+  await expect(taskCard(page, id)).toContainText('Test keyboard shortcuts');
+  expect(reads).toBe(0);
+  await open();
+  await expect(content).toContainText(prompt);
+  expect(reads).toBe(1);
+});
+
 test('shows pending moves, rejects duplicate actions, and supports undo', async ({
   page,
   request,
@@ -528,6 +579,9 @@ test('saves board preferences only after saving settings', async ({
   await expect(actions).toHaveCSS('opacity', '0');
   await expect(prLink).toHaveCSS('opacity', '0');
   await expect(grip).toHaveCSS('opacity', '1');
+  await expect(
+    taskCard(page, 'demo-waiting').locator('.attention-strip'),
+  ).toHaveCSS('opacity', '1');
   await expect(linkedCard.getByLabel('Codex-generated chat')).toHaveCSS(
     'opacity',
     '1',
@@ -777,7 +831,11 @@ test('retains per-task auto-resolve overrides, reset, and countdown cancellation
     },
   });
   await expect(card.locator('.auto-resolve-panel')).toBeVisible();
-  await card.getByRole('button', { name: /^Cancel auto-resolve:/ }).click();
+  const cancel = card.getByRole('button', { name: /^Cancel auto-resolve:/ });
+  await page.mouse.move(0, 0);
+  await expect(card.locator('.card-actions')).toHaveCSS('opacity', '0');
+  await expect(cancel).toHaveCSS('opacity', '1');
+  await cancel.click();
   await expect(card.locator('.auto-resolve-panel')).toHaveCount(0);
   await expect(card).toBeVisible();
 });
@@ -1219,6 +1277,7 @@ test('shows an orphan under its newly loaded parent in board and list views', as
   await expect(count).toHaveText(/^4 tasks/);
   const badge = page.getByRole('button', { name: '1 child thread · Running' });
   await expect(taskCard(page, 'demo-running')).toHaveCount(0);
+  await expect(badge).toHaveCSS('opacity', '1');
   await badge.click();
   const link = page.locator('.thread-row');
   await expect(link).toBeVisible();

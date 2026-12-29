@@ -387,11 +387,11 @@ fn collect_pulls(value: &Value, pulls: &mut Vec<Value>) {
         _ => (),
     }
 }
+pub(crate) fn same_pull(a: &Value, b: &Value) -> bool {
+    a["number"] == b["number"] && repo_key(a) == repo_key(b)
+}
 fn add(pulls: &mut Vec<Value>, pull: Value) {
-    if !pulls
-        .iter()
-        .any(|p| repo_key(p) == repo_key(&pull) && p["number"] == pull["number"])
-    {
+    if !pulls.iter().any(|p| same_pull(p, &pull)) {
         pulls.push(pull)
     }
 }

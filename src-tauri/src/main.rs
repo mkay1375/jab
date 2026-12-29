@@ -304,6 +304,27 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
     updates::schedule(app.handle());
     Ok(())
 }
+fn windows_navigation_allowed(url: &tauri::Url, use_https: bool) -> bool {
+    let scheme = if use_https { "https" } else { "http" };
+    url.scheme() == scheme && url.host_str() == Some("tauri.localhost") && url.port().is_none()
+}
+
+#[test]
+fn windows_navigation_requires_the_configured_app_origin() {
+    let allowed =
+        |url: &str, https| windows_navigation_allowed(&tauri::Url::parse(url).unwrap(), https);
+    for path in ["/", "/chats/demo-running"] {
+        let http = format!("http://tauri.localhost{path}");
+        let https = format!("https://tauri.localhost{path}");
+        assert!(allowed(&http, false));
+        assert!(allowed(&https, true));
+        assert!(!allowed(&http, true));
+        assert!(!allowed(&https, false));
+    }
+    assert!(!allowed("http://tauri.localhost:8080/", false));
+    assert!(!allowed("https://tauri.localhost.example.com/", true));
+}
+
 fn main() {
     if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("mcp")) {
         if board_dir(None).and_then(mcp::transport::stdio).is_err() {
@@ -318,12 +339,13 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("navigation")
-                .on_navigation(|_, url| {
+                .on_navigation(|webview, url| {
                     (url.scheme() == "tauri" && url.host_str() == Some("localhost"))
                         || (cfg!(windows)
-                            && url.scheme() == "http"
-                            && url.host_str() == Some("tauri.localhost")
-                            && url.port().is_none())
+                            && webview.config().app.windows.iter().any(|window| {
+                                window.label == webview.label()
+                                    && windows_navigation_allowed(url, window.use_https_scheme)
+                            }))
                 })
                 .build(),
         )

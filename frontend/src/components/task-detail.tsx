@@ -172,7 +172,15 @@ function TaskDetailContent({
     }
     setEditing(field);
   };
-  const key = ['task-content', kind, task.id] as const;
+  // Some sources expose only the thread timestamp until a turn is available.
+  const key = [
+    'task-content',
+    kind,
+    task.id,
+    task.turn?.id ?? task.updatedAt,
+    task.turn?.completedAt,
+    task.userMessageCount,
+  ] as const;
   const client = useQueryClient();
   const base = '/api/chats/' + encodeURIComponent(task.id);
   const content = useQuery({
@@ -182,8 +190,8 @@ function TaskDetailContent({
     staleTime: Infinity,
     retry: false,
   });
-  const [contentError, setContentError] = useState('');
   const updateContent = useMutation({
+    mutationKey: key,
     mutationFn: async (older: boolean) => {
       const cursor = older ? content.data?.nextCursor : null;
       const data = await request<ChatData>(
@@ -195,16 +203,9 @@ function TaskDetailContent({
           : data,
       );
     },
-    onMutate: () => setContentError(''),
-    onError: (failure) =>
-      setContentError(
-        failure instanceof Error
-          ? failure.message
-          : 'The task content could not be loaded.',
-      ),
   });
   const loading = content.isFetching || updateContent.isPending;
-  const failure = contentError || content.error?.message;
+  const failure = updateContent.error?.message || content.error?.message;
   const date = new Date((task.createdAt ?? task.updatedAt ?? NaN) * 1000);
   const link = (url?: string) => {
     setSuggestedUrl(url);
@@ -423,7 +424,6 @@ function TaskDetailContent({
                 id="detail-retry"
                 disabled={Boolean(pending) || loading}
                 onClick={() => {
-                  setContentError('');
                   if (content.isError) void content.refetch();
                   else updateContent.mutate(false);
                 }}
