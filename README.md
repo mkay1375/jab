@@ -2,8 +2,6 @@
 
 A native macOS, Windows and Linux board for Codex chats and GitHub pull requests. Track active work, keep notes, defer a task and review recent conversations from a single window.
 
-![JAB board with Todo, Open, On Hold and Resolved columns](docs/images/task-board.png)
-
 ## Features
 
 - 📋 **Task tracking** — Group chats by project and move tasks between Open, On Hold and Resolved.
