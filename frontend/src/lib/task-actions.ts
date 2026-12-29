@@ -123,10 +123,20 @@ export function useTaskActions({
     setPending(new Map(pendingRef.current));
   }, []);
   const moveTask = useCallback(
-    async (task: Task, lane: Lane, focusRole?: string) => {
+    async (task: Task, lane: Lane, focusRole?: string, undoFrom?: Lane) => {
       if (pendingRef.current.has(task.id)) return;
-      const entries = boardEntries(current.current.board || {}) as TaskEntry[];
-      const previous = entries.find((entry) => entry.task.id === task.id)?.lane;
+      const { board } = current.current;
+      if (!board) return;
+      const entries = boardEntries(board) as TaskEntry[];
+      let previous = entries.find((entry) => entry.task.id === task.id)?.lane;
+      // History can omit an older chat immediately after resolution.
+      if (
+        !previous &&
+        undoFrom === 'resolved' &&
+        !board.tasks.some((item) => item.id === task.id)
+      )
+        previous = undoFrom;
+      if (undoFrom && previous !== undoFrom) return;
       if (!previous || previous === lane) return;
       begin(task, lane);
       try {
@@ -136,7 +146,7 @@ export function useTaskActions({
         current.current.notify(
           'Moved to ' + laneName(current.current.board, lane) + '.',
           () => {
-            void moveTask(task, previous, focusRole);
+            void moveTask(task, previous, focusRole, lane);
           },
         );
       } catch (failure) {
