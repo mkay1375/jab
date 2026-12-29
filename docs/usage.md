@@ -181,8 +181,13 @@ Running tasks show elapsed time for the current turn beside **Codex running**, f
 Choose **Board settings → General → Task runtime indicator**, then select **Save settings**.
 
 - **Progress bar** is the default. Blue fills the bottom of the card over the first 30 minutes. Amber covers the blue over the next 30 minutes, then peach covers the amber. After 90 minutes the bar stays peach.
-- **Bottom edge** adds a subtle glow along the bottom of the card. It changes from blue through turquoise, yellow and orange to red over 90 minutes.
+- **Bottom edge** adds a gently pulsing glow along the bottom of the card.
+- **Aurora** fills the card background with slow waves of light.
 - **Off** hides the visual indicator and keeps the elapsed time beside **Codex running**.
+
+To spot longer runs at a glance, follow the colors in **Bottom edge** and **Aurora**. They start blue and reach turquoise at 30 minutes, gold at 45 minutes, orange at 1 hour and red at 90 minutes. If you enable reduced motion in your system settings, the colors still change with elapsed time, but the pulsing and waves stop.
+
+![Five running cards in Aurora mode show the shift from blue at 5 minutes to red at 90 minutes](images/runtime-aurora.png)
 
 The indicator resets for each new turn. It disappears when the task stops running or is resolved. Tasks without a reliable start time have no indicator.
 

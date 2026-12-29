@@ -207,12 +207,40 @@ html[data-theme="dark"]{--runtime-a:#93afcf;--runtime-b:#c6b28c;--runtime-c:#c69
 .task-runtime-bar[data-runtime-phase="1"]{background:var(--runtime-a);--runtime-fill:var(--runtime-b)}
 .task-runtime-bar[data-runtime-phase="2"]{background:var(--runtime-b);--runtime-fill:var(--runtime-c)}
 .task-runtime-fill{display:block;width:var(--runtime-progress);height:100%;background:var(--runtime-fill)}
-.task-card:has(>.task-runtime-edge){isolation:isolate}
-.task-runtime-edge{
-  position:absolute;inset:auto 0 0;z-index:-1;pointer-events:none;
+.task-card:has(>.task-runtime-edge,>.task-runtime-aurora){isolation:isolate}
+.task-runtime-edge,.task-runtime-aurora{position:absolute;inset:auto 0 0;z-index:-1;pointer-events:none}
+.task-runtime-edge::before{
+  content:"";position:absolute;inset:0;opacity:var(--edge-heat);
   background:linear-gradient(to top,currentColor,color-mix(in srgb,currentColor 55%,transparent) 24%,
     color-mix(in srgb,currentColor 23%,transparent) 50%,color-mix(in srgb,currentColor 5%,transparent) 76%,transparent);
 }
+@media(prefers-reduced-motion:no-preference){
+  .task-runtime-edge::after{
+    content:"";position:absolute;inset:0;transform-origin:bottom;
+    --soft:color-mix(in srgb,currentColor 50%,transparent);
+    background:radial-gradient(ellipse 63% 2px at 50% 100%,currentColor,transparent),
+      radial-gradient(ellipse 78% 96% at 50% 108%,var(--soft),transparent),
+      linear-gradient(to top,var(--soft),transparent 70%);
+    animation:runtime-breathe 2.6s ease-in-out -1.1s infinite alternate;
+  }
+}
+@keyframes runtime-breathe{
+  from{opacity:.015;transform:scaleY(.55)}
+  to{opacity:var(--breath-peak);transform:scaleY(1)}
+}
+:is(.task-card,.runtime-sample):has(>.task-runtime-aurora){
+  --muted:light-dark(#424e62,#d0dbe8);--blue:light-dark(#205991,#b8e3ff);
+  --accent:light-dark(#372e98,#d5d9ff);--green:light-dark(#064c43,#b6ffda);
+}
+.task-runtime-aurora{
+  top:0;
+  background:radial-gradient(ellipse at 9% 12%,var(--sun),transparent 53%),
+    linear-gradient(155deg,var(--sky),var(--wave) 47%,var(--deep) 91%,#081023);
+  mask-image:linear-gradient(to right,#0005 0%,#0004 27%,#000a 65%,#0006),
+    linear-gradient(to top,#000 0%,#0007 8%,transparent 19%);
+}
+.task-runtime-aurora canvas{display:block;width:100%;height:100%}
+@media(prefers-reduced-motion:reduce){.task-runtime-aurora canvas{display:none}}
 .task-card[data-task-pending]>.task-runtime{display:none}
 
 .status.running{color:var(--blue)}

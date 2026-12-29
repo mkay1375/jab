@@ -637,8 +637,15 @@ it('updates the runtime style on a memoized card without restarting its timer', 
   await act(() => root.render(<TaskCard {...props} runtimeIndicator="edge" />));
   expect(container.querySelector('.task-runtime-edge')).not.toBeNull();
   expect(container.querySelector('.task-runtime-fill')).toBeNull();
-  await act(() => root.render(<TaskCard {...props} runtimeIndicator="off" />));
+  await act(() =>
+    root.render(<TaskCard {...props} runtimeIndicator="aurora" />),
+  );
+  const canvas = container.querySelector('.task-runtime-aurora canvas');
+  expect(canvas).not.toBeNull();
+  expect(container.querySelector('.task-runtime-edge')).toBeNull();
   await act(() => vi.advanceTimersByTimeAsync(1000));
+  expect(container.querySelector('.task-runtime-aurora canvas')).toBe(canvas);
+  await act(() => root.render(<TaskCard {...props} runtimeIndicator="off" />));
   expect(container.querySelector('.task-runtime')).toBeNull();
   expect(container.querySelector('[data-running-start]')).toBe(timer);
   expect(timer.textContent).toContain('15m 1s');

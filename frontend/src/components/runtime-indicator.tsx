@@ -1,32 +1,18 @@
-import type { CSSProperties } from 'react';
+import { useEffect, useEffectEvent, useRef, type CSSProperties } from 'react';
 import { runningProgress } from '../../../public/board-model.js';
+import { observeAurora } from '../lib/aurora.ts';
+import { auroraPalette, runtimeColors } from '../lib/runtime-colors.ts';
 import type { RuntimeIndicatorPreference } from '../lib/types.ts';
 
-const stops = [
-  [10, 'blue'],
-  [30, 'aqua'],
-  [45, 'gold'],
-  [60, 'orange'],
-  [90, 'red'],
-] as const;
-
-function edgeStyle(minutes: number): CSSProperties {
-  const fraction = minutes / 90;
-  let color = 'var(--edge-blue)';
-  for (let i = 1; i < stops.length; i++) {
-    const [start, from] = stops[i - 1];
-    const [end, to] = stops[i];
-    if (minutes > end) continue;
-    if (minutes <= start) break;
-    const weight = ((minutes - start) / (end - start)) * 100;
-    color = `color-mix(in srgb, var(--edge-${from}), var(--edge-${to}) ${weight}%)`;
-    break;
-  }
-  return {
-    color,
-    height: `${13.2 + 2.4 * fraction}%`,
-    opacity: Math.sqrt(fraction) * 0.2,
-  };
+function Aurora({ hues, startedAt }: { hues: number[]; startedAt: number }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const palette = auroraPalette(hues);
+  const getPalette = useEffectEvent(() => palette);
+  useEffect(() => {
+    if (canvas.current)
+      return observeAurora(canvas.current, startedAt, getPalette);
+  }, [startedAt]);
+  return <canvas ref={canvas} />;
 }
 
 export function RuntimeIndicator({
@@ -39,15 +25,33 @@ export function RuntimeIndicator({
   now: number;
 }) {
   if (mode === 'off') return null;
-  if (mode === 'edge') {
-    const minutes = Math.min(90, Math.max(0, (now - startedAt) / 60_000));
+  if (mode === 'edge' || mode === 'aurora') {
+    const { fraction, edge, hues } = runtimeColors(now - startedAt);
+    const strength = Math.sqrt(fraction);
+    const style =
+      mode === 'edge'
+        ? {
+            color: edge,
+            height: `${13.2 + 2.4 * fraction}%`,
+            '--edge-heat': strength * 0.2,
+            '--breath-peak': (0.52 + 0.38 * strength) * 0.4,
+          }
+        : {
+            opacity: 0.4 + 0.26 * strength,
+            '--sun': `hsl(${hues[0]} 88% 64%)`,
+            '--sky': `hsl(${hues[1]} 88% 34%)`,
+            '--wave': `hsl(${hues[2]} 88% 45%)`,
+            '--deep': `hsl(${hues[3]} 88% 22%)`,
+          };
     return (
       <span
-        className="task-runtime task-runtime-edge"
+        className={`task-runtime task-runtime-${mode}`}
         data-runtime-start={startedAt}
-        style={edgeStyle(minutes)}
+        style={style as CSSProperties}
         aria-hidden="true"
-      />
+      >
+        {mode === 'aurora' && <Aurora hues={hues} startedAt={startedAt} />}
+      </span>
     );
   }
   const { phase, percent } = runningProgress(startedAt, now);

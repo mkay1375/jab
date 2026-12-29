@@ -2,6 +2,8 @@ import type { RuntimeIndicatorPreference } from '../lib/types.ts';
 import { Icon } from './icon.tsx';
 import { RuntimeIndicator } from './runtime-indicator.tsx';
 
+const sampleMinutes = 25;
+
 const options = {
   bar: {
     label: 'Progress bar',
@@ -9,7 +11,11 @@ const options = {
   },
   edge: {
     label: 'Bottom edge',
-    help: 'A subtle glow along the bottom changes from blue to red over 90 minutes.',
+    help: 'A soft glow pulses along the bottom and shifts from blue to red over 90 minutes.',
+  },
+  aurora: {
+    label: 'Aurora',
+    help: 'Waves of light drift across the card, shifting from blue to red over 90 minutes.',
   },
   off: {
     label: 'Off',
@@ -33,7 +39,7 @@ export function RuntimeOptions({
     >
       <legend>Task runtime indicator</legend>
       <div className="themes">
-        {(['bar', 'edge', 'off'] as const).map((mode) => (
+        {(['bar', 'edge', 'aurora', 'off'] as const).map((mode) => (
           <label key={mode} className="theme">
             <input
               className="hidden-radio"
@@ -48,12 +54,16 @@ export function RuntimeOptions({
             <span className="preview" aria-hidden="true">
               <span className="runtime-sample">
                 <span className="muted">Codex</span>
-                <strong>Refine search filters</strong>
+                <strong>Refine filters</strong>
                 <span className="sample-status">
                   <span className="status-dot" /> Codex running
-                  <span>· 1h 15m</span>
+                  <span>· {sampleMinutes}m</span>
                 </span>
-                <RuntimeIndicator mode={mode} startedAt={0} now={75 * 60_000} />
+                <RuntimeIndicator
+                  mode={mode}
+                  startedAt={0}
+                  now={sampleMinutes * 60_000}
+                />
               </span>
               <span className="selected-check">
                 <Icon name="check" />
