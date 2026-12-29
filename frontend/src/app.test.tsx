@@ -347,6 +347,64 @@ it('renders only the changed card and reuses unchanged Markdown on board updates
   expect(parses.mock.calls[0][0].children).toBe('New **note**');
 });
 
+it.each(['aurora', 'edge'])(
+  'carries the %s transition across status groups and cancels stale exits',
+  async (mode) => {
+    vi.useFakeTimers();
+    vi.stubGlobal('matchMedia', () => ({
+      matches: false,
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    try {
+      data.realCards = true;
+      preferenceStorage.setItem('jab-runtime-indicator', mode);
+      const board = snapshot();
+      const [task] = board.tasks;
+      const show = async (startedAt: number | null, title = task.title) => {
+        data.board = {
+          ...board,
+          tasks: [
+            {
+              ...task,
+              title,
+              codexStatus: startedAt ? 'Codex running' : 'Last turn completed',
+              turn: startedAt ? { id: String(startedAt), startedAt } : null,
+            },
+          ],
+        };
+        await render();
+      };
+      const runtime = () => el('.task-card .task-runtime');
+      const start = Date.now() - 300_000;
+      await show(start);
+      expect(runtime().dataset.runtimeMotion).toBeUndefined();
+      await show(null);
+      expect(el('.status-group-header').textContent).toContain('Completed');
+      expect(el('.task-card [data-running-start]')).toBeNull();
+      expect(runtime().dataset.runtimeStart).toBe(String(start));
+      expect(runtime().dataset.runtimeMotion).toBe('exit');
+
+      await act(() => vi.advanceTimersByTimeAsync(200));
+      const restart = Date.now();
+      await show(restart);
+      const layer = runtime();
+      expect(layer.dataset.runtimeMotion).toBe('enter');
+      expect(layer.dataset.runtimeStart).toBe(String(restart));
+      await show(restart, 'Updated title');
+      await act(() => vi.advanceTimersByTimeAsync(1000));
+      expect(runtime()).toBe(layer);
+      expect(layer.dataset.runtimeMotion).toBeUndefined();
+
+      await show(null);
+      await act(() => vi.advanceTimersByTimeAsync(500));
+      expect(runtime()).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  },
+);
+
 it('keeps task grouping stable during editing and applies live changes after editing ends', async () => {
   data.board = snapshot();
   await render();

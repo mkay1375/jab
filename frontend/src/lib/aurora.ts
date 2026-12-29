@@ -102,11 +102,26 @@ export function observeAurora(
   canvas: HTMLCanvasElement,
   startedAt: number,
   getPalette: () => Float32Array,
+  exiting = false,
 ) {
   if (typeof IntersectionObserver === 'undefined') return;
   // Stagger the waves by turn start without restarting them on timer ticks.
   const offset = (performance.timeOrigin - startedAt) % cycleMs;
   let ctx: CanvasRenderingContext2D | null = null;
+  const context = () => {
+    if (!ctx) {
+      canvas.width = width;
+      canvas.height = height;
+      ctx = canvas.getContext('2d');
+    }
+    return ctx;
+  };
+  // A move out of Running may have remounted the card. Paint the same wave
+  // before the first exit frame instead of flashing the fallback gradient.
+  if (exiting && draw && !document.hidden) {
+    const target = context();
+    if (target) draw(target, getPalette(), performance.now() + offset);
+  }
   const remove = () => {
     if (!ctx) return;
     visible.delete(ctx);
@@ -117,14 +132,10 @@ export function observeAurora(
   const observer = new IntersectionObserver((entries) => {
     if (!entries[entries.length - 1].isIntersecting) return remove();
     surface ??= initialize();
-    if (!ctx) {
-      canvas.width = width;
-      canvas.height = height;
-      ctx = canvas.getContext('2d');
-      if (!ctx) return;
-    }
+    const target = context();
+    if (!target) return;
     if (draw && !visible.size) frame = requestAnimationFrame(animate);
-    visible.set(ctx, { offset, getPalette });
+    visible.set(target, { offset, getPalette });
   });
   observer.observe(canvas);
   return () => {
