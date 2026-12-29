@@ -108,28 +108,16 @@ test('a saved Todo stays private until opened and becomes one correctly routed c
   ).toBeFocused();
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(keep).toBeFocused();
-  if (process.env.JAB_CAPTURE_DISCARD) {
-    await page.setViewportSize({ width: 960, height: 980 });
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme });
-      await page.screenshot({
-        path: 'docs/images/todo-discard-' + colorScheme + '.png',
-        animations: 'disabled',
-      });
-    }
-    await page.emulateMedia({ colorScheme: 'light' });
-  }
   await keep.click();
   await expect(dialog.getByLabel('Prompt')).toHaveValue(prompt);
   if (process.env.JAB_CAPTURE_TODOS) {
     await page.setViewportSize({ width: 1280, height: 900 });
-    await effort.click();
+    await page.mouse.move(0, 0);
     await expect(model).toHaveValue('demo-large');
     await dialog.screenshot({
       path: 'docs/images/todo-editor.png',
       animations: 'disabled',
     });
-    await page.keyboard.press('Escape');
   }
   await dialog.getByRole('button', { name: 'Save Todo' }).click();
   await expect(lane.getByText('Review the share command')).toBeVisible();
@@ -243,16 +231,6 @@ test('skill suggestions follow the prompt caret without moving the Todo dialog',
   const initial = (await list.boundingBox())!;
   expect(initial.y).toBeGreaterThan(promptBounds.y);
   expect(initial.y).toBeLessThan(promptBounds.y + promptBounds.height);
-  if (process.env.JAB_CAPTURE_SKILLS) {
-    for (const colorScheme of ['light', 'dark'] as const) {
-      await page.emulateMedia({ colorScheme });
-      await dialog.screenshot({
-        path: 'docs/images/todo-skills-' + colorScheme + '.png',
-        animations: 'disabled',
-      });
-    }
-    await page.emulateMedia({ colorScheme: 'light' });
-  }
 
   await field.pressSequentially('design');
   await expect(list.getByRole('option')).toHaveCount(1);
@@ -360,11 +338,6 @@ test('deleting a saved Todo requires confirmation and leaves pending work alone'
   const lane = await openTodos(page);
   const dialog = page.locator('.todo-dialog');
   await expect(lane).toContainText('Queued');
-  if (process.env.JAB_CAPTURE_TODOS)
-    await lane.screenshot({
-      path: 'docs/images/todos-dark.png',
-      animations: 'disabled',
-    });
   const remove = lane
     .locator('.draft-card')
     .filter({ hasText: draft.title })
@@ -458,13 +431,6 @@ test('Browse folder keeps a local folder with just the selected Todo', async ({
   );
   await browse();
   await expect(project).toHaveValue(cwd);
-  if (process.env.JAB_CAPTURE_TODOS) {
-    await page.setViewportSize({ width: 1280, height: 900 });
-    await dialog.screenshot({
-      path: 'docs/images/todo-folder.png',
-      animations: 'disabled',
-    });
-  }
   await dialog.getByRole('button', { name: 'Save Todo' }).click();
   await lane.getByText('Review the navigation').click();
   await expect(project).toHaveValue(cwd);
