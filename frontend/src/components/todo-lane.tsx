@@ -131,7 +131,9 @@ function DraftCard({
         )}
         {todo.status !== 'review' && (
           <Button
-            className="todo-start"
+            className={
+              draft || sending ? 'todo-start' : 'todo-start todo-recovery'
+            }
             title={
               draft ? 'Start in Codex · ' + name + ' · ' + todo.cwd : undefined
             }

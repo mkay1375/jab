@@ -579,6 +579,9 @@ test('saves board preferences only after saving settings', async ({
   await expect(actions).toHaveCSS('opacity', '0');
   await expect(prLink).toHaveCSS('opacity', '0');
   await expect(grip).toHaveCSS('opacity', '1');
+  await expect(
+    taskCard(page, 'demo-waiting').locator('.attention-strip'),
+  ).toHaveCSS('opacity', '1');
   await expect(linkedCard.getByLabel('Codex-generated chat')).toHaveCSS(
     'opacity',
     '1',
@@ -828,7 +831,11 @@ test('retains per-task auto-resolve overrides, reset, and countdown cancellation
     },
   });
   await expect(card.locator('.auto-resolve-panel')).toBeVisible();
-  await card.getByRole('button', { name: /^Cancel auto-resolve:/ }).click();
+  const cancel = card.getByRole('button', { name: /^Cancel auto-resolve:/ });
+  await page.mouse.move(0, 0);
+  await expect(card.locator('.card-actions')).toHaveCSS('opacity', '0');
+  await expect(cancel).toHaveCSS('opacity', '1');
+  await cancel.click();
   await expect(card.locator('.auto-resolve-panel')).toHaveCount(0);
   await expect(card).toBeVisible();
 });
@@ -1270,6 +1277,7 @@ test('shows an orphan under its newly loaded parent in board and list views', as
   await expect(count).toHaveText(/^4 tasks/);
   const badge = page.getByRole('button', { name: '1 child thread · Running' });
   await expect(taskCard(page, 'demo-running')).toHaveCount(0);
+  await expect(badge).toHaveCSS('opacity', '1');
   await badge.click();
   const link = page.locator('.thread-row');
   await expect(link).toBeVisible();
