@@ -22,6 +22,27 @@ pub fn extend(row: &mut Value, fields: Value) {
         map.extend(fields);
     }
 }
+// Older rows only have the shared edit revision.
+fn lifecycle_revision(task: &Value) -> u64 {
+    task["lifecycleRevision"]
+        .as_u64()
+        .or_else(|| task["revision"].as_u64())
+        .unwrap_or_default()
+}
+
+pub fn record_edit(task: &mut Value, metadata_only: bool) {
+    let next = task["revision"]
+        .as_u64()
+        .unwrap_or_default()
+        .saturating_add(1);
+    task["lifecycleRevision"] = json!(if metadata_only {
+        lifecycle_revision(task)
+    } else {
+        next
+    });
+    task["revision"] = json!(next);
+}
+
 pub fn profile<'a>(profiles: &'a [Value], id: &Value) -> Result<&'a Value> {
     profiles
         .iter()
@@ -348,6 +369,7 @@ impl Board {
                 "threadId",
                 "createdThreadIds",
                 "revision",
+                "lifecycleRevision",
                 "reply",
                 "prompt",
                 "skills",
@@ -507,6 +529,8 @@ impl Board {
             let unnamed = fields.remove("unnamedThread") == Some(Value::Bool(true))
                 || fields.get("titlePending") == Some(&Value::Bool(true));
             for key in [
+                "revision",
+                "lifecycleRevision",
                 "createdByTaskId",
                 "todoAutoTitle",
                 "hasFirstUserMessage",
@@ -670,7 +694,9 @@ impl Board {
             let back_in_history = previous.is_null()
                 && crate::storage::visible_at(&old).is_some_and(|at| at < since)
                 && crate::storage::visible_at(&t).is_some_and(|at| at >= since);
+            // A note or rename must not consume the first evidence of a resumed turn.
             if unchanged
+                || (!previous.is_null() && lifecycle_revision(&old) == lifecycle_revision(previous))
                 || back_in_history
                 || old["codexGenerated"] != t["codexGenerated"] && !old.is_null()
             {

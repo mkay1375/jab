@@ -157,10 +157,7 @@ impl Board {
     fn relocate(&self, old: &Value, to: &str, checks: &mut Vec<String>) -> Result<()> {
         let mut task = old.clone();
         place(&mut task, to);
-        task["revision"] = json!(old["revision"]
-            .as_u64()
-            .unwrap_or_default()
-            .saturating_add(1));
+        crate::board::record_edit(&mut task, false);
         if self.write(old, task)? {
             checks.push(text(&old["id"]).to_owned());
         }

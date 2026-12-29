@@ -290,6 +290,59 @@ fn resumed_history_reopens_without_overriding_a_concurrent_resolution() -> Resul
 }
 
 #[test]
+fn concurrent_metadata_edits_preserve_resumed_activity() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let mut b = Board::new(Store::open(dir.path(), None)?)?;
+    let p = json!({"id":"demo","enabled":true,"name":"Demo"});
+    b.profiles = vec![p.clone()];
+    let chat = |turn: &str, status: &str| json!({"threadId":"chat","updatedAt":now()/1000,"turn":{"id":turn},"codexStatus":status});
+    b.merge(
+        &p,
+        vec![chat("first", "Last turn completed")],
+        &HashMap::new(),
+    )?;
+    let engine = Arc::new(Engine {
+        state: Mutex::new(b),
+        change: Box::new(|_| {}),
+        notify: Box::new(|| {}),
+        local: mpsc::sync_channel(1).0,
+        git: mpsc::sync_channel(1).0,
+        refresh_remote: Default::default(),
+    });
+    let original = engine.lock().find("demo-chat")?;
+    let id = text(&original["id"]);
+    for (action, body, key, turn) in [
+        ("note", json!({"note":"Keep"}), "note", "second"),
+        ("rename", json!({"title":"Keep"}), "customTitle", "third"),
+    ] {
+        request(&engine, "done", id, json!({"done":true}))?;
+        let before = index(engine.lock().visible()?);
+        assert!(before.contains_key(id));
+        request(&engine, action, id, body)?;
+        let b = engine.lock();
+        let running = chat(turn, "Codex running");
+        b.merge(&p, vec![running.clone()], &before)?;
+        let task = b.find(id)?;
+        assert_eq!(task[key], "Keep");
+        assert_eq!(task["turn"]["id"], turn);
+        assert_eq!(b.task_column(&task), "open");
+        b.merge(&p, vec![running], &index(b.visible()?))?;
+        assert_eq!(b.task_column(&b.find(id)?), "open");
+    }
+
+    // A later note must not mask a resolution made during the same scan.
+    let before = index(engine.lock().visible()?);
+    request(&engine, "done", id, json!({"done":true}))?;
+    request(&engine, "note", id, json!({"note":"Updated"}))?;
+    let b = engine.lock();
+    b.merge(&p, vec![chat("fourth", "Codex running")], &before)?;
+    let task = b.find(id)?;
+    assert_eq!(task["note"], "Updated");
+    assert_eq!(b.task_column(&task), "resolved");
+    Ok(())
+}
+
+#[test]
 fn legacy_short_answer_examples() -> Result<()> {
     let cases: Vec<Value> = serde_json::from_str(include_str!(
         "../../../frontend/e2e/contracts/auto-resolve.json"
