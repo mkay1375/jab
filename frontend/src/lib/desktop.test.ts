@@ -1,6 +1,10 @@
 import { expect, it, vi } from 'vitest';
 import { invoke } from '@tauri-apps/api/core';
-import { bindDesktopLinks, desktopRequest } from './desktop.ts';
+import {
+  bindDesktopKeyboard,
+  bindDesktopLinks,
+  desktopRequest,
+} from './desktop.ts';
 
 vi.mock('@tauri-apps/api/core', () => ({
   isTauri: () => true,
@@ -103,5 +107,20 @@ it('keeps tauri:// navigation on the app host and supported paths', () => {
     ]);
   } finally {
     vi.unstubAllGlobals();
+  }
+});
+
+it('consumes only the Escape keypress after desktop shortcuts run', () => {
+  const controller = new AbortController();
+  vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+  bindDesktopKeyboard(controller.signal);
+  const send = (type: string, key: string) =>
+    window.dispatchEvent(new KeyboardEvent(type, { key, cancelable: true }));
+  try {
+    expect(send('keydown', 'Escape')).toBe(true);
+    expect(send('keypress', 'Escape')).toBe(false);
+    expect(send('keypress', 'Enter')).toBe(true);
+  } finally {
+    controller.abort();
   }
 });

@@ -1,4 +1,8 @@
-import { desktop, bindDesktopLinks } from './lib/desktop.ts';
+import {
+  desktop,
+  bindDesktopLinks,
+  bindDesktopKeyboard,
+} from './lib/desktop.ts';
 import { request, post } from './lib/api.ts';
 import React from 'react';
 import ReactDOM from 'react-dom/client';
@@ -18,6 +22,7 @@ import './styles.css';
 setPreferenceErrorHandler(reportPreferenceStatus);
 if (desktop) {
   bindDesktopLinks();
+  bindDesktopKeyboard();
   useNativePreferences((body: unknown) =>
     request('/api/preferences', body === undefined ? undefined : post(body)),
   );
