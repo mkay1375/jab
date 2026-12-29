@@ -782,6 +782,35 @@ test('retains per-task auto-resolve overrides, reset, and countdown cancellation
   await expect(card).toBeVisible();
 });
 
+test('drops a card in the gap beside the nearest column and persists the move', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1550, height: 850 });
+  await openBoard(page);
+  await page.locator('#display-settings summary').click();
+  await page.locator('#expand-columns').click();
+  await expect(page.locator('.column-collapsed')).toHaveCount(0);
+  await page.locator('#display-settings summary').click();
+
+  const open = page.locator('#lane-open');
+  const later = page.locator('#lane-later');
+  const card = taskCard(page, 'demo-later');
+  await card.locator('.card-drag-handle').hover();
+  const left = await open.boundingBox();
+  const right = await later.boundingBox();
+  if (!left || !right) throw new Error('Missing fixture columns');
+  const edge = left.x + left.width;
+  const x = edge + (right.x - edge) / 3;
+  const y = left.y + 160;
+  await page.mouse.down();
+  await page.mouse.move(x, y, { steps: 8 });
+  await expect(open).toHaveClass(/card-drop-target/);
+  await page.mouse.up();
+  await expect(open.locator(card)).toBeVisible();
+  await page.reload();
+  await expect(open.locator(card)).toBeVisible();
+});
+
 test('cancels a lifted pointer drag without moving the task', async ({
   page,
   request,

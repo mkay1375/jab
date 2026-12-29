@@ -66,12 +66,27 @@ export function createCardDrag(
         `Move to ${lane.querySelector('.column-name')?.textContent || laneName(undefined, laneId(lane)!)}. ${drag.pointerId === undefined ? 'Press Enter to drop.' : 'Release to drop.'}`,
       );
   }
+  function laneAtPoint(x: number, y: number) {
+    const hit = document.elementFromPoint(x, y);
+    if (hit !== root) return hit?.closest<HTMLElement>('.lane') ?? null;
+
+    // Split only the gaps between lanes. Outer margins still cancel the drop.
+    let previous: HTMLElement | undefined;
+    for (const lane of root.querySelectorAll<HTMLElement>(':scope > .lane')) {
+      const rect = lane.getBoundingClientRect();
+      if (!rect.width || y < rect.top || y > rect.bottom) continue;
+      if (previous && x < rect.left) {
+        const right = previous.getBoundingClientRect().right;
+        return x - right <= rect.left - x ? previous : lane;
+      }
+      if (x < rect.right) return null;
+      previous = lane;
+    }
+    return null;
+  }
   function updatePointerTarget() {
     if (!drag) return;
-    const lane =
-      document
-        .elementFromPoint(drag.x, drag.y)
-        ?.closest<HTMLElement>('.lane') || null;
+    const lane = laneAtPoint(drag.x, drag.y);
     target(
       lane && lanes().includes(lane) && laneId(lane) !== drag.entry.lane
         ? lane
