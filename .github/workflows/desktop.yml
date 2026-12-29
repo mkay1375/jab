@@ -385,7 +385,7 @@ jobs:
         with:
           pattern: unsigned-*-pc-windows-msvc
           path: windows
-      - name: Sign versioned macOS and Windows updates
+      - name: Sign macOS and Windows updates with their published filenames
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
@@ -396,9 +396,12 @@ jobs:
             node_modules/.bin/tauri signer sign --app-version "$version" "updates/JAB_${version}_${cpu}.app.tar.gz"
           done
           for pair in x86_64:x64 aarch64:arm64; do
-            installer="windows/unsigned-${pair%:*}-pc-windows-msvc/JAB_${version}_${pair#*:}-setup.exe"
+            source="windows/unsigned-${pair%:*}-pc-windows-msvc/JAB_${version}_${pair#*:}-setup.exe"
+            installer="JAB_${pair#*:}-setup.exe"
+            cp "$source" "$installer"
             node_modules/.bin/tauri signer sign --app-version "$version" "$installer"
-            cp "$installer.sig" "$installer.pub" updates/
+            cp "$installer.sig" updates/
+            cp "$source.pub" "updates/$installer.pub"
           done
       - uses: actions/upload-artifact@v4
         with:

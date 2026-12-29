@@ -26,7 +26,7 @@ Use the bare version in files and prefix the Git tag with `v` (for example, `0.3
 
 - Match `package.json`, both the top-level and root package versions in `package-lock.json`, and `src-tauri/tauri.conf.json`.
 - In `src-tauri/` and `src-tauri/wsl-helper/`, match each `Cargo.toml` package version to its own `Cargo.lock` entry (`jab` and `jab-wsl`, respectively).
-- For a stable release, check the displayed version, tag and installer filenames in `README.md` and `docs/setup.md`. Keep historical warnings intact.
+- Keep existing downloads working during preparation. Leave the links in `README.md` and `docs/setup.md` unchanged until [stable downloads](#stable-downloads) pass verification after publication. Preserve historical warnings.
 
 ## Writing release notes
 
@@ -100,6 +100,29 @@ Manual runs also build the WSL helper and package and smoke-test Linux and Windo
 The `comparison` dispatch builds Linux and Windows only. For macOS size comparisons, run `scripts/package-desktop.sh "$target" comparison` locally as shown above.
 
 The release-jab skill fast-forwards local `main` before preparation and after landing the release when safe. It preserves dirty or divergent checkouts and uses the fetched release instructions. It dispatches `gh workflow run desktop.yml --ref main -f mode=release -f expected_sha="$SHA"` with the reviewed main commit. It detects the desktop OS and native CPU and starts a separate local build from that commit on Apple Silicon, Windows or Linux. After inspection and synthetic smoke tests it installs the local DMG, per-user NSIS installer or matching Linux package. Intel Macs use the published DMG. Once the installed app launches and passes verification, Codex sends an interactive notification and continues watching the same GitHub run without waiting for a reply. It verifies the published tag and assets before reporting success. Local installation can precede a CI failure. Keep the backup until publication succeeds. The local package can differ byte-for-byte from CI and is never uploaded.
+
+### Stable downloads
+
+GitHub resolves `https://github.com/mkay1375/jab/releases/latest/download/<filename>` to the latest stable release. Publish one installer per target with these case-sensitive names.
+
+| Package | x64 | ARM64 |
+| --- | --- | --- |
+| macOS | `JAB_x86_64.dmg` | `JAB_aarch64.dmg` |
+| Windows | `JAB_x64-setup.exe` | `JAB_arm64-setup.exe` |
+| Linux AppImage | `JAB_amd64.AppImage` | `JAB_aarch64.AppImage` |
+| Linux DEB | `JAB_amd64.deb` | `JAB_arm64.deb` |
+| Linux RPM | `JAB_x86_64.rpm` | `JAB_aarch64.rpm` |
+
+Build artifacts and their smoke-test manifests retain the version. The publisher checks the exact versioned inputs and writes `SHA256SUMS` using the final public names. Windows updater signing uses a copy with the public filename. The signature still binds the app version. The macOS updater archives retain their versions. All four updater URLs stay pinned to the release tag. Prereleases keep versioned installer names.
+
+Once the stable release is public and verified, run the following from a fresh branch off main with `VERSION` set to the published version without `v`.
+
+```sh
+GITHUB_REPOSITORY=mkay1375/jab python3 -B scripts/update_download_links.py "$VERSION"
+git diff --check
+```
+
+The command checks all ten latest links before switching the README download table and setup guide. Review and merge the one-time documentation PR separately from the release. Repeat the check on later stable releases. Unchanged links produce no diff. A failed link check can be retried without publishing again.
 
 ### Stable community updates on macOS and Windows
 

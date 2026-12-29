@@ -98,7 +98,8 @@ choose between stale local instructions and the reviewed release.
   Omit PR titles, numbers, author credits, version preparation and internal work.
   Never use GitHub-generated notes as a fallback.
 - Synchronize release files and verify the signing statements in README.md
-  and docs/setup.md.
+  and docs/setup.md. Leave download links and their displayed versions alone
+  during preparation. Switch them only under **Verify stable downloads** after publication.
 - Check the distribution plan against the current release and docs/release.md.
   The existing community packages use ad hoc macOS signing and unsigned Windows
   and Linux builds. Keep that channel clearly labeled when continuing it.
@@ -194,7 +195,8 @@ runs or environments under this authorization. Keep GitHub protections intact.
 6. Before reporting success, verify the expected tag resolves to the reviewed
    SHA and `gh release view TAG --json isDraft,url,assets,body` shows a published
    release with all ten expected installers and SHA256SUMS. Expect exactly
-   11 assets for a prerelease. Stable releases require 18 assets including
+   11 assets for a prerelease with versioned installers. Stable releases use
+   the ten permanent names in docs/release.md and require 18 assets including
    `JAB_<version>_aarch64.app.tar.gz`, `JAB_<version>_x86_64.app.tar.gz`,
    four `.sig` files for the two archives and two Windows installers, and `latest.json`. Verify the stable feed
    returns this version and all four platform URLs under the expected tag.
@@ -202,6 +204,27 @@ runs or environments under this authorization. Keep GitHub protections intact.
    and community installation details without an appended PR list.
    Report any discrepancy as blocked. Include the verified release URL in
    the final report.
+7. For a published stable release, follow **Verify stable downloads** below.
+
+## Verify stable downloads
+
+- Run this after successful publication and tag, asset and feed verification,
+  including when resuming an already published release. Skip drafts and
+  prereleases. Never change existing release assets to migrate links.
+- In a clean worktree on a new branch from freshly fetched origin/main, run
+  `GITHUB_REPOSITORY=mkay1375/jab python3 -B scripts/update_download_links.py "$VERSION"`
+  with the verified bare stable version. The script checks GitHub's latest
+  release and all ten download redirects and endpoints before editing README.md
+  and docs/setup.md. On failure keep the old links, report the published
+  release and the blocked documentation step, and retry after resolving the
+  discrepancy. Do not redispatch or bump the release to retry documentation.
+- If there is no diff, finish without a commit. Otherwise review the ten links,
+  CPU labels, installation instructions and historical warnings. Run
+  `git diff --check`. Land only these two files through a separate docs PR
+  using **Land the exact changes** for review, checks and protected merge.
+  Reuse an existing migration PR on retry. Verify both documents on fetched
+  main. Keep the release tag pinned to the original release SHA and do not
+  dispatch from the docs commit. Report the PR or any pending merge.
 
 ## Protected signed releases only
 
@@ -217,6 +240,8 @@ runs or environments under this authorization. Keep GitHub protections intact.
    for x64 and ARM64. Select signed DMGs for signed releases. Keep helper binaries,
    reports and comparison builds out of the installer set. Handle signed updater
    archives and signatures separately per architecture per docs/release.md.
+   For stable releases use the same ten permanent installer names as the
+   community channel before signing updates or generating checksums.
    Generate one SHA256SUMS over the final unique installer basenames with
    shasum -a 256 and verify it from the staging directory.
 3. Before creating a tag or draft, mount each final staged DMG (Apple Silicon
@@ -239,6 +264,7 @@ runs or environments under this authorization. Keep GitHub protections intact.
    mode and file hashes. Publish with gh release edit --draft=false. Confirm the
    public tag, URL, release body and asset list. Reuse an already published matching release
    after verification. Leave any separate updater endpoint unchanged unless requested.
+   For a published stable release, follow **Verify stable downloads**.
 
 ## Build the local community package
 

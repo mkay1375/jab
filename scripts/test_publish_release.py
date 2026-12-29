@@ -8,6 +8,7 @@ import unittest
 from unittest.mock import patch
 
 import publish_release as release
+import update_download_links as links
 
 
 class CommunityRelease(unittest.TestCase):
@@ -45,12 +46,14 @@ class CommunityRelease(unittest.TestCase):
         expected = {
             "darwin-aarch64": "JAB_1.2.3_aarch64.app.tar.gz",
             "darwin-x86_64": "JAB_1.2.3_x86_64.app.tar.gz",
-            "windows-aarch64": "JAB_1.2.3_arm64-setup.exe",
-            "windows-x86_64": "JAB_1.2.3_x64-setup.exe",
+            "windows-aarch64": "JAB_arm64-setup.exe",
+            "windows-x86_64": "JAB_x64-setup.exe",
         }
         for platform, name in expected.items():
             if platform.startswith("windows-"):
-                asset, = self.root.rglob(name)
+                source, = self.root.rglob(name.replace("JAB_", "JAB_1.2.3_"))
+                asset = self.root / name
+                shutil.copyfile(source, asset)
             else:
                 asset = folder / name
                 asset.write_text(platform)
@@ -62,7 +65,19 @@ class CommunityRelease(unittest.TestCase):
             if asset.parent != folder:
                 shutil.move(asset.parent / f"{name}.sig", folder)
         hashes = release.stage(self.root, self.out, "1.2.3")
-        self.assertEqual(len(hashes), 18)
+        installers = {
+            "JAB_aarch64.dmg", "JAB_x86_64.dmg",
+            "JAB_arm64-setup.exe", "JAB_x64-setup.exe",
+            "JAB_amd64.deb", "JAB_arm64.deb",
+            "JAB_amd64.AppImage", "JAB_aarch64.AppImage",
+            "JAB_x86_64.rpm", "JAB_aarch64.rpm",
+        }
+        assets = installers | set(expected.values()) | {f"{name}.sig" for name in expected.values()}
+        self.assertEqual(set(hashes), assets | {"latest.json", "SHA256SUMS"})
+        self.assertEqual({file.name for file in self.out.iterdir()}, set(hashes))
+        self.assertEqual((self.out / "SHA256SUMS").read_text().splitlines(), [
+            f"{release.digest(self.out / name)}  {name}" for name in sorted(assets | {"latest.json"})
+        ])
         feed = json.loads((self.out / "latest.json").read_text())
         self.assertEqual(feed["version"], "1.2.3")
         self.assertEqual(set(feed["platforms"]), set(expected))
@@ -73,7 +88,7 @@ class CommunityRelease(unittest.TestCase):
             self.assertEqual(entry["signature"], (folder / f"{name}.sig").read_text().strip())
             self.assertEqual(entry["url"], f"https://github.com/example/jab/releases/download/v1.2.3/{name}")
         # A valid package checksum cannot substitute for an updater signature.
-        installer = self.root / "unsigned-aarch64-pc-windows-msvc" / expected["windows-aarch64"]
+        installer = self.root / "unsigned-aarch64-pc-windows-msvc" / "JAB_1.2.3_arm64-setup.exe"
         installer.write_text("replaced")
         (installer.parent / "SHA256SUMS").write_text(f"{release.digest(installer)}  {installer.name}\n")
         with self.assertRaises(subprocess.CalledProcessError):
@@ -86,6 +101,49 @@ class CommunityRelease(unittest.TestCase):
         (folder / f"{archive.name}.pub").write_text("wrong")
         with self.assertRaises(ValueError):
             release.stage(self.root, self.out, "1.2.3")
+
+    @patch.dict(os.environ, GITHUB_REPOSITORY="example/jab")
+    @patch("update_download_links.api")
+    @patch("update_download_links.subprocess.check_output")
+    @patch("update_download_links.subprocess.run")
+    def test_links_wait_for_all_stable_downloads(self, head, redirect, api):
+        readme = self.root / "README.md"
+        guide = self.root / "docs/setup.md"
+        guide.parent.mkdir()
+        for path in (readme, guide):
+            shutil.copyfile(path.relative_to(self.root), path)
+        original = (readme.read_text(), guide.read_text())
+        names = {release.public_installer(name, "1.2.3") for _, files in release.installers("1.2.3")
+                 for name in files}
+        assets = [dict(name=name, state="uploaded", size=10) for name in names]
+        api.return_value = dict(tag_name="v1.2.3", draft=False, prerelease=False, assets=assets)
+        with self.assertRaises(ValueError):
+            links.update_links("1.2.3-rc.1", self.root)
+        with self.assertRaises(ValueError):
+            links.update_links("1.2.4", self.root)
+        missing = assets.pop()
+        with self.assertRaisesRegex(ValueError, "Missing stable"):
+            links.update_links("1.2.3", self.root)
+        assets.append(missing)
+        redirect.return_value = "https://github.com/example/jab/releases/download/v1.2.2/old"
+        with self.assertRaisesRegex(ValueError, "Latest link"):
+            links.update_links("1.2.3", self.root)
+        redirect.side_effect = lambda args, **kw: args[-1].replace("/latest/download/", "/download/v1.2.3/")
+        head.side_effect = subprocess.CalledProcessError(22, "curl")
+        with self.assertRaises(subprocess.CalledProcessError):
+            links.update_links("1.2.3", self.root)
+        self.assertEqual((readme.read_text(), guide.read_text()), original)
+
+        head.side_effect = None
+        links.update_links("1.2.3", self.root)
+        updated = (readme.read_text(), guide.read_text())
+        base = "https://github.com/example/jab/releases/latest/download/"
+        for name in names:
+            self.assertEqual(updated[0].count(base + name), 1)
+        self.assertEqual(updated[1].count(base), 2)
+        self.assertIn("Skip the 0.2.5 DMGs", updated[1])
+        links.update_links("1.2.3", self.root)
+        self.assertEqual((readme.read_text(), guide.read_text()), updated)
 
     def test_candidate_has_no_feed(self):
         self.make_installers("1.2.3-rc.1")

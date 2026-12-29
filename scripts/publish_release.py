@@ -24,6 +24,13 @@ def installers(version):
         }
 
 
+def public_installer(name, version):
+    """Only stable releases back the permanent GitHub download links."""
+    if "-" in version:
+        return name
+    return name.replace(f"JAB_{version}_", "JAB_").replace(f"JAB-{version}-1.", "JAB_")
+
+
 def digest(path):
     with path.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
@@ -32,7 +39,7 @@ def digest(path):
 def update_assets(version):
     for cpu, windows in (("aarch64", "arm64"), ("x86_64", "x64")):
         yield f"darwin-{cpu}", f"JAB_{version}_{cpu}.app.tar.gz"
-        yield f"windows-{cpu}", f"JAB_{version}_{windows}-setup.exe"
+        yield f"windows-{cpu}", public_installer(f"JAB_{version}_{windows}-setup.exe", version)
 
 
 def stage_updates(folder, output, version):
@@ -84,6 +91,7 @@ def stage(root, output, version):
             if public not in expected:
                 raise ValueError(f"Unexpected installer for {target}: {name}")
             expected.remove(public)
+            public = public_installer(public, version)
             source = manifest.parent / name
             if not source.stat().st_size or digest(source) != checksum:
                 raise ValueError(f"Invalid installer: {name}")
