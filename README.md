@@ -31,9 +31,9 @@ Choose the package for your operating system and processor from the [latest rele
 
 | Platform | Download | Install |
 | --- | --- | --- |
-| macOS 13 or later | [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.17.1/JAB_0.17.1_aarch64.dmg) · [Intel](https://github.com/mkay1375/jab/releases/download/v0.17.1/JAB_0.17.1_x86_64.dmg) (v0.17.1) | Open the disk image, drag **JAB** to **Applications**, then eject the image. |
-| Windows 11 | [x64 or ARM64](https://github.com/mkay1375/jab/releases/latest) | Run the matching `-setup.exe` installer. |
-| Linux | [x64 or ARM64](https://github.com/mkay1375/jab/releases/latest) | Choose AppImage, DEB, or RPM for your distribution. |
+| macOS 13 or later | [Apple Silicon](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_aarch64.dmg) · [Intel](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_x86_64.dmg) | Open the disk image, drag **JAB** to **Applications**, then eject the image. |
+| Windows 11 | [x64](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_x64-setup.exe) · [ARM64](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_arm64-setup.exe) | Run the matching `-setup.exe` installer. |
+| Linux | AppImage [x64](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_amd64.AppImage) · [ARM64](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_aarch64.AppImage)<br>DEB [x64](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_amd64.deb) · [ARM64](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB_0.18.0_arm64.deb)<br>RPM [x64](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB-0.18.0-1.x86_64.rpm) · [ARM64](https://github.com/mkay1375/jab/releases/download/v0.18.0/JAB-0.18.0-1.aarch64.rpm) | Choose AppImage, DEB, or RPM for your distribution. |
 
 Quit JAB before upgrading and keep your existing data directory.
 
