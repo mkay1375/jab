@@ -32,7 +32,9 @@ it('defaults to Codex and System when saved board preferences are absent or unav
     runtimeIndicator: 'bar',
   });
 });
-it('keeps Off and falls back to the progress bar for unknown runtime styles', () => {
+it('keeps Aurora and Off and falls back to the progress bar for unknown runtime styles', () => {
+  preferenceStorage.setItem('jab-runtime-indicator', 'aurora');
+  expect(readPreferences().runtimeIndicator).toBe('aurora');
   preferenceStorage.setItem('jab-runtime-indicator', 'off');
   expect(readPreferences().runtimeIndicator).toBe('off');
   preferenceStorage.setItem('jab-runtime-indicator', 'unknown');

@@ -36,7 +36,8 @@ export function readPreferences(): BrowserPreferences {
   let runtimeIndicator: RuntimeIndicatorPreference = 'bar';
   try {
     const saved = preferenceStorage.getItem('jab-runtime-indicator');
-    if (saved === 'edge' || saved === 'off') runtimeIndicator = saved;
+    if (saved === 'edge' || saved === 'aurora' || saved === 'off')
+      runtimeIndicator = saved;
   } catch {}
   return { cardClick, theme, hoverActions, soundEnabled, runtimeIndicator };
 }

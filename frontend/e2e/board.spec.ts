@@ -596,6 +596,54 @@ test('saves board preferences only after saving settings', async ({
   );
 });
 
+test('respects reduced motion for Aurora and Bottom edge', async ({ page }) => {
+  await openBoard(page);
+  await page.locator('#settings').click();
+  await page.getByRole('radio', { name: 'Aurora' }).check();
+  await page
+    .getByRole('button', { name: 'Save settings', exact: true })
+    .click();
+  await expect(page.locator('#settings-dialog')).toBeHidden();
+  await page.reload();
+
+  const card = taskCard(page, 'demo-running');
+  const aurora = card.locator('.task-runtime-aurora');
+  const canvas = aurora.locator('canvas');
+  await expect(canvas).toBeVisible();
+  if (
+    await page.evaluate(
+      () => !!document.createElement('canvas').getContext('webgl'),
+    )
+  ) {
+    const sample = () =>
+      canvas.evaluate((el: HTMLCanvasElement) => {
+        const ctx = el.getContext('2d')!;
+        return Array.from(
+          ctx.getImageData(el.width / 2, el.height / 2, 1, 1).data,
+        );
+      });
+    await expect.poll(async () => (await sample())[3]).toBe(255);
+    const first = await sample();
+    await expect.poll(sample).not.toEqual(first);
+  }
+
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await expect(canvas).toBeHidden();
+  await expect(aurora).toBeVisible();
+  await page.locator('#settings').click();
+  await page.getByRole('radio', { name: 'Bottom edge' }).check();
+  await page
+    .getByRole('button', { name: 'Save settings', exact: true })
+    .click();
+  const edge = card.locator('.task-runtime-edge');
+  await expect(edge).toBeVisible();
+  const animations = () =>
+    edge.evaluate((el) => el.getAnimations({ subtree: true }).length);
+  expect(await animations()).toBe(0);
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(animations).toBeGreaterThan(0);
+});
+
 test('settings keyboard navigation and validation reveal invalid fields across tabs', async ({
   page,
 }) => {

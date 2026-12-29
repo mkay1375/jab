@@ -310,9 +310,13 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form .runtime-options {
   border-top: 1px solid var(--line);
 }
+#settings-form .runtime-options .themes {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
 #settings-form .runtime-options .preview {
   height: 104px;
-  padding: 11px;
+  padding: 8px;
   background: var(--bg);
 }
 .runtime-sample {
@@ -325,7 +329,7 @@ html[data-theme='dark'] #settings-dialog {
   gap: 5px;
   width: 100%;
   height: 100%;
-  padding: 0 10px;
+  padding: 0 7px;
   border: 1px solid var(--line);
   border-radius: 9px;
   background: var(--surface);
@@ -378,7 +382,7 @@ html[data-theme='dark'] #settings-dialog {
     display: none;
   }
 }
-@media (max-width: 395px) {
+@media (max-width: 395px), (min-width: 621px) and (max-width: 700px) {
   .sample-status span:last-child {
     display: none;
   }
