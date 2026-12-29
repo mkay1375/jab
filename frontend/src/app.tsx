@@ -50,6 +50,7 @@ import {
 } from './lib/board-state.ts';
 import { useCardDrag } from './lib/card-drag.ts';
 import { useCardMotion, useTaskHighlights } from './lib/card-motion.ts';
+import { useRuntimeMotion } from './lib/runtime-motion.ts';
 import { useNavigation } from './lib/navigation.ts';
 import type {
   BoardSnapshot,
@@ -506,6 +507,10 @@ export function BoardApp() {
     return { result, onlyLinked };
   }, [graphActive, graphTarget, linkedOnly, openOnly, filtered, relations]);
   const { visible } = result;
+  const runtimeMotion = useRuntimeMotion(
+    visible,
+    shown.view === 'board' && !briefing ? preferences.runtimeIndicator : 'off',
+  );
   const dateEntries = useMemo(
     () => (dates.page === 'date' ? result.dateEntries() : []),
     [dates.page, result],
@@ -893,6 +898,7 @@ export function BoardApp() {
       cardClick={shown.cardClick}
       dateField={shown.filters.range?.field}
       runtimeIndicator={preferences.runtimeIndicator}
+      runtimeMotion={runtimeMotion.get(entry.task.id)}
       actions={actions}
       onOpenDetails={openDetails}
       onEditingChange={editingHandler(entryKey(entry))}

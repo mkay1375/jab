@@ -52,6 +52,35 @@
   outline-offset: 2px;
 }
 
+/* Keep the runtime color visible under the action, even on warm cards. */
+.task-card:not([data-task-pending]):has(
+    > .task-runtime-aurora,
+    > .task-runtime-edge
+  ) {
+  &
+    :is(
+      .card-top-row > :is(.tag-trigger, .origin-icon, .card-drag-handle),
+      .task-auto-icon,
+      .card-title-row > .icon-btn,
+      .card-actions > .icon-btn,
+      .card-footer > .pr-number
+    ):is(:hover, :focus-visible):not(:disabled, [aria-disabled='true']) {
+    background: light-dark(rgb(27 41 75 / 10%), rgb(255 255 255 / 15%));
+    box-shadow: inset 0 0 0 1px
+      light-dark(rgb(24 43 75 / 9%), rgb(255 255 255 / 13%));
+    color: light-dark(#17223b, #fff);
+    &.mark-done-button {
+      color: light-dark(#00513e, #b6ffda);
+    }
+    & .icon {
+      stroke-width: 2;
+    }
+    &:active {
+      background: light-dark(#17223b30, #ffffff40);
+    }
+  }
+}
+
 /* When the action row would otherwise wrap, keep it beside the metadata.
    The time and pull request can share the second line on narrow cards. */
 @media (hover: hover) and (pointer: fine) {

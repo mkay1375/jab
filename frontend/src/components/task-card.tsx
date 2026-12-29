@@ -23,6 +23,7 @@ import {
 } from 'react';
 import { taskClickActions } from '../../../public/card-click.js';
 import { useTaskTextMotion } from '../lib/card-motion.ts';
+import type { RuntimeMotion } from '../lib/runtime-motion.ts';
 import { projectLabel } from '../../../public/board-model.js';
 import type {
   BoardSnapshot,
@@ -59,6 +60,7 @@ export interface TaskSurfaceProps {
   board: BoardSnapshot;
   cardClick: CardClickPreference;
   runtimeIndicator?: RuntimeIndicatorPreference;
+  runtimeMotion?: RuntimeMotion;
   actions: TaskActions;
   onOpenDetails: (entry: TaskEntry) => void;
   onEditingChange?: (active: boolean) => void;
@@ -167,6 +169,7 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
     a.dateField === b.dateField &&
     a.cardClick === b.cardClick &&
     a.runtimeIndicator === b.runtimeIndicator &&
+    a.runtimeMotion === b.runtimeMotion &&
     a.highlight === b.highlight &&
     a.onOpenDetails === b.onOpenDetails &&
     a.onEditingChange === b.onEditingChange &&
@@ -191,6 +194,7 @@ function sameSurface(a: TaskSurfaceProps, b: TaskSurfaceProps) {
 export const TaskCard = memo(function TaskCard({
   dateField,
   runtimeIndicator = 'bar',
+  runtimeMotion,
   entry,
   board,
   cardClick,
@@ -248,7 +252,13 @@ export const TaskCard = memo(function TaskCard({
       }
       data-highlight-key={key}
       data-highlight-started-at={highlight?.startedAt}
-      style={highlight ? { animationDelay: highlightDelay } : undefined}
+      style={
+        highlight
+          ? {
+              animationDelay: `calc(${highlightDelay} + var(--runtime-handoff, 0ms))`,
+            }
+          : undefined
+      }
       data-drag-task={key}
       role="group"
       aria-roledescription="draggable task"
@@ -472,7 +482,12 @@ export const TaskCard = memo(function TaskCard({
         <TaskMoveError task={task} actions={actions} />
         <PendingFeedback pending={pending} rail />
         {runtimeIndicator !== 'off' && (
-          <TaskRuntime task={task} board={board} mode={runtimeIndicator} />
+          <TaskRuntime
+            task={task}
+            board={board}
+            mode={runtimeIndicator}
+            motion={runtimeMotion}
+          />
         )}
       </>
     </li>
