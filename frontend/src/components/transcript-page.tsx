@@ -21,7 +21,15 @@ export function TranscriptPage() {
     board?.instances,
   );
   const query = useInfiniteQuery({
-    queryKey: ['transcript', id, task?.transcriptRevision, blocked],
+    queryKey: [
+      'transcript',
+      id,
+      task?.transcriptRevision,
+      blocked,
+      // Outside the loaded window only the backend knows the owner. Drop
+      // cached pages and recheck access when profile membership changes.
+      task ? undefined : board?.instances.map((profile) => profile.id),
+    ],
     enabled: !!board && !blocked,
     gcTime: 0,
     initialPageParam: null as string | null,

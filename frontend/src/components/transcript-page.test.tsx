@@ -10,7 +10,15 @@ const board = vi.hoisted(() => ({
 }));
 vi.mock('../lib/board-query.ts', () => ({ useBoard: () => ({ board }) }));
 
-it('keeps the transcript and retry after pagination fails, until profile removal', async () => {
+it('keeps the transcript and retry after pagination fails, until profile removal', () =>
+  checkProfileRemoval(false));
+
+it('clears open messages when the profile of an off-board chat is removed', () =>
+  checkProfileRemoval(true));
+
+async function checkProfileRemoval(offBoard: boolean) {
+  const original = { ...board };
+  if (offBoard) board.tasks = [];
   const client = new QueryClient();
   const container = document.createElement('div');
   const root = createRoot(container);
@@ -33,7 +41,10 @@ it('keeps the transcript and retry after pagination fails, until profile removal
       .mockResolvedValueOnce(
         Response.json({ error: 'Try again' }, { status: 503 }),
       )
-      .mockResolvedValueOnce(page('Earlier')),
+      .mockResolvedValueOnce(page('Earlier'))
+      .mockResolvedValueOnce(
+        Response.json({ error: 'Profile removed' }, { status: 403 }),
+      ),
   );
   const render = () =>
     act(() =>
@@ -67,13 +78,15 @@ it('keeps the transcript and retry after pagination fails, until profile removal
     await render();
     expect(messages.textContent).toBe('');
     expect(older.hidden).toBe(true);
+    await settle();
     expect(container.textContent).toContain('Profile removed');
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(offBoard ? 4 : 3);
   } finally {
     await act(() => root.unmount());
     client.clear();
+    Object.assign(board, original);
     history.replaceState(null, '', oldUrl);
     vi.useRealTimers();
     vi.unstubAllGlobals();
   }
-});
+}

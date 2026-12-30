@@ -238,7 +238,7 @@ pub(crate) fn save(b: &mut Board, input: &Value) -> Result<()> {
     }
     for old in &b.profiles {
         let id = text(&old["id"]);
-        if kind(old) != "codex" && saved[id]["enabled"] != true {
+        if saved[id]["enabled"] != true {
             if let Some(sources) = b.sources.as_object_mut() {
                 sources.remove(id);
             }

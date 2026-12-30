@@ -26,6 +26,8 @@ export function useSourceFilters(board?: BoardSnapshot) {
     );
     // Work remains filterable after a profile is removed.
     for (const task of board?.tasks || []) {
+      // Older boards can retain tasks with no profile in their payload.
+      if (typeof task.instanceId !== 'string' || !task.instanceId) continue;
       if (!all.has(task.instanceId))
         all.set(task.instanceId, {
           id: task.instanceId,

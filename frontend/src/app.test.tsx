@@ -995,6 +995,24 @@ it('launches shared projects only in the chosen Codex instance', async () => {
   expect(el(sidebar)).toBeNull();
 });
 
+it('shows legacy tasks without inventing a profile for missing IDs', async () => {
+  const board = snapshot();
+  // Upgraded task payloads can lack the indexed profile ID.
+  Reflect.deleteProperty(board.tasks[0], 'instanceId');
+  board.tasks[1].instanceId = 'removed';
+  data.board = board;
+  await render();
+  expect(el('[data-task-id="first"]').textContent).toContain(
+    'Review navigation',
+  );
+  const filter = el<HTMLSelectElement>('#instance-filter');
+  expect(Array.from(filter.options, (option) => option.value)).toEqual([
+    '',
+    'demo',
+    'removed',
+  ]);
+});
+
 it('scopes shared sidebar launches and initial Todo choices to the selected source', async () => {
   const board = snapshot();
   const [local] = board.instances;

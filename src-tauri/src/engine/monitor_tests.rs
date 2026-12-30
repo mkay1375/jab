@@ -26,6 +26,25 @@ fn request(e: &Arc<Engine>, action: &str, body: Value) -> Result<Value> {
 }
 
 #[test]
+fn disabling_a_failed_codex_profile_clears_its_sync_error() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let e = fixture(dir.path())?;
+    let disabled = platform::public_profiles(&e.lock().profiles);
+    let id = text(&disabled[0]["id"]).to_owned();
+    {
+        let mut b = e.lock();
+        b.profiles[0]["enabled"] = json!(true);
+        b.sources[&id] = json!("History unavailable");
+        b.unavailable_profiles.insert(id.clone());
+    }
+    request(&e, "instances", disabled)?;
+    assert!(!e.lock().unavailable_profiles.contains(&id));
+    e.sync()?;
+    assert!(e.lock().snapshot()?["sources"][id].is_null());
+    Ok(())
+}
+
+#[test]
 fn harnesses_native_consent_binds_the_command_and_replay_policy() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let e = fixture(temp.path())?;
