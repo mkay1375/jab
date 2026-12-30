@@ -34,52 +34,62 @@ pub(super) fn child(item: &Value) -> Option<String> {
 }
 
 type Children = BTreeSet<String>;
-type Version = (i64, i64, i64);
-type Cache = Mutex<HashMap<(String, String), (Version, Children)>>;
+type Version = (String, i64, i64);
+const MAX_ENTRIES: usize = 4096;
 
-// Read a batch restricted to the discovery window. Use only indexed item
-// metadata to find unchanged threads; reading past item_json can page in MB
-// of unrelated tool output. Never cache an in-flight creation as a miss.
+struct Entry {
+    version: Version,
+    children: Children,
+    seen: Instant,
+}
+type Cache = Mutex<HashMap<(String, String), Entry>>;
+
+// Codex writes the item revision and its checkpoint in the same transaction as
+// the items. Older writers can advance the checkpoint alone. Never trust a
+// revision whose offset no longer matches, even for an empty set of children.
+fn item_versions(db: &Connection, ids: &[&str]) -> rusqlite::Result<HashMap<String, Version>> {
+    let mut query = db.prepare(
+        "SELECT thread_id, items_revision, next_rollout_byte_offset, next_rollout_ordinal
+         FROM thread_history_projection_state
+         WHERE thread_id IN (SELECT value FROM json_each(?))
+         AND items_revision_byte_offset = next_rollout_byte_offset
+         AND length(items_revision) > 0",
+    )?;
+    let rows = query.query_map([json!(ids)], |row| {
+        Ok((row.get(0)?, (row.get(1)?, row.get(2)?, row.get(3)?)))
+    })?;
+    rows.collect()
+}
+
 pub(super) fn collect(db: &Connection, tasks: &mut [Value]) -> Result<()> {
     static CACHE: LazyLock<Cache> = LazyLock::new(Default::default);
-    let path = db.path().unwrap_or_default().to_owned();
-    let mut pending = HashMap::new();
-    let mut found = HashMap::<String, Children>::new();
-    let updated: HashMap<_, _> = tasks
-        .iter()
-        .map(|t| {
-            (
-                s(&t["threadId"]),
-                t["updatedAt"].as_i64().unwrap_or_default(),
-            )
-        })
-        .collect();
-    if updated.is_empty() {
+    if tasks.is_empty() {
         return Ok(());
     }
+    let path = db.path().unwrap_or_default().to_owned();
+    let mut pending: Vec<_> = tasks.iter().map(|t| s(&t["threadId"])).collect();
+    let mut found = HashMap::<String, Children>::new();
     let tx = db.unchecked_transaction()?;
+    // Missing tables, columns or rows fall back to reading the affected items
+    // directly. Keep both reads in one snapshot, including committed WAL data.
+    let mut cacheable = item_versions(&tx, &pending).unwrap_or_default();
     {
-        let mut query = tx.prepare(
-            "SELECT thread_id, count(*), max(rollout_ordinal) FROM thread_items
-             WHERE thread_id IN (SELECT value FROM json_each(?))
-             AND item_type='mcpToolCall' GROUP BY thread_id",
-        )?;
-        let mut rows = query.query([json!(updated.keys().collect::<Vec<_>>())])?;
-        while let Some(row) = rows.next()? {
-            let id: String = row.get(0)?;
-            let Some(&at) = updated.get(id.as_str()) else {
-                continue;
-            };
-            let version = (at, row.get(1)?, row.get(2)?);
-            if let Some((cached, children)) = CACHE.lock().unwrap().get(&(path.clone(), id.clone()))
-            {
-                if version == *cached {
-                    found.insert(id, children.clone());
-                    continue;
+        let mut cache = CACHE.lock().unwrap();
+        pending.retain(|&id| {
+            let key = (path.clone(), id.to_owned());
+            if let Some(entry) = cache.get_mut(&key) {
+                if cacheable.get(id) == Some(&entry.version) {
+                    entry.seen = Instant::now();
+                    if !entry.children.is_empty() {
+                        found.insert(id.to_owned(), entry.children.clone());
+                    }
+                    cacheable.remove(id);
+                    return false;
                 }
+                cache.remove(&key);
             }
-            pending.insert(id, version);
-        }
+            true
+        });
     }
     if !pending.is_empty() {
         let mut query = tx.prepare(
@@ -87,7 +97,7 @@ pub(super) fn collect(db: &Connection, tasks: &mut [Value]) -> Result<()> {
              WHERE thread_id IN (SELECT value FROM json_each(?)) AND item_type='mcpToolCall'
              AND octet_length(item_json)<=262144",
         )?;
-        let mut rows = query.query([json!(pending.keys().collect::<Vec<_>>())])?;
+        let mut rows = query.query([json!(pending)])?;
         while let Some(row) = rows.next()? {
             let Ok(raw) = row.get_ref(1)?.as_str() else {
                 continue;
@@ -100,7 +110,8 @@ pub(super) fn collect(db: &Connection, tasks: &mut [Value]) -> Result<()> {
             };
             let parent: String = row.get(0)?;
             if item["status"] == "inProgress" {
-                pending.remove(&parent);
+                // Retry unfinished calls even if the revision stays the same.
+                cacheable.remove(&parent);
             }
             if let Some(id) = child(&item).filter(|id| id != &parent) {
                 found.entry(parent).or_default().insert(id);
@@ -109,12 +120,23 @@ pub(super) fn collect(db: &Connection, tasks: &mut [Value]) -> Result<()> {
     }
     tx.commit()?;
     let mut cache = CACHE.lock().unwrap();
-    for (id, version) in pending {
-        if cache.len() >= 4096 {
-            cache.clear();
+    // Like the rollout cache, keep the current window warm even at capacity.
+    if cache.len() >= MAX_ENTRIES {
+        cache.retain(|_, entry| entry.seen.elapsed().as_secs() < 120);
+    }
+    for (id, version) in cacheable {
+        if path.is_empty() || cache.len() >= MAX_ENTRIES {
+            break;
         }
         let children = found.get(&id).cloned().unwrap_or_default();
-        cache.insert((path.clone(), id), (version, children));
+        cache.insert(
+            (path.clone(), id),
+            Entry {
+                version,
+                children,
+                seen: Instant::now(),
+            },
+        );
     }
     drop(cache);
     for task in tasks {

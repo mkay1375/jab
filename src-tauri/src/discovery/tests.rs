@@ -378,6 +378,90 @@ fn first_message_supplements_an_idle_socket_listing_without_exposing_text() -> R
     Ok(())
 }
 
+fn creation_call(child: &str) -> Value {
+    json!({
+        "type":"mcpToolCall","server":"codex_app","tool":"create_thread","status":"completed",
+        "arguments":{"prompt":"ignored"},
+        "result":{"content":[{"type":"text","text":json!({"threadId":child,"extra":"private"}).to_string()}]}
+    })
+}
+
+#[test]
+fn creation_cache_skips_unchanged_items_and_retries_unfinished_calls() -> Result<()> {
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("thread_history_1.sqlite");
+    let writer = Connection::open(&path)?;
+    writer.execute_batch(
+        "PRAGMA journal_mode=WAL;
+         CREATE TABLE thread_history_projection_state(
+             thread_id TEXT PRIMARY KEY, next_rollout_byte_offset, next_rollout_ordinal,
+             items_revision, items_revision_byte_offset);
+         INSERT INTO thread_history_projection_state VALUES
+             ('parent',100,1,'a',100), ('empty',100,1,'b',100), ('active',100,1,'c',100);
+         CREATE TABLE items(thread_id TEXT PRIMARY KEY, item_json, blocked DEFAULT 0);
+         CREATE VIEW thread_items AS SELECT thread_id, item_json, 1 AS rollout_ordinal,
+             CASE WHEN blocked THEN json('unexpected scan')
+                  WHEN item_json='{}' THEN 'userMessage'
+                  ELSE 'mcpToolCall' END AS item_type
+             FROM items;",
+    )?;
+    let mut pending = creation_call("new");
+    pending["status"] = json!("inProgress");
+    writer.execute(
+        "INSERT INTO items(thread_id,item_json) VALUES ('parent',?1),('empty','{}'),('active',?2)",
+        (creation_call("child"), pending),
+    )?;
+    let reader = Connection::open_with_flags(&path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let scan = || -> Result<_> {
+        let mut tasks = ["parent", "empty", "active"].map(|id| json!({"threadId":id}));
+        creations::collect(&reader, &mut tasks)?;
+        Ok(tasks.map(|t| t["createdThreadIds"].clone()))
+    };
+    assert_eq!(scan()?, [json!(["child"]), Value::Null, Value::Null]);
+
+    // Reading either unchanged thread now fails, even just to count tool calls.
+    writer.execute("UPDATE items SET blocked=1 WHERE thread_id!='active'", [])?;
+    writer.execute(
+        "UPDATE items SET item_json=? WHERE thread_id='active'",
+        [creation_call("new")],
+    )?;
+    assert_eq!(scan()?, [json!(["child"]), Value::Null, json!(["new"])]);
+    writer.execute("UPDATE items SET blocked=1", [])?;
+    assert_eq!(scan()?, [json!(["child"]), Value::Null, json!(["new"])]);
+
+    // Rewrites can replace an item without advancing its position or task time.
+    writer.execute_batch(
+        "UPDATE thread_history_projection_state SET items_revision='d' WHERE thread_id='empty';",
+    )?;
+    assert!(scan().is_err());
+    writer.execute(
+        "UPDATE items SET blocked=0, item_json=? WHERE thread_id='empty'",
+        [creation_call("first")],
+    )?;
+    assert_eq!(scan()?[1], json!(["first"]));
+
+    // An older writer can leave a stale revision behind. Read through the
+    // mismatch on every scan, including writes at the same checkpoint.
+    writer.execute_batch(
+        "UPDATE thread_history_projection_state SET next_rollout_byte_offset=200
+         WHERE thread_id='empty';",
+    )?;
+    assert_eq!(scan()?[1], json!(["first"]));
+    writer.execute(
+        "UPDATE items SET item_json=? WHERE thread_id='empty'",
+        [creation_call("second")],
+    )?;
+    assert_eq!(scan()?[1], json!(["second"]));
+
+    // Missing projection rows must not reuse a previously cached hit.
+    writer.execute_batch(
+        "DELETE FROM thread_history_projection_state WHERE thread_id='parent';
+         UPDATE items SET blocked=0, item_json='{}' WHERE thread_id='parent';",
+    )?;
+    assert_eq!(scan()?[0], Value::Null);
+    Ok(())
+}
+
 #[test]
 fn task_creation_reads_only_verified_results_and_observes_wal_updates() -> Result<()> {
     let dir = tempfile::tempdir()?;
@@ -397,11 +481,7 @@ fn task_creation_reads_only_verified_results_and_observes_wal_updates() -> Resul
          CREATE TABLE thread_items(thread_id,rollout_ordinal,item_id,item_type,item_json,updated_at_ordinal);
          INSERT INTO thread_items VALUES ('creator',1,1,'mcpToolCall','malformed',1);",
     )?;
-    let call = json!({
-        "type":"mcpToolCall","server":"codex_app","tool":"create_thread","status":"completed",
-        "arguments":{"prompt":"ignored"},
-        "result":{"content":[{"type":"text","text":json!({"threadId":"child","extra":"private"}).to_string()}]}
-    });
+    let call = creation_call("child");
     for (field, value) in [
         ("type", json!("userMessage")),
         ("server", json!("another")),
