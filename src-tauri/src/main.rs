@@ -65,7 +65,18 @@ macro_rules! commands {
             }
         )*
         fn builder() -> tauri::Builder<tauri::Wry> {
-            tauri::Builder::default().invoke_handler(tauri::generate_handler![$($name,)*external_link, capabilities, wsl_distros, notifications::notifications])
+            tauri::Builder::default().invoke_handler(tauri::generate_handler![
+                $($name,)*
+                external_link,
+                capabilities,
+                wsl_distros,
+                notifications::notifications,
+                updates::update_status,
+                updates::save_update_preferences,
+                updates::check_for_updates,
+                updates::install_update,
+                updates::restart_after_update,
+            ])
         }
     }
 }
@@ -231,11 +242,13 @@ fn setup(app: &mut tauri::App) -> Result<()> {
     );
     mcp::transport::start(dir, engine.clone());
     app.manage(engine);
+    app.manage(updates::Updater::default());
     let tray = install_tray(app);
     if let Err(e) = &tray {
         eprintln!("Tray unavailable: {e}");
     }
     app.manage(TrayAvailable(tray.is_ok()));
+    updates::schedule(app.handle());
     Ok(())
 }
 #[cfg(any(target_os = "macos", test))]
@@ -288,7 +301,7 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
                     }
                     "update" => updates::manual(app.clone()),
                     "check-automatically" | "install-automatically" => {
-                        if let Some(controls) = &updates {
+                        if let Some(controls) = app.try_state::<updates::Controls>() {
                             controls.save(app)?;
                         }
                     }
@@ -301,7 +314,9 @@ fn install_tray(app: &mut tauri::App) -> Result<()> {
             }
         })
         .build(app)?;
-    updates::schedule(app.handle());
+    if let Some(controls) = updates {
+        app.manage(controls);
+    }
     Ok(())
 }
 fn windows_navigation_allowed(url: &tauri::Url, use_https: bool) -> bool {
