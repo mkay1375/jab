@@ -20,7 +20,7 @@ The packaged executable embeds frontend/dist. Tauri uses the system WebView. The
 
 | Area | Location |
 | --- | --- |
-| Window, commands, tray and updates | src-tauri/src/main.rs |
+| Window, commands, tray and updates | src-tauri/src/main.rs and updates.rs |
 | Board state, mutation handling and timers | board.rs, engine.rs and lifecycle.rs |
 | SQLite schema, recovery and preferences | storage.rs |
 | Local Codex, transcript, rollout evidence and GitHub | discovery.rs and discovery/ |
@@ -29,6 +29,8 @@ The packaged executable embeds frontend/dist. Tauri uses the system WebView. The
 | Browser and IPC fixtures | frontend/e2e and test |
 
 Run `npm test` for the frontend build, Rust, pure browser helpers and Vitest. Run `npm run test:e2e` and `npm run format:check` separately. Playwright starts isolated loopback fixtures. Its desktop test injects the Tauri bridge and shares a serialized note example with Rust. The auto-resolution fixture records 60 synthetic outputs of the former Node implementation at 8cd85c4.
+
+Run `npm run test:harnesses` for offline fixture and native replay checks. On a Docker host supporting Linux arm64, run `npm run test:harnesses:cli -- --only claude --provision` or replace `claude` with `opencode` for isolated CLI evidence. See [harness testing](harness-testing.md) for cache setup, pinned executables, the native observer and coverage limits.
 
 See the [contract checklist](native-parity.md), [storage](storage-parity.md), [readers](discovery-parity.md) and [platform actions](platform-parity.md).
 
@@ -40,6 +42,8 @@ The benchmark loads 1,000 synthetic cards in one open project at 1440 × 900. It
 
 ## Windows, Linux and WSL
 
+The Windows desktop build requires Rust 1.100 or newer for [`ChildExt::main_thread_handle`](https://doc.rust-lang.org/std/os/windows/process/trait.ChildExt.html). JAB starts each trusted ACP launcher suspended and resumes it only after assigning it to a private Windows job. When the scan ends or times out, JAB closes the job to terminate the launcher and its helpers, cancels blocked pipe I/O and waits up to one second for the reader to exit.
+
 Use the [native build matrix and manual checklist](release.md#windows-and-linux-packages). Run the app suite on each host and `cargo test --locked --manifest-path src-tauri/wsl-helper/Cargo.toml` on Unix. Use synthetic fixtures only. Windows needs the matching Linux helper for WSL actions. No distro is required for native monitoring.
 
 I studied [T3 Code at f2a767e](https://github.com/pingdotgg/t3code/tree/f2a767efb4ba5c8c0b64330dbd2284ecd7c226a8). The installation guide and glossary in `docs/user/install.md` and `docs/internals/00_glossary.md` describe environment ownership. In `apps/desktop/src`, `ipc/methods/wsl.ts` and `wsl/DesktopWslEnvironment.ts` separate distro selection from runtime preparation. `backend/DesktopBackendManager.ts` supervises startup, readiness and retry, with server bootstrap in `apps/server/src/cli/config.ts`. The release matrix in `.github/workflows/release.yml` separates tests and per-target packaging.
@@ -47,3 +51,15 @@ I studied [T3 Code at f2a767e](https://github.com/pingdotgg/t3code/tree/f2a767ef
 JAB uses Rust and Tauri. The Windows host owns the UI, settings, tasks and writer lock. Schema v3 already keys sessions by environment, harness, profile and thread. Native profiles keep `local`. A WSL profile persists its distro and uses `wsl:<distribution>`. A project lookup keeps its environment and native path together. Host watchers ignore Linux paths. A bounded poll normally runs every 15 seconds. Each WSL operation launches the matching static Linux helper via wsl.exe in the selected distro using the installation directory and a fixed executable. WSL must support --cd and permit execution from the mounted installation drive. No startup script or service is installed.
 
 The helper sends a version hello before receiving a request. Private pipes carry little-endian length-prefixed JSON limited to 16 MiB. A mismatched version or request ID, malformed reply, exited child or timeout discards the operation. The host retains cached tasks with a stale warning. Failed scans back off up to 64 seconds and the next successful snapshot reconciles existing IDs. The helper shares local discovery code and resolves Git, gh and profile paths inside Linux. Verify Windows Terminal and distro integration manually. Synthetic bridge tests cover protocol failures and the Linux helper fixture exercises real temporary SQLite data.
+
+## Monitoring external sessions
+
+Use [the offline replay](harness-replay.md) with Node 24 and temporary agent homes. Run `npm run test:harnesses` for the integrated fixtures. For the host authorization and rollback tests alone, run `cargo test --locked --manifest-path src-tauri/Cargo.toml engine::monitor_tests`. The [file readers](harness-readers.md) and [custom sources](custom-harnesses.md) document supported formats.
+
+The Rust registry separates profile setup from polling. Discovery offers known folders. A native selection or detection grant binds the environment, harness and root. A preview validates the mapping before save. ACP runs only on the host after native confirmation, with a fingerprint of the executable bytes, resolved path, literal arguments and replay policy checked before launch. Never supply credentials in arguments. Recheck a changed executable by removing and adding its profile again.
+
+The v1 reader contract in `src-tauri/src/harnesses/mod.rs` returns bounded pages and separate change checkpoints. The host polls up to four profiles concurrently and commits up to eight pages per profile per poll. A page transaction updates schema v3 session associations, local task fields, ordered transcript snapshots and the continuation together. The `monitor.v1.*` settings records carry cache and progress separately from task edits. Removing a monitor clears those records and its authorization. Adding the same environment, harness, root and configuration recovers the same profile ID and local edits. Imported boards require fresh grants. The WSL v2 protocol compiles the same file readers into the Linux helper. Rebuild both binaries together.
+
+### Codex compatibility
+
+JAB retains the profile-specific Codex path through `engine.rs`, `discovery.rs`, `Board::merge` and `task_sessions`. Pre-existing records without a harness tag resolve to Codex. The [App Server interface](https://developers.openai.com/codex/app-server/) documents `thread/list` for discovery and `thread/turns/list` for reading stored turns without resuming. The optional configured socket requests full items, reverses descending pages for display and passes the continuation back for older messages. The local fallback reads versioned state and thread history databases plus rollout evidence. Synthetic `state_10.sqlite` and `thread_history_1.sqlite` tests exercise committed WAL updates and separate profiles. These version numbers describe synthetic fixtures. No live desktop build was exercised. Todo handoff still uses the separate bundled Codex helpers and existing queue protocol. Only enabled Codex profiles qualify for that workflow, briefing generation and MCP access.

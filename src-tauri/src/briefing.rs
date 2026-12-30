@@ -99,7 +99,8 @@ fn generator<'a>(board: &'a Board, cfg: &Settings) -> Result<&'a Value> {
         .profiles
         .iter()
         .find(|p| {
-            p["id"] == cfg.instance_id
+            crate::harnesses::kind(p) == "codex"
+                && p["id"] == cfg.instance_id
                 && p["enabled"] == true
                 && p["distro"].is_null()
                 && p["home"].is_string()
@@ -112,7 +113,10 @@ fn generator<'a>(board: &'a Board, cfg: &Settings) -> Result<&'a Value> {
 pub(crate) fn binding(board: &Board, cfg: &Settings) -> Value {
     let mut sources = std::collections::BTreeMap::new();
     for p in &board.profiles {
-        if p["enabled"] == true && (cfg.other || p["id"] == cfg.instance_id) {
+        if crate::harnesses::kind(p) == "codex"
+            && p["enabled"] == true
+            && (cfg.other || p["id"] == cfg.instance_id)
+        {
             sources.insert(text(&p["id"]), json!([p["home"], p["distro"], p["socket"]]));
         }
     }

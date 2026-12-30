@@ -29,7 +29,9 @@ const CONFIG: &str = "mcp-access";
 
 impl Settings {
     fn allows(&self, p: &Value) -> bool {
-        p["enabled"] == true && self.instance_ids.iter().any(|id| p["id"] == *id)
+        crate::harnesses::kind(p) == "codex"
+            && p["enabled"] == true
+            && self.instance_ids.iter().any(|id| p["id"] == *id)
     }
     // Changing a selected home requires fresh consent.
     fn sources(&self, b: &Board) -> Value {
@@ -69,7 +71,11 @@ impl Settings {
             let ids: Vec<_> = b
                 .profiles
                 .iter()
-                .filter(|p| p["enabled"] == true && (other || p["id"] == config["instanceId"]))
+                .filter(|p| {
+                    crate::harnesses::kind(p) == "codex"
+                        && p["enabled"] == true
+                        && (other || p["id"] == config["instanceId"])
+                })
                 .map(|p| text(&p["id"]))
                 .collect();
             let fields = config.as_object_mut().unwrap();

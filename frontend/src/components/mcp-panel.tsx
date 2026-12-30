@@ -140,7 +140,7 @@ export function McpPanel({
           </div>
           <p className="help" role="status" data-error={missing}>
             {!sources.length
-              ? 'Enable sync in Codex instances and save before sharing tasks.'
+              ? 'Enable sync in Agents and save before sharing tasks.'
               : missing
                 ? 'Choose at least one instance or turn off MCP access.'
                 : 'The settings below apply to all selected instances.'}

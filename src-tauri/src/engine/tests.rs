@@ -1,3 +1,5 @@
+mod harnesses_replay;
+
 use super::*;
 use crate::storage::Store;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -1364,11 +1366,22 @@ mod mcp {
         request(&e, "mcp_settings", "", cfg.clone())?;
         assert_eq!(call(&e, "get_daily_briefing", json!({})), "denied");
         cfg["instanceIds"] = json!(["work", "personal"]);
-        request(&e, "mcp_settings", "", cfg)?;
+        request(&e, "mcp_settings", "", cfg.clone())?;
         assert_eq!(
             call(&e, "get_daily_briefing", json!({}))["date"],
             "2026-01-01"
         );
+        // A newly enabled monitor contributes no content to the saved briefing.
+        e.lock().profiles.push(json!({
+            "id":"monitor","enabled":true,"harness":"claude","home":"/workspace/monitor"
+        }));
+        assert_eq!(
+            call(&e, "get_daily_briefing", json!({}))["date"],
+            "2026-01-01"
+        );
+        cfg["instanceIds"] = json!(["work"]);
+        request(&e, "mcp_settings", "", cfg)?;
+        assert_eq!(call(&e, "get_daily_briefing", json!({})), "denied");
         Ok(())
     }
     #[test]
@@ -1533,3 +1546,5 @@ fn task_creation_resolves_only_visible_unambiguous_sessions() -> Result<()> {
     assert_eq!(edges(&b)?, vec![(child_id, parent_id)]);
     Ok(())
 }
+
+mod harnesses;

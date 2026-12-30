@@ -1,3 +1,10 @@
+import type {
+  CommandConfig,
+  Diagnostics,
+  Harness,
+  exampleMapping,
+  statusLabels,
+} from './agents.ts';
 export type Lane = string;
 export interface BoardColumn {
   id: string;
@@ -8,7 +15,12 @@ export type ThemePreference = 'system' | 'light' | 'dark';
 export type RuntimeIndicatorPreference = 'bar' | 'edge' | 'aurora' | 'off';
 export type CardClickPreference = 'codex' | 'details';
 
-export interface Instance {
+export interface Instance extends Partial<Diagnostics> {
+  harness?: Harness;
+  environmentId?: string;
+  config?: typeof exampleMapping | CommandConfig;
+  grant?: string;
+  proof?: string;
   distro?: string | null;
   id: string;
   name: string;
@@ -65,6 +77,12 @@ export type TagChange =
   | { action: 'assign'; taskId: string; id: string; assigned: boolean };
 
 export interface Task {
+  harness?: Harness;
+  transcriptRevision?: number;
+  sourceStatus?: keyof typeof statusLabels;
+  attentionReason?: string | null;
+  nativeId?: string;
+  sourceMetadata?: Record<string, unknown>;
   environmentId?: string;
   tagIds?: string[];
   attachedParentId?: string | null;

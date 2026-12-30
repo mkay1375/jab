@@ -1,3 +1,4 @@
+import { isCodex, harnessNames } from '../lib/agents.ts';
 import {
   Fragment,
   memo,
@@ -47,6 +48,12 @@ import { Button } from './ui/button.tsx';
 export const entryKey = (entry: TaskEntry) => entry.kind + ':' + entry.task.id;
 export const instanceName = (board: BoardSnapshot, task: Task) => {
   const instance = board.instances.find((row) => row.id === task.instanceId);
+  if (!isCodex(task))
+    return (
+      harnessNames[task.harness!] +
+      ' · ' +
+      (instance?.name || 'Removed profile')
+    );
   if (!instance) return 'Removed instance';
   return instance.distro
     ? `WSL · ${instance.distro} · ${instance.name}`
@@ -480,6 +487,7 @@ export function AutoResolveControl({
   disabled?: boolean;
   reset?: boolean;
 }) {
+  if (!isCodex(task)) return null;
   if (task.columnId) {
     const paused = 'Auto-resolve is paused in custom columns';
     return (
@@ -572,6 +580,7 @@ export function TerminalButton({
   disabled?: boolean;
 }) {
   const { task } = entry;
+  if (!isCodex(task)) return null;
   const busy = actions.terminalPending.has(task.id);
   return (
     <button

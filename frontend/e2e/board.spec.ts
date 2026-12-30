@@ -698,19 +698,25 @@ test('respects reduced motion for Aurora and Bottom edge', async ({ page }) => {
   await expect.poll(animations).toBeGreaterThan(0);
 });
 
-test('settings keyboard navigation and validation reveal invalid fields across tabs', async ({
+test('settings sidebar navigation and validation reveal invalid fields across sections', async ({
   page,
 }) => {
   await openBoard(page);
   await page.locator('#settings').click();
   const save = page.getByRole('button', { name: 'Save settings' });
   await expect(save).toBeDisabled();
-  await page.locator('#tab-general').press('ArrowRight');
+  await expect(page.locator('#tab-updates')).toHaveCount(0);
+  await page.locator('#tab-general').press('ArrowDown');
   await expect(page.locator('#tab-auto')).toBeFocused();
   await page.locator('#your-rules summary').click();
   const delay = page.locator('#auto-resolve-delay');
   await delay.fill('3601');
   await page.locator('#tab-instances').click();
+  await page.locator('#add-agent').click();
+  await page
+    .locator('#agent-setup')
+    .getByRole('button', { name: /Codex/ })
+    .click();
   await page.locator('#add-instance').click();
   const row = page.locator('.instance-row').last();
   await row.locator('.instance-name').click();
@@ -1000,6 +1006,11 @@ test('adds and removes a custom Codex instance through settings', async ({
   await openBoard(page);
   await page.locator('#settings').click();
   await page.locator('#tab-instances').click();
+  await page.locator('#add-agent').click();
+  await page
+    .locator('#agent-setup')
+    .getByRole('button', { name: /Codex/ })
+    .click();
   await page.locator('#add-instance').click();
   const row = page.locator('.instance-row').last();
   await row.getByLabel('Display name', { exact: true }).fill('Secondary Codex');
@@ -1020,14 +1031,16 @@ test('adds and removes a custom Codex instance through settings', async ({
   await row.locator('.instance-name').click();
   await expect(row.getByLabel('Display name')).toHaveValue('Secondary Codex');
   const remove = row.getByRole('button', {
-    name: 'Remove instance',
+    name: 'Remove instance Codex · Secondary Codex',
     exact: true,
   });
   await remove.click();
-  await page
+  const undo = page
     .locator('#instances')
-    .getByRole('button', { name: 'Undo' })
-    .click();
+    .getByRole('button', { name: 'Undo removal of Codex · Secondary Codex' });
+  await expect(undo).toBeFocused();
+  await undo.press('Enter');
+  await expect(remove).toBeFocused();
   await expect(
     page.getByRole('button', { name: 'Save settings' }),
   ).toBeDisabled();

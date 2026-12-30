@@ -1,3 +1,10 @@
+import { useSourceFilters } from './lib/source-filters.ts';
+import {
+  isCodex,
+  harnessNames,
+  profileState,
+  environmentId,
+} from './lib/agents.ts';
 import type { WheelMode } from './lib/graph-camera.ts';
 import { TaskGraph } from './components/task-graph.tsx';
 import { GraphDisplay, GraphInfo } from './components/graph-navigation.tsx';
@@ -111,6 +118,8 @@ interface Filters {
   pinned?: string | null;
   project: string;
   instance: string;
+  harness?: string;
+  environment?: string;
   origin?: string;
   today: boolean;
   showOrphans?: boolean;
@@ -311,7 +320,20 @@ export function BoardApp() {
     parsePins(preferenceStorage.getItem('jab-closed-projects')),
   );
   const [selectedProject, setSelectedProject] = useState('');
-  const [instance, setInstance] = useState('');
+  const {
+    profiles,
+    instance,
+    setInstance,
+    harness,
+    setHarness,
+    environment,
+    setEnvironment,
+    reset: resetSources,
+  } = useSourceFilters(board);
+  const codexProfiles = useMemo(
+    () => board?.instances.filter(isCodex) ?? [],
+    [board?.instances],
+  );
   const [origin, setOrigin] = useState('');
   const [showOrphans, setShowOrphans] = useState(false);
   const [today, setToday] = useState(true);
@@ -399,6 +421,8 @@ export function BoardApp() {
     range: dates.range,
     project: selectedProject,
     instance,
+    environment,
+    harness,
     origin: board?.autoResolve.showGenerated ? origin : '',
     today: view === 'graph' ? graphToday : today,
     showOrphans,
@@ -455,6 +479,8 @@ export function BoardApp() {
       entries,
       shown.filters.project,
       shown.filters.instance,
+      shown.filters.harness,
+      shown.filters.environment,
       shown.filters.origin,
       shown.filters.today,
       shown.filters.range,
@@ -558,8 +584,22 @@ export function BoardApp() {
   const currentProject = groups.find(
     (group) => group.key === shown.filters.project,
   );
-  const target = projectTarget(currentProject?.entries || []) as
-    Task | undefined;
+  // Launches must respect source filters even for projects shared by agents.
+  const destinations = codexProfiles.filter(
+    (profile) =>
+      (!shown.filters.harness || shown.filters.harness === 'codex') &&
+      (!shown.filters.environment ||
+        environmentId(profile) === shown.filters.environment) &&
+      (!shown.filters.instance || profile.id === shown.filters.instance),
+  );
+  const destinationIds = new Set(
+    destinations.filter((i) => i.enabled).map((i) => i.id),
+  );
+  const launchable = ({ task }: TaskEntry) =>
+    destinationIds.has(task.instanceId);
+  const target = projectTarget(
+    currentProject?.entries.filter(launchable) || [],
+  ) as Task | undefined;
   const folder =
     target?.mainProjectFolder || target?.projectFolder || target?.cwd;
   const noStatusMatches =
@@ -623,7 +663,7 @@ export function BoardApp() {
       setOpenOnly(false);
     } else setToday(false);
     setShowOrphans(false);
-    setInstance('');
+    resetSources();
     setOrigin('');
     dates.reset();
     statusFilter.reset();
@@ -679,7 +719,7 @@ export function BoardApp() {
       setBriefing(false);
       setView('graph');
       setSelectedProject('');
-      setInstance('');
+      resetSources();
       setOrigin('');
       setSearch('');
       setAttentionOnly(false);
@@ -707,8 +747,7 @@ export function BoardApp() {
       !liveEntries.some((entry) => projectKey(entry.task) === selectedProject)
     )
       setSelectedProject('');
-    if (instance && !board.instances.some((value) => value.id === instance))
-      setInstance('');
+
     if (!board.autoResolve.showGenerated) setOrigin('');
     if (selectedTask && !selectedEntry) setSelectedTask(null);
   }, [
@@ -918,13 +957,15 @@ export function BoardApp() {
               ? 'Loading older tasks…'
               : 'Results are incomplete.'
             : !shown.board
-              ? 'Connecting to Codex…'
+              ? 'Connecting to agents…'
               : shown.filters.attention
                 ? 'No tasks need attention here.'
                 : shown.filters.range ||
                     shown.filters.search ||
                     shown.filters.project ||
                     shown.filters.instance ||
+                    shown.filters.environment ||
+                    shown.filters.harness ||
                     shown.filters.origin ||
                     shown.filters.statuses !== null
                   ? 'No matching tasks. Try changing your filters.'
@@ -1066,6 +1107,10 @@ export function BoardApp() {
     );
   }
   const showTodos =
+    (destinations.length > 0 ||
+      (!shown.filters.harness &&
+        !shown.filters.environment &&
+        !shown.filters.instance)) &&
     !shown.filters.range &&
     !shown.filters.attention &&
     shown.filters.statuses === null &&
@@ -1217,7 +1262,7 @@ export function BoardApp() {
                     <span className="project-name">{group.name}</span>
                   </button>
                   <ProjectLinks
-                    entries={group.entries}
+                    entries={group.entries.filter(launchable)}
                     name={group.name}
                     sidebar
                     instance={shown.filters.instance}
@@ -1237,7 +1282,7 @@ export function BoardApp() {
           </nav>
           <div className="rail-bottom">
             <div className="instances-mini">
-              <p className="section-label">Codex instances</p>
+              <p className="section-label">Agent profiles</p>
               <div id="instance-summary">
                 {(board?.instances || []).map((value) => (
                   <div className="row" key={value.id}>
@@ -1247,9 +1292,11 @@ export function BoardApp() {
                     <span>
                       {value.distro
                         ? 'WSL · ' + value.distro + ' · ' + value.name
-                        : value.name}
+                        : harnessNames[value.harness ?? 'codex'] +
+                          ' · ' +
+                          value.name}
                     </span>
-                    <span>{value.enabled ? 'Sync on' : 'Paused'}</span>
+                    <span>{profileState(value, board?.sources[value.id])}</span>
                   </div>
                 ))}
               </div>
@@ -1406,7 +1453,21 @@ export function BoardApp() {
                     visibleCount={visible.length}
                     statuses={shown.filters.statuses}
                     onChange={changeStatuses}
-                    instances={board?.instances || []}
+                    instances={profiles}
+                    sources={{
+                      environment,
+                      harness,
+                      changeEnvironment: (value) =>
+                        changeFilters(() => {
+                          setEnvironment(value);
+                          setInstance('');
+                        }),
+                      changeHarness: (value) =>
+                        changeFilters(() => {
+                          setHarness(value);
+                          setInstance('');
+                        }),
+                    }}
                     instance={instance}
                     onInstanceChange={(value) =>
                       changeFilters(() => setInstance(value))
@@ -1629,11 +1690,11 @@ export function BoardApp() {
                   board.briefing?.chats,
                   board.briefing?.context ?? false,
                   board.briefing?.other,
-                  board.instances,
+                  codexProfiles,
                 ])}
                 day={day}
                 settings={board.briefing}
-                instances={board.instances}
+                instances={codexProfiles}
                 project={selectedProject}
                 projectName={currentProject?.name}
                 openSettings={() => {
@@ -1771,12 +1832,9 @@ export function BoardApp() {
                     projects={projects}
                     applyBoard={applyBoard}
                     notify={notify}
-                    instanceId={instance || target?.instanceId}
-                    cwd={
-                      !instance || instance === target?.instanceId
-                        ? folder
-                        : undefined
-                    }
+                    defaults={destinations}
+                    instanceId={target?.instanceId}
+                    cwd={folder}
                   />
                 )}
                 {(graphActive ? [] : boardLanes).map((lane, index) => {
@@ -1922,7 +1980,7 @@ export function BoardApp() {
                   <span>Task</span>
                   <span>Project</span>
                   <span>Activity</span>
-                  <span className="list-instance">Instance</span>
+                  <span className="list-instance">Profile</span>
                 </div>
                 {shown.view === 'list' && visible.length ? (
                   visible.map((entry) => (
@@ -1990,7 +2048,7 @@ export function BoardApp() {
                       current?.undo === undo ? null : current,
                     )
                   }
-                  instances={board?.instances || []}
+                  instances={codexProfiles}
                   groups={groups}
                   notify={notify}
                 />
@@ -2056,7 +2114,7 @@ export function BoardApp() {
             ? { groups, choose: (key) => chooseProject(key, false) }
             : undefined
         }
-        instances={board?.instances || []}
+        instances={codexProfiles}
         open={finderOpen}
         onClose={() => setFinderOpen(false)}
         notify={notify}

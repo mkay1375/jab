@@ -122,7 +122,7 @@ export function GeneralPanel({
         <div className="copy">
           <strong id="open-label">Card and list clicks</strong>
           <span className="help" id="open-help">
-            Tasks without a linked chat open in Details.
+            Unlinked tasks open in Details.
           </span>
         </div>
         <div
@@ -153,7 +153,7 @@ export function GeneralPanel({
         id="hover-actions"
         icon={<MousePointerClick className="icon" aria-hidden="true" />}
         title="Show card actions on hover"
-        help="Fade in buttons when you hover or tab into a card. The drag handle stays visible."
+        help="Reveal actions when you hover or focus a card."
         checked={hover}
         disabled={saving}
         onChange={setHover}
@@ -186,8 +186,8 @@ export function GeneralPanel({
               'Desktop notifications are unavailable on this system.'
             ) : (
               <>
-                Notify me when a task stops running. Alerts hide titles and
-                messages.
+                Get an alert when a task stops. Titles and messages stay
+                private.
                 {notifications && !initialNotifications && (
                   <span id="privacy" className="flex">
                     <LockKeyhole className="icon" aria-hidden="true" />
