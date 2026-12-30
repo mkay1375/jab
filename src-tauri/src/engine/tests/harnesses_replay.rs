@@ -97,7 +97,7 @@ fn isolated_cursor_metadata() -> Result<()> {
     let full = add_folder(&e, "cursor", &home, Value::Null)?;
     let p = folder(&e, "cursor", &home.join("chats"), Value::Null)?;
     let preview = request(&e, "agents_preview", "", p.clone())?;
-    capabilities(&preview, false);
+    capabilities(&preview, false, "cursor");
     assert_eq!(preview["health"]["history"], "unsupported");
     let session = &preview["sessions"][0];
     assert_eq!(session["id"], NATIVE);
@@ -115,7 +115,7 @@ fn isolated_cursor_metadata() -> Result<()> {
         .iter()
         .find(|p| p["id"] == metadata)
         .unwrap();
-    capabilities(profile, false);
+    capabilities(profile, false, "cursor");
     let listed = card(&board, &metadata, NATIVE);
     let original = card(&board, &full, NATIVE);
     assert_ne!(listed["id"], original["id"]);
@@ -218,7 +218,7 @@ fn isolated_board() -> Result<()> {
         .iter()
         .filter(|p| p["custom"] == true)
     {
-        capabilities(profile, true);
+        capabilities(profile, true, text(&profile["harness"]));
     }
     assert_eq!(first["tasks"].as_array().unwrap().len(), 5);
     let mut ids = HashSet::new();
@@ -411,19 +411,22 @@ fn save(e: &Arc<Engine>, mut p: Value, preview: &Value, history: bool) -> Result
         .iter()
         .find(|r| r["name"] == name)
         .context("Missing profile")?;
-    capabilities(preview, history);
+    capabilities(preview, history, text(&row["harness"]));
     assert_eq!(row["todoEligible"], false);
     let id = text(&row["id"]);
     assert!(!id.is_empty());
     Ok(id.to_owned())
 }
 
-fn capabilities(row: &Value, history: bool) {
+fn capabilities(row: &Value, history: bool, harness: &str) {
     let caps = &row["capabilities"];
     assert_eq!(caps["list"], true);
     assert_eq!(caps["history"], history);
     assert_eq!(caps["send"], false);
-    assert_eq!(caps["open"], false);
+    assert_eq!(
+        caps["open"],
+        history && matches!(harness, "claude" | "cursor" | "opencode")
+    );
     for field in ["installation", "authentication", "history", "state"] {
         assert!(row["health"][field].is_string());
     }
@@ -451,7 +454,24 @@ fn card<'a>(snapshot: &'a Value, profile: &str, native: &str) -> &'a Value {
     let row = rows.next().expect("Missing external session");
     assert!(rows.next().is_none());
     assert_eq!(row["environmentId"], "local");
-    assert!(row["openUrl"].is_null());
+    let harness = text(&row["harness"]);
+    if matches!(harness, "claude" | "cursor" | "opencode")
+        && row["sourceStatus"] != "stale"
+        && row["sourceMetadata"]["metadataOnly"] != true
+    {
+        assert_eq!(row["openUrl"], format!("jab-agent:{}", text(&row["id"])));
+        match harness {
+            "cursor" => assert_eq!(
+                row["chatLink"],
+                format!("cursor://anysphere.cursor-deeplink/agent?id={native}")
+            ),
+            "opencode" => assert_eq!(row["chatLink"], format!("opencode://session/{native}")),
+            _ => assert!(row["chatLink"].is_null()),
+        }
+    } else {
+        assert!(row["openUrl"].is_null());
+        assert!(row["chatLink"].is_null());
+    }
     row
 }
 
@@ -533,7 +553,7 @@ fn acp(node: &Path) -> Result<()> {
                 .iter()
                 .find(|p| p["id"] == profile)
                 .unwrap();
-            capabilities(row, history);
+            capabilities(row, history, "acp");
             for native in [NATIVE, "s2"] {
                 let task = card(&board, &profile, native);
                 let id = text(&task["id"]);

@@ -10,7 +10,7 @@ Select the profile folder in Settings. Use a separate profile for each environme
 | Cursor terminal profile with project transcripts | Same fixture format, separate grant | Yes | Only when JSONL exists | Unknown |
 | Cursor `chats` or `acp-sessions` directory selected directly | Synthetic metadata | Metadata only | No | Unknown |
 
-All three Rust readers poll. None advertises live status, opening the original application, sending or resuming. Completion describes the last recorded turn. An unfinished prompt, tool call, old timestamp or absent process cannot establish that work is running, waiting or finished. ACP negotiation is separate from local file discovery.
+All three Rust readers poll. The readers provide no live status and send no prompts. JAB handles [opening a saved local session](usage.md#opening-chats-and-projects) separately on request. Completion describes the last recorded turn. An unfinished prompt, tool call, old timestamp or absent process cannot establish that work is running, waiting or finished. ACP negotiation is separate from local file discovery.
 
 ## How a second turn reaches the board
 

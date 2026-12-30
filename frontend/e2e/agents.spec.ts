@@ -75,6 +75,7 @@ test('previews a detected agent with keyboard focus and retains source filters a
     instanceId: added.id,
     title: 'Review navigation',
     nativeId: 'one',
+    openUrl: null,
     sourceStatus: 'unknown',
     harness: 'claude',
     environmentId: 'local',
@@ -136,7 +137,18 @@ test('refreshes an assistant-only revision and revokes both open transcripts on 
   };
   const update = async (instances: unknown[], sourceStatus = 'unknown') =>
     request.post(fixture + 'update', {
-      data: { board: { instances, tasks: [{ ...task, sourceStatus }] } },
+      data: {
+        board: {
+          instances,
+          tasks: [
+            {
+              ...task,
+              sourceStatus,
+              openUrl: sourceStatus === 'stale' ? null : 'jab-agent:external',
+            },
+          ],
+        },
+      },
     });
   await update([...board.instances, profile]);
   let reply = 'First answer';
@@ -154,7 +166,14 @@ test('refreshes an assistant-only revision and revokes both open transcripts on 
   await page.locator('#status-trigger').click();
   await page.locator('#instance-filter').selectOption(profile.id);
   await page.locator('#done-status').click();
-  await page.locator('.task-title-open').click();
+  const launch = page.waitForRequest('**/api/open-codex');
+  await page
+    .getByRole('link', { name: 'Open in Cursor: Review forms' })
+    .first()
+    .click();
+  expect((await launch).postDataJSON()).toEqual({ url: 'jab-agent:external' });
+  await page.locator('.open-details-button').click();
+  await expect(page.locator('#detail-open-codex')).toHaveText('Open in Cursor');
   await expect(page.locator('#detail-link-pr')).toHaveCount(0);
   await expect(
     page.locator('#detail-dialog a[href="' + task.pull.url + '"]'),
@@ -163,6 +182,9 @@ test('refreshes an assistant-only revision and revokes both open transcripts on 
   const popup = page.waitForEvent('popup');
   await page.getByText('Open full transcript').click();
   const transcript = await popup;
+  await expect(transcript.locator('#open-codex')).toHaveText(
+    'Open in Cursor ↗',
+  );
   const views = [
     page.locator('#detail-content'),
     transcript.locator('.chat-page'),
@@ -177,6 +199,8 @@ test('refreshes an assistant-only revision and revokes both open transcripts on 
     await expect(view).toContainText('Sync paused');
     await expect(view).toContainText(reply);
   }
+  await expect(transcript.locator('#open-codex')).toBeHidden();
+  await expect(page.locator('#detail-open-codex')).toHaveCount(0);
   const beforeRemoval = reads;
   await update(board.instances, 'stale');
   for (const view of views) {

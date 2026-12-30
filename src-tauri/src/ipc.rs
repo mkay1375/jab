@@ -38,7 +38,7 @@ record!(Instances {instances:Vec<Value>});
 record!(Layout {
     column_layout: Value
 });
-record!(Transcript {messages:Vec<Value>,next_cursor:Option<String>,title:Value,project:Value,instance:Value,open_url:Value});
+record!(Transcript {harness:Option<String>,messages:Vec<Value>,next_cursor:Option<String>,title:Value,project:Value,instance:Value,open_url:Value});
 record!(ProjectPath { path: String });
 record!(Project {
     environment_id: String,

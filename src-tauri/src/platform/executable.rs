@@ -65,6 +65,16 @@ fn usable(path: &Path) -> bool {
 }
 
 pub fn executable(name: &str) -> Option<PathBuf> {
+    if name == "claude" {
+        if let Some(home) = env::home_dir() {
+            let path = home
+                .join(".local/bin")
+                .join(format!("claude{}", env::consts::EXE_SUFFIX));
+            if usable(&path) {
+                return Some(path);
+            }
+        }
+    }
     if name == "codex" {
         if let Some(home) = env::home_dir() {
             for dir in [".local/bin", ".codex/bin"] {
@@ -87,7 +97,8 @@ pub fn executable(name: &str) -> Option<PathBuf> {
     let fixed = locations(name).into_iter().find(|p| usable(p));
     // Never replace OS entry points from PATH, or trigger macOS's Git installer stub.
     if fixed.is_some()
-        || (name != "codex" && (!matches!(name, "git" | "gh") || cfg!(target_os = "macos")))
+        || (!matches!(name, "codex" | "claude")
+            && (!matches!(name, "git" | "gh") || cfg!(target_os = "macos")))
     {
         return fixed;
     }

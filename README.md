@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/1ca5247a-d63b-4c68-9ec9-2786f64577e4
 
 - ⚡ **Know what's running.** Follow multiple Codex tasks in real time across projects and profiles.
 - 🔔 **See what needs your attention.** Spot approval requests, questions from Codex, and failed runs. Get optional desktop alerts.
-- 💬 **Pick up where you left off.** Read the conversation on the board or [open the chat in Codex](docs/usage.md#opening-chats-and-projects) on macOS and supported Windows profiles.
+- 💬 **Pick up where you left off.** Read the conversation on the board or [open a linked chat in its original agent](docs/usage.md#opening-chats-and-projects).
 - 🔀 **Follow work through merge.** Track linked GitHub pull requests. JAB can automatically move a task to **Resolved** when its PR merges or closes.
 - 🔒 **Keep your data local.** JAB stores your board, notes, and settings in a SQLite database on your computer.
 

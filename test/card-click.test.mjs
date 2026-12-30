@@ -50,3 +50,19 @@ test('unavailable storage leaves Codex as the default and a failed save keeps th
   assert.throws(() => preference.save('codex'), /Quota exceeded/);
   assert.equal(preference.value, 'details');
 });
+
+test('native chat shortcuts use the saved preference only for linked agent tasks', () => {
+  for (const harness of ['claude', 'cursor', 'opencode', 'jsonl', 'acp']) {
+    const task = { id: 'one', harness, openUrl: 'jab-agent:one' };
+    const entry = { kind: 'chat', task };
+    if (['jsonl', 'acp'].includes(harness)) {
+      assert.deepEqual(taskClickActions(entry, 'codex'), { primary: 'details', alternate: null });
+    } else {
+      assert.deepEqual(taskClickActions(entry, 'codex'), { primary: 'codex', alternate: 'details' });
+      assert.deepEqual(taskClickActions(entry, 'details'), { primary: 'details', alternate: 'codex' });
+    }
+    for (task.openUrl of ['jab-agent:other', 'codex://threads/demo', null]) {
+      assert.deepEqual(taskClickActions(entry, 'codex'), { primary: 'details', alternate: null });
+    }
+  }
+});

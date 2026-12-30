@@ -1,3 +1,4 @@
+import { harnessNames, isCodex } from '../lib/agents.ts';
 import { AgentMark } from './agent-mark.tsx';
 import { DateStamp } from './date-filter.tsx';
 import type { DateRange } from '../lib/task-dates.ts';
@@ -87,7 +88,10 @@ export function TaskOpen({
   primary?: boolean;
 }) {
   const key = entryKey(entry);
-  const label = action === 'codex' ? 'Open in Codex' : 'Open details';
+  const label =
+    action === 'codex'
+      ? 'Open in ' + harnessNames[entry.task.harness ?? 'codex']
+      : 'Open details';
   const props = {
     className,
     title: label,
@@ -426,7 +430,7 @@ export const TaskCard = memo(function TaskCard({
               onOpenDetails={onOpenDetails}
               disabled={Boolean(pending)}
             >
-              <Icon name="chatgpt" />
+              <Icon name={isCodex(task) ? 'chatgpt' : 'open'} />
             </TaskOpen>
           )}
           <span className="card-action-separator" aria-hidden="true" />
@@ -612,7 +616,13 @@ export const TaskListEntry = memo(function TaskListEntry({
             disabled={Boolean(pending)}
           >
             <Icon
-              name={choices.alternate === 'codex' ? 'chatgpt' : 'details'}
+              name={
+                choices.alternate === 'details'
+                  ? 'details'
+                  : isCodex(task)
+                    ? 'chatgpt'
+                    : 'open'
+              }
             />
           </TaskOpen>
         )}

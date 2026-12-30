@@ -1,5 +1,6 @@
+import { chatTarget } from '../../../public/card-click.js';
 import { useBoard } from '../lib/board-query.ts';
-import { transcriptAccess, isCodex } from '../lib/agents.ts';
+import { transcriptAccess, harnessNames, isCodex } from '../lib/agents.ts';
 import { preferenceStorage } from '../../../public/preferences.js';
 import { usePreferenceError } from '../lib/preference-errors.ts';
 import { useEffect, useRef, useState } from 'react';
@@ -106,10 +107,14 @@ export function TranscriptPage() {
         </p>
         <CodexLink
           id="open-codex"
-          url={task && !isCodex(task) ? undefined : chat?.openUrl}
+          url={
+            task && !isCodex(task)
+              ? chatTarget(task)
+              : chatTarget({ ...chat, id })
+          }
           notify={setNotice}
         >
-          Open in Codex ↗
+          Open in {harnessNames[task?.harness ?? chat?.harness ?? 'codex']} ↗
         </CodexLink>
         <p id="chat-state" role="status">
           {state}

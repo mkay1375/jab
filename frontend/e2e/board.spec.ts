@@ -1305,7 +1305,7 @@ test('shows an orphan under its newly loaded parent in board and list views', as
   await expect(link).toBeHidden();
 });
 
-test('copies a native Codex link from either tab and resets on task changes', async ({
+test('copies native chat links from either tab and resets on task changes', async ({
   page,
   request,
 }) => {
@@ -1354,10 +1354,35 @@ test('copies a native Codex link from either tab and resets on task changes', as
     'codex://threads/019472b3-d172-7b6e-9af0-42a50db4f2d1',
   );
   await expect(copy).toHaveText('Copy Codex link');
+  for (const [harness, name, chatLink] of [
+    ['opencode', 'OpenCode', 'opencode://session/ses_demo'],
+    [
+      'cursor',
+      'Cursor',
+      'cursor://anysphere.cursor-deeplink/agent?id=' + thread,
+    ],
+  ]) {
+    await request.post(fixtureUrl + '/__fixture/update', {
+      data: {
+        task: {
+          id: 'demo-complete',
+          harness,
+          openUrl: 'jab-agent:demo-complete',
+          chatLink,
+        },
+      },
+    });
+    const button = page.getByRole('button', { name: 'Copy ' + name + ' link' });
+    await button.click();
+    await expect(page.locator('body')).toHaveAttribute('data-copied', chatLink);
+    await expect(button).toHaveText(/Link copied/);
+  }
   await request.post(fixtureUrl + '/__fixture/update', {
     data: { task: { id: 'demo-complete', openUrl: null } },
   });
-  await expect(copy).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Copy .* link/ })).toHaveCount(
+    0,
+  );
 });
 
 test('offers a selected link when clipboard access fails', async ({

@@ -470,9 +470,14 @@ impl Engine {
                 return Ok(json!({"refreshing":true}));
             }
             "open_codex" => {
+                let url = field(&v["url"], 32768)?;
+                if let Some(launch) = platform::agent_chat::resolve(&b, url)? {
+                    drop(b);
+                    return launch.open();
+                }
                 let profiles = b.profiles.clone();
                 drop(b);
-                return platform::open(&profiles, field(&v["url"], 32768)?);
+                return platform::open(&profiles, url);
             }
             "browse_folder" => {
                 let id = field(&v["id"], 36)?;

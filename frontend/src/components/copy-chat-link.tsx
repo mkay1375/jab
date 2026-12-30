@@ -11,10 +11,12 @@ export function codexLink(openUrl?: string | null) {
   return thread ? 'codex://threads/' + thread[1] : null;
 }
 
-export function CopyCodexLink({
+export function CopyChatLink({
+  agent,
   link,
   disabled,
 }: {
+  agent: string;
   link: string;
   disabled: boolean;
 }) {
@@ -25,6 +27,7 @@ export function CopyCodexLink({
   const field = useRef<HTMLTextAreaElement>(null);
   const attempt = useRef(0);
   const timer = useRef<number | undefined>(undefined);
+  const label = 'Copy ' + agent + ' link';
   const copied = state === 'copied';
 
   useEffect(
@@ -74,18 +77,18 @@ export function CopyCodexLink({
     <>
       <button
         ref={trigger}
-        id="copy-codex-link"
+        id="copy-chat-link"
         className="copy-link"
         type="button"
         data-state={state}
         onClick={copy}
         disabled={disabled}
-        aria-label="Copy Codex link"
+        aria-label={label}
         aria-busy={state === 'copying'}
       >
         <span aria-hidden="true">
           <Icon name="link" />
-          Copy Codex link
+          {label}
         </span>
         {copied && (
           <span aria-hidden="true">
@@ -95,23 +98,23 @@ export function CopyCodexLink({
         )}
       </button>
       <span className="sr-only" role="status">
-        {copied && 'Codex link copied'}
+        {copied && agent + ' link copied'}
       </span>
       {state === 'manual' && (
         <div className="manual-link">
-          <label htmlFor="codex-url" id="manual-help">
+          <label htmlFor="chat-url" id="manual-help">
             Copy the selected link manually.
           </label>
           <button type="button" className="link-control" onClick={dismiss}>
             Done
           </button>
           <textarea
-            id="codex-url"
+            id="chat-url"
             ref={field}
             readOnly
             rows={2}
             value={link}
-            aria-label="Codex deep link"
+            aria-label={agent + ' deep link'}
             aria-describedby="manual-help"
             onClick={(event) => event.currentTarget.select()}
           />

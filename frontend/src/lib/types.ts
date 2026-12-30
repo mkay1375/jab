@@ -107,6 +107,7 @@ export interface Task {
   repository?: string | null;
   repositoryUrl?: string | null;
   branch?: string | null;
+  chatLink?: string;
   openUrl?: string | null;
   threadId?: string;
   codexStatus?: string;
@@ -216,6 +217,7 @@ export interface ChatMessage {
 }
 
 export interface ChatData {
+  harness?: Harness;
   title: string;
   project?: string;
   instance?: string;

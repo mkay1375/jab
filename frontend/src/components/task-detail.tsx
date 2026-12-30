@@ -1,3 +1,4 @@
+import { chatTarget } from '../../../public/card-click.js';
 import {
   isCodex,
   environmentName,
@@ -14,7 +15,7 @@ import { projectLabel } from '../../../public/board-model.js';
 import { request } from '../lib/api.ts';
 import { type EditField, type TaskActions } from '../lib/task-actions.ts';
 import type { BoardSnapshot, ChatData, TaskEntry } from '../lib/types.ts';
-import { CopyCodexLink, codexLink } from './copy-codex-link.tsx';
+import { CopyChatLink, codexLink } from './copy-chat-link.tsx';
 import { Icon } from './icon.tsx';
 import {
   AutoResolveControl,
@@ -60,9 +61,11 @@ export function TaskDetail({
 }: TaskDetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const last = useRef(entry);
-  const link = codexLink(
-    entry && isCodex(entry.task) ? entry.task.openUrl : null,
-  );
+  const task = entry?.task;
+  const link =
+    task && isCodex(task)
+      ? codexLink(task.openUrl)
+      : chatTarget(task) && task?.chatLink;
   if (entry) last.current = entry;
   const guard = useRef<() => boolean>(() => true);
   const close = () => {
@@ -81,8 +84,9 @@ export function TaskDetail({
           Task details
         </span>
         {entry && link && (
-          <CopyCodexLink
+          <CopyChatLink
             key={entry.task.id + link}
+            agent={harnessNames[entry.task.harness ?? 'codex']}
             link={link}
             disabled={actions.pending.has(entry.task.id)}
           />
@@ -724,7 +728,7 @@ function TaskDetailContent({
             {taskIsDone(task) ? 'Move to Open' : 'Mark resolved'}
           </button>
         </>
-        {isCodex(task) && task.openUrl && (
+        {chatTarget(task) && (
           <CodexLink
             className="btn primary"
             id="detail-open-codex"
@@ -732,8 +736,8 @@ function TaskDetailContent({
             notify={actions.notify}
             disabled={Boolean(pending)}
           >
-            Open in Codex
-            <Icon name="chatgpt" />
+            Open in {harnessNames[task.harness ?? 'codex']}
+            <Icon name={isCodex(task) ? 'chatgpt' : 'open'} />
           </CodexLink>
         )}
       </footer>
