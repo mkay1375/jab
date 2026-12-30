@@ -3,6 +3,8 @@ import type { BoardSnapshot, TaskEntry } from './types.ts';
 
 interface TodoFilters {
   instance: string;
+  environment?: string;
+  harness?: string;
   project: string;
   search: string;
 }
@@ -31,6 +33,12 @@ export function filterTodos(
       return distro ? { ...draft, environmentId: 'wsl:' + distro } : draft;
     })
     .filter((draft) => {
+      if (filters.harness && filters.harness !== 'codex') return false;
+      if (
+        filters.environment &&
+        filters.environment !== (draft.environmentId || 'local')
+      )
+        return false;
       if (filters.instance && draft.instanceId !== filters.instance)
         return false;
       if (

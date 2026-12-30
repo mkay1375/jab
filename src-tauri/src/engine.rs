@@ -1,3 +1,7 @@
+use crate::{
+    harnesses::kind,
+    registry::{self, monitor},
+};
 mod todos;
 pub(crate) use todos::TodoChange;
 mod watches;
@@ -48,6 +52,7 @@ impl Engine {
                 let mut watches = watches::Watches::default();
                 let mut previous = vec![];
                 let mut last_scan = Instant::now();
+                let mut next_monitor = Instant::now();
                 let mut tick = 0;
                 let mut next_poll = Instant::now() + Duration::from_secs(60);
                 loop {
@@ -71,7 +76,12 @@ impl Engine {
                             let profiles = engine.lock().profiles.clone();
                             watches.update(&profiles, weak.clone());
                             let files = fingerprint(&profiles);
+                            let monitor_due = Instant::now() >= next_monitor
+                                || engine
+                                    .refresh_remote
+                                    .load(std::sync::atomic::Ordering::Acquire);
                             if forced
+                                || monitor_due
                                 || files != previous
                                 || tick >= 15
                                 || discovery::rollout::active_changed(last_scan)
@@ -80,7 +90,13 @@ impl Engine {
                                 previous = files;
                                 tick = 0;
                                 last_scan = Instant::now();
-                                engine.sync()?;
+                                if monitor_due {
+                                    engine.sync()?;
+                                    next_monitor = Instant::now() + Duration::from_secs(15);
+                                } else {
+                                    // A Codex watcher event must not launch unrelated ACP peers.
+                                    engine.sync_sources(false)?;
+                                }
                                 if engine
                                     .refresh_remote
                                     .swap(false, std::sync::atomic::Ordering::AcqRel)
@@ -131,7 +147,14 @@ impl Engine {
         }))
     }
     fn sync(&self) -> Result<()> {
-        let (profiles, since, before, drafts) = {
+        self.sync_sources(true)
+    }
+    fn sync_sources(&self, monitors: bool) -> Result<()> {
+        enum Update {
+            Codex(Vec<Value>, Option<String>, Value),
+            Monitor(Value),
+        }
+        let (profiles, since, before, drafts, generation) = {
             let mut b = self.lock();
             b.begin_sync();
             (
@@ -139,13 +162,17 @@ impl Engine {
                 b.since(),
                 index(b.visible()?),
                 b.drafts()?,
+                b.monitors.generation,
             )
         };
         let mut errors = vec![];
         // A supplemental lookup for pending Todos can warn even when the
         // main history scan has delivered all chats for the requested dates.
         let mut unavailable = HashSet::new();
-        let enabled: Vec<_> = profiles.iter().filter(|p| p["enabled"] == true).collect();
+        let enabled: Vec<_> = profiles
+            .iter()
+            .filter(|p| p["enabled"] == true && (monitors || kind(p) == "codex"))
+            .collect();
         for batch in enabled.chunks(4) {
             thread::scope(|scope| -> Result<()> {
                 let (send, results) = mpsc::channel();
@@ -154,11 +181,28 @@ impl Engine {
                     let drafts = &drafts;
                     let visible = &before;
                     scope.spawn(move || {
-                        let result = if p["distro"].is_string() {
-                            wsl::discover(p, since).map(|rows| (rows, None))
+                        let result = if kind(p) != "codex" {
+                            monitor::sync(self, p, generation).map(Update::Monitor)
                         } else {
-                            let ids = drafts::discovery_ids(drafts, visible, p, since);
-                            discovery::discover(p, since, &ids)
+                            let mut source = p.clone();
+                            let scan = if p["distro"].is_string() {
+                                wsl::discover(p, since).map(|rows| {
+                                    source["historyAvailable"] =
+                                        json!(wsl::indexed_history(p).unwrap_or(false));
+                                    (rows, None)
+                                })
+                            } else {
+                                let ids = drafts::discovery_ids(drafts, visible, p, since);
+                                discovery::discover(p, since, &ids)
+                            };
+                            scan.map(|(rows, warning)| {
+                                let report = monitor::codex_report(
+                                    &source,
+                                    rows.is_empty(),
+                                    warning.as_deref(),
+                                );
+                                Update::Codex(rows, warning, report)
+                            })
                         };
                         let _ = send.send((p, result));
                     });
@@ -166,12 +210,23 @@ impl Engine {
                 drop(send);
                 for (p, result) in results {
                     let mut b = self.lock();
-                    if b.profiles != profiles {
+                    if b.profiles != profiles || b.monitors.generation != generation {
                         break;
                     }
                     b.scanned_running.remove(text(&p["id"]));
+                    let key = text(&p["id"]);
+                    let report = match &result {
+                        Ok(Update::Codex(_, _, report) | Update::Monitor(report)) => report.clone(),
+                        Err(error) => monitor::failure(p, error),
+                    };
+                    b.sources[key] = report["health"]["error"].clone();
+                    b.monitors.reports.insert(key.to_owned(), report);
                     match result {
-                        Ok((rows, warning)) => {
+                        Ok(Update::Monitor(_)) => {
+                            b.last_sync = json!(chrono::Utc::now().to_rfc3339());
+                            self.publish(&mut b);
+                        }
+                        Ok(Update::Codex(rows, warning, _)) => {
                             if let Some(message) = warning {
                                 errors.push(format!("{}: {message}", text(&p["name"])));
                             }
@@ -199,7 +254,9 @@ impl Engine {
                         }
                         Err(e) => {
                             unavailable.insert(text(&p["id"]).to_owned());
-                            errors.push(format!("{}: {e}", text(&p["name"])));
+                            if kind(p) == "codex" {
+                                errors.push(format!("{}: {e}", text(&p["name"])));
+                            }
                         }
                     }
                 }
@@ -207,9 +264,23 @@ impl Engine {
             })?;
         }
         let mut b = self.lock();
-        b.finish_sync(unavailable.is_empty());
+        b.finish_sync(
+            !profiles
+                .iter()
+                .any(|p| kind(p) == "codex" && unavailable.contains(text(&p["id"]))),
+        );
         b.sources["board"] = Value::Null;
-        if b.profiles == profiles {
+        if b.profiles == profiles && b.monitors.generation == generation {
+            if !monitors {
+                unavailable.extend(
+                    profiles
+                        .iter()
+                        .filter(|p| {
+                            kind(p) != "codex" && b.unavailable_profiles.contains(text(&p["id"]))
+                        })
+                        .map(|p| text(&p["id"]).to_owned()),
+                );
+            }
             b.unavailable_profiles = unavailable;
             b.sources["codex"] = if errors.is_empty() {
                 Value::Null
@@ -313,6 +384,17 @@ impl Engine {
     }
     pub fn execute(self: &Arc<Self>, action: &str, input: Input) -> Result<Value> {
         let v = input.body;
+        if action == "agents_reconnect" {
+            let mut b = self.lock();
+            let id = field(&v["id"], 128)?;
+            enabled_profile(&b.profiles, &v["id"])?;
+            b.monitors.reports.remove(id);
+            self.refresh();
+            return Ok(json!({"refreshing":true}));
+        }
+        if action.starts_with("agents_") {
+            return registry::command(self, action, &v);
+        }
         if action == "todo" {
             return self.todo(serde_json::from_value::<TodoChange>(v)?, &todos::DESKTOP);
         }
@@ -374,12 +456,9 @@ impl Engine {
                     b.active_handoffs.is_empty(),
                     "Conflict: wait for Todo handoff to finish before changing instances."
                 );
-                let saved = platform::validate_profiles(&b.profiles, &v)?;
-                let next = platform::profiles(Some(saved.clone()))?;
-                b.store.save_instances(&saved)?;
-                b.profiles = next;
+                registry::save(&mut b, &v)?;
                 b.queue_history();
-                reply = Some(json!({"instances":platform::public_profiles(&b.profiles)}));
+                reply = Some(json!({"instances":b.monitors.instances(&b.profiles)}));
                 self.refresh();
             }
             "history_more" => {
@@ -454,6 +533,19 @@ impl Engine {
             }
             "conversation" | "open_terminal" => {
                 let row = b.find(id)?;
+                if kind(&row) != "codex" {
+                    ensure!(
+                        action == "conversation",
+                        "Only Codex supports terminal links."
+                    );
+                    // A paused profile retains its local cache. Removal revokes access.
+                    let p = b
+                        .profiles
+                        .iter()
+                        .find(|p| p["id"] == row["instanceId"])
+                        .context("This profile was removed. Add it again to read history.")?;
+                    return monitor::conversation(&b, &row, p, input.before.as_deref());
+                }
                 let p = profile(&b.profiles, &row["instanceId"])?.clone();
                 drop(b);
                 if action == "open_terminal" {
@@ -492,8 +584,10 @@ impl Engine {
             _ => {
                 let mut old = b.find(id)?;
                 let mut t = old.clone();
-                if action != "note" {
-                    profile(&b.profiles, &t["instanceId"])?;
+                if action != "note"
+                    && (kind(&t) == "codex" || !matches!(action, "rename" | "done" | "later"))
+                {
+                    enabled_profile(&b.profiles, &t["instanceId"])?;
                 }
                 match action {
                     "note" => {
@@ -598,7 +692,7 @@ fn fingerprint(profiles: &[Value]) -> Vec<(std::path::PathBuf, std::time::System
     let mut files = vec![];
     for p in profiles
         .iter()
-        .filter(|p| p["enabled"] == true && p["distro"].is_null())
+        .filter(|p| kind(p) == "codex" && p["enabled"] == true && p["distro"].is_null())
     {
         if let Ok(entries) = std::fs::read_dir(text(&p["home"])) {
             for file in entries.flatten() {
@@ -621,3 +715,6 @@ fn fingerprint(profiles: &[Value]) -> Vec<(std::path::PathBuf, std::time::System
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod monitor_tests;

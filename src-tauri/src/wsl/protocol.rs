@@ -3,7 +3,7 @@ use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::Value;
 use std::io::{Read, Write};
 
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 const LIMIT: usize = 16 * 1024 * 1024;
 
 #[derive(Serialize, Deserialize)]
@@ -14,6 +14,16 @@ pub struct Hello {
 #[derive(Serialize, Deserialize)]
 #[serde(tag = "operation", content = "payload", deny_unknown_fields)]
 pub enum Operation {
+    Candidates,
+    SelectRoot,
+    IndexedHistory,
+    Preview,
+    Scan {
+        harness: String,
+        config: Value,
+        page: Option<String>,
+        changes: Value,
+    },
     Discover {
         since: i64,
     },

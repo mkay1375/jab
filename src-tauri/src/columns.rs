@@ -2,7 +2,7 @@
 //! also set the existing indexed "later" flag so deferred tasks stay visible
 //! across days and reuse the auto-resolution exclusions for On Hold.
 use crate::{
-    board::{profile, text, Board},
+    board::{enabled_profile, text, Board},
     lifecycle::cancel,
 };
 use anyhow::{ensure, Context, Result};
@@ -184,10 +184,12 @@ impl Board {
                 .store
                 .row(&assignment.id)?
                 .context("Task was not found.")?;
-            // Undo can return tasks from a disabled profile to a recreated
-            // column. Ordinary moves still require an enabled instance.
-            if prior.iter().any(|c| c.id == assignment.to) {
-                profile(&self.profiles, &old["instanceId"])?;
+            // Keep local monitor cards editable even after revocation. Codex
+            // still requires an enabled instance except when undoing deletion.
+            if crate::harnesses::kind(&old) == "codex"
+                && prior.iter().any(|c| c.id == assignment.to)
+            {
+                enabled_profile(&self.profiles, &old["instanceId"])?;
             }
             ensure!(
                 self.task_column(&old) == assignment.from,

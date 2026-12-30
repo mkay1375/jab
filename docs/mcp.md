@@ -11,7 +11,7 @@ Ask Codex “Which tasks are waiting for my input in this repository?” or “F
 
 When upgrading, JAB keeps valid existing permissions. If you previously used **Include other instances**, check the selected instances before saving. If the original sources no longer match, access stays off until you choose them again.
 
-![MCP access limited to one project with notes, excerpts and full conversations turned off](images/mcp-settings.png)
+![MCP in the settings sidebar with read-only access limited to one project in the Personal Codex profile](images/mcp-settings.png)
 
 Codex starts the installed executable with the `mcp` argument. It exchanges newline-delimited JSON over stdio with the client and uses private local IPC to reach the running board. No HTTP listener, API token, database migration or second board writer is needed. With a custom `JAB_DATA_DIR`, set the same absolute path in the MCP server environment. On Linux AppImage installations use the persistent AppImage path if the copy shows a temporary mount.
 

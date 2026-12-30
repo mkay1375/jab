@@ -1,3 +1,5 @@
+import { useBoard } from '../lib/board-query.ts';
+import { transcriptAccess, isCodex } from '../lib/agents.ts';
 import { preferenceStorage } from '../../../public/preferences.js';
 import { usePreferenceError } from '../lib/preference-errors.ts';
 import { useEffect, useRef, useState } from 'react';
@@ -12,8 +14,24 @@ export function TranscriptPage() {
   const list = useRef<HTMLOListElement>(null);
   const [notice, setNotice] = useState('');
   const preferenceError = usePreferenceError();
+  const { board, error } = useBoard();
+  const task = board?.tasks.find((t) => t.id === id);
+  const { blocked, notice: sourceNotice } = transcriptAccess(
+    task,
+    board?.instances,
+  );
   const query = useInfiniteQuery({
-    queryKey: ['transcript', id],
+    queryKey: [
+      'transcript',
+      id,
+      task?.transcriptRevision,
+      blocked,
+      // Outside the loaded window only the backend knows the owner. Drop
+      // cached pages and recheck access when profile membership changes.
+      task ? undefined : board?.instances.map((profile) => profile.id),
+    ],
+    enabled: !!board && !blocked,
+    gcTime: 0,
     initialPageParam: null as string | null,
     queryFn: ({ pageParam, signal }) =>
       request<ChatData>(
@@ -25,12 +43,16 @@ export function TranscriptPage() {
     getNextPageParam: (last: ChatData) => last.nextCursor || undefined,
     retry: false,
   });
-  const chat = query.data?.pages[0];
+  const data =
+    blocked || (query.isError && !query.isFetchNextPageError)
+      ? undefined
+      : query.data;
+  const chat = data?.pages[0];
   const pages =
-    query.data?.pages
-      .map((data, index) => ({
-        data,
-        key: query.data.pageParams[index] || 'latest',
+    data?.pages
+      .map((page, index) => ({
+        data: page,
+        key: data.pageParams[index] || 'latest',
       }))
       .reverse() || [];
   const count = pages.reduce(
@@ -50,9 +72,11 @@ export function TranscriptPage() {
     return () => document.body.classList.add('board-page');
   }, []);
   useEffect(() => {
-    document.title = chat ? chat.title + ' · JAB' : 'Codex chat · JAB';
+    document.title = chat ? chat.title + ' · JAB' : 'Chat · JAB';
   }, [chat?.title]);
   const state =
+    blocked ||
+    error?.message ||
     notice ||
     preferenceError ||
     query.error?.message ||
@@ -60,7 +84,7 @@ export function TranscriptPage() {
       ? 'Loading messages…'
       : !count
         ? 'No saved messages were found.'
-        : '');
+        : sourceNotice || '');
   return (
     <>
       <header className="masthead">
@@ -73,14 +97,18 @@ export function TranscriptPage() {
       </header>
       <main className="shell chat-page">
         <h1 id="chat-title" dir="auto">
-          {chat?.title || 'Codex chat'}
+          {chat?.title || 'Chat'}
         </h1>
         <p id="chat-context">
           {['Read-only chat', projectName(chat?.project), chat?.instance]
             .filter(Boolean)
             .join(' · ')}
         </p>
-        <CodexLink id="open-codex" url={chat?.openUrl} notify={setNotice}>
+        <CodexLink
+          id="open-codex"
+          url={task && !isCodex(task) ? undefined : chat?.openUrl}
+          notify={setNotice}
+        >
           Open in Codex ↗
         </CodexLink>
         <p id="chat-state" role="status">
@@ -89,7 +117,7 @@ export function TranscriptPage() {
         <button
           id="older"
           type="button"
-          hidden={!query.hasNextPage}
+          hidden={!data || !query.hasNextPage}
           disabled={query.isFetching}
           aria-busy={query.isFetching || undefined}
           onClick={async () => {

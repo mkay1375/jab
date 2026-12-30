@@ -12,11 +12,13 @@ export const taskAutoResolveDefault = (task, settings) => task.codexGenerated ? 
 export const taskAutoResolveEnabled = (task, settings) => typeof task.autoResolveOverride === 'boolean' ? task.autoResolveOverride : taskAutoResolveDefault(task, settings);
 const environmentKey = (task, value) => task.environmentId && task.environmentId !== 'local'
   ? JSON.stringify([task.environmentId, value]) : value;
-export const projectKey = task => environmentKey(task, task.repository || task.projectFolder || task.cwd || task.project || 'Codex');
-export const projectLabel = task => projectName(task.project || (task.projectFolder || task.cwd || '').split(/[\\/]/).filter(Boolean).at(-1) || 'Codex');
+const isMonitor = task => task.harness && task.harness !== 'codex';
+const fallbackProject = task => isMonitor(task) ? 'Unknown project' : 'Codex';
+export const projectKey = task => environmentKey(task, task.repository || task.projectFolder || task.cwd || task.project || fallbackProject(task));
+export const projectLabel = task => projectName(task.project || (task.projectFolder || task.cwd || '').split(/[\\/]/).filter(Boolean).at(-1) || fallbackProject(task));
 
 export function projectTarget(entries) {
-  return entries.map(({ task }) => task).filter(task => task.projectOpenUrl || task.mainProjectFolder || task.projectFolder || task.cwd)
+  return entries.map(({ task }) => task).filter(task => !isMonitor(task) && (task.projectOpenUrl || task.mainProjectFolder || task.projectFolder || task.cwd))
     .sort((a, b) => Number(Boolean(b.mainProjectFolder)) - Number(Boolean(a.mainProjectFolder))
       || Number(Boolean(b.projectOpenUrl)) - Number(Boolean(a.projectOpenUrl))
       || String(a.instanceId || '').localeCompare(String(b.instanceId || ''))
@@ -41,6 +43,16 @@ export function taskStatus(task) {
   if (task.autoResolve?.state === 'resolved') return merged ? mergedStatus : { kind: 'complete', label: 'Auto-resolved', icon: 'check' };
   if (task.manualDone) return merged ? mergedStatus : { kind: 'complete', label: 'Marked resolved', icon: 'check' };
   if (merged && !task.reopened && task.resolvePulls !== false) return mergedStatus;
+  if (isMonitor(task)) {
+    switch (task.sourceStatus) {
+      case 'running': return { kind: 'progress', label: 'Running', icon: 'clock' };
+      case 'awaitingInput': return { kind: 'warning', label: 'Awaiting input', icon: 'clock', attention: true };
+      case 'failed': return { kind: 'warning', label: 'Failed', icon: 'attention', attention: true };
+      case 'completed': return { kind: 'complete', label: 'Completed', icon: 'check' };
+      case 'stale': return { kind: 'unknown', label: 'Stale', icon: 'clock' };
+      default: return { kind: 'unknown', label: 'Unknown', icon: 'clock' };
+    }
+  }
   if (/in progress|Codex running/.test(task.codexStatus || '')) return { kind: 'progress', label: 'Codex running', icon: 'clock' };
   if (/Waiting for (approval|input)/.test(task.codexStatus || '')) return { kind: 'warning', label: task.codexStatus, icon: 'clock', attention: true };
   const warning = task.githubError ? 'GitHub check failed'
@@ -102,6 +114,9 @@ export function taskHighlight(previous, current) {
   if (!previous) return null;
   if (current.status.attention) {
     return !previous.status.attention || previous.status.label !== current.status.label ? 'attention' : null;
+  }
+  if (isMonitor(current.task)) {
+    return current.task.sourceStatus === 'completed' && previous.task.sourceStatus !== 'completed' ? 'complete' : null;
   }
   if (current.kind === 'chat' && current.task.codexStatus === 'Last turn completed' &&
       (previous.task.codexStatus !== 'Last turn completed' ||
@@ -175,21 +190,24 @@ function hasTag(task, id) {
   return id === 'none' ? !task.tagIds?.length : Boolean(task.tagIds?.includes(id));
 }
 
-export function filterEntries(entries, { project = '', instance = '', origin = '', today = true, showOrphans = false, search = '', attention = false, statuses = null, tagIds = [], match = 'any', pinned = null, sort = 'status' } = {}, now = new Date()) {
+export function filterEntries(entries, { project = '', instance = '', environment = '', harness = '', origin = '', today = true, showOrphans = false, search = '', attention = false, statuses = null, tagIds = [], match = 'any', pinned = null, sort = 'status' } = {}, now = new Date()) {
   const day = date => new Date(date).toDateString();
   const sortTime = task => (sort === 'created' ? null : task.statusChangedAt) ?? task.createdAt ?? task.updatedAt ?? 0;
   const query = search.trim().toLocaleLowerCase();
   return entries.filter(entry => {
     const { task, status } = entry;
+    const activity = task.updatedAt ?? task.createdAt ?? (isMonitor(task) ? task.resolvedAt : undefined);
     // Attached entries left at the top level have no usable parent.
     return (showOrphans || !task.attachedParentId)
       && (!project || projectKey(task) === project)
       && (!instance || task.instanceId === instance)
+      && (!environment || (task.environmentId || 'local') === environment)
+      && (!harness || (task.harness || 'codex') === harness)
       && (!origin || Boolean(task.codexGenerated) === (origin === 'generated'))
       && (!attention || status.attention)
       && (statuses === null || statuses.includes(entryStatusKey(entry)))
-      && (!today || entry.lane !== 'resolved' || (Number.isFinite(task.updatedAt ?? task.createdAt)
-        && day((task.updatedAt ?? task.createdAt) * 1000) === day(now))
+      && (!today || entry.lane !== 'resolved' || (Number.isFinite(activity)
+        && day(activity * 1000) === day(now))
         || (Number.isFinite(task.todoLinkedAt) && day(task.todoLinkedAt * 1000) === day(now))
         || entry.children?.some(child => day(child.task.updatedAt * 1000) === day(now)))
       && (task.id === pinned || !tagIds.length || (match === 'all'
@@ -222,7 +240,7 @@ export function groupOpenStatuses(entries) {
   ];
   for (const entry of entries) {
     const index = entry.status.attention ? 0
-      : entry.status.kind === 'complete' || entry.task.codexStatus === 'Last turn completed' ? 1
+      : entry.status.kind === 'complete' || (!isMonitor(entry.task) && entry.task.codexStatus === 'Last turn completed') ? 1
       : entry.status.kind === 'progress' ? 2 : 3;
     groups[index].entries.push(entry);
   }

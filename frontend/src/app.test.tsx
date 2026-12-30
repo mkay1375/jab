@@ -994,3 +994,60 @@ it('launches shared projects only in the chosen Codex instance', async () => {
   expect(el('#project-nav .project-select')).toBeTruthy();
   expect(el(sidebar)).toBeNull();
 });
+
+it('shows legacy tasks without inventing a profile for missing IDs', async () => {
+  const board = snapshot();
+  // Upgraded task payloads can lack the indexed profile ID.
+  Reflect.deleteProperty(board.tasks[0], 'instanceId');
+  board.tasks[1].instanceId = 'removed';
+  data.board = board;
+  await render();
+  expect(el('[data-task-id="first"]').textContent).toContain(
+    'Review navigation',
+  );
+  const filter = el<HTMLSelectElement>('#instance-filter');
+  expect(Array.from(filter.options, (option) => option.value)).toEqual([
+    '',
+    'demo',
+    'removed',
+  ]);
+});
+
+it('scopes shared sidebar launches and initial Todo choices to the selected source', async () => {
+  const board = snapshot();
+  const [local] = board.instances;
+  const [task] = board.tasks;
+  board.instances.push(
+    { ...local, id: 'team', harness: 'claude' },
+    { ...local, id: 'linux', distro: 'Debian', environmentId: 'wsl:Debian' },
+  );
+  board.tasks = [
+    { ...task, projectOpenUrl: 'codex://project/local' },
+    { ...task, id: 'monitored', harness: 'claude', instanceId: 'team' },
+  ];
+  data.board = board;
+  await render();
+  async function select(id: string, value: string) {
+    const input = el<HTMLSelectElement>(id);
+    await act(() => {
+      input.value = value;
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+  }
+  expect(el('#project-nav .project-codex-link')).toBeTruthy();
+  await select('#harness-filter', 'claude');
+  expect(el('#project-nav .project-codex-link')).toBeNull();
+  expect(el('.new-draft')).toBeNull();
+  await select('#harness-filter', 'codex');
+  await select('#environment-filter', 'wsl:Debian');
+  expect(el('#project-nav .project-codex-link')).toBeNull();
+  vi.mocked(fetch).mockImplementation(async () => Response.json([]));
+  const dialog = el<HTMLDialogElement>('.todo-dialog');
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  await act(() => el('.new-draft').click());
+  expect(el<HTMLSelectElement>('[aria-label="Codex instance"]').value).toBe(
+    'linux',
+  );
+});

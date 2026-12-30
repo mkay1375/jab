@@ -11,7 +11,25 @@ async function installDesktopBridge(
     calls.push({ name, input }),
   );
   await page.addInitScript(({ snapshot, chat }) => {
-    let listener: ((arg: unknown) => void) | undefined;
+    const callbacks = new Map<number, (arg: unknown) => void>();
+    const events = new Map<number, string>();
+    let nextId = 0;
+    function emit(event: string, payload?: unknown) {
+      for (const [id, name] of events) {
+        if (name === event) callbacks.get(id)?.({ event, id, payload });
+      }
+    }
+    const updates = {
+      version: '0.18.0',
+      configured: true,
+      check: true,
+      install: false,
+      phase: 'idle',
+      updateVersion: null as string | null,
+      lastChecked: null as number | null,
+      progress: null,
+      error: null,
+    };
     let revision = 1;
     let notifications = false;
     let deny = true;
@@ -22,12 +40,17 @@ async function installDesktopBridge(
       __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener() {} },
       __TAURI_INTERNALS__: {
         transformCallback(callback: (arg: unknown) => void) {
-          listener = callback;
-          return 1;
+          callbacks.set(++nextId, callback);
+          return nextId;
         },
         async invoke(
           name: string,
           args: {
+            event: string;
+            eventId: number;
+            handler: number;
+            check: boolean;
+            install: boolean;
             url?: string;
             value?: boolean;
             input: { body: { note: string } };
@@ -37,12 +60,33 @@ async function installDesktopBridge(
             window as unknown as {
               recordCommand: (n: string, i: unknown) => Promise<void>;
             }
-          ).recordCommand(name, args?.input ?? args?.value ?? args?.url);
+          ).recordCommand(
+            name,
+            name === 'save_update_preferences'
+              ? args
+              : (args?.input ?? args?.value ?? args?.url),
+          );
 
           switch (name) {
             case 'plugin:event|listen':
-              return 1;
+              events.set(args.handler, args.event);
+              return args.handler;
             case 'plugin:event|unlisten':
+              events.delete(args.eventId);
+              callbacks.delete(args.eventId);
+              return;
+            case 'update_status':
+              return structuredClone(updates);
+            case 'save_update_preferences':
+              updates.check = args.check;
+              updates.install = args.install;
+              emit('updates-changed');
+              return;
+            case 'check_for_updates':
+              updates.phase = 'available';
+              updates.updateVersion = '0.18.1';
+              updates.lastChecked = Date.now();
+              emit('updates-changed');
               return;
             case 'projects':
               return [];
@@ -65,6 +109,8 @@ async function installDesktopBridge(
                 tray: true,
                 login: true,
               };
+            case 'agents_detect':
+              return { profiles: [] };
             case 'wsl_distros':
               return ['Debian', 'Ubuntu'];
             case 'notifications':
@@ -84,7 +130,7 @@ async function installDesktopBridge(
             case 'note': {
               snapshot.tasks[0].note = args.input.body.note;
               revision += 2;
-              listener?.({ payload: revision });
+              emit('board-changed', revision);
               return board();
             }
             default:
@@ -257,4 +303,76 @@ test('desktop subscribes before reading, sends native edits and reloads on revis
       .filter((c) => c.name === 'notifications' && typeof c.input === 'boolean')
       .map((c) => c.input),
   ).toEqual([true, true, false]);
+});
+
+// A component test can't exercise focus when the sidebar replaces a narrow
+// native dialog pane, or detect hidden controls in the webview.
+test('desktop updater survives switching settings sections in a narrow window', async ({
+  page,
+  request,
+}) => {
+  const snapshot = await (
+    await request.post('http://127.0.0.1:4199/__fixture/reset')
+  ).json();
+  const calls = await installDesktopBridge(page, { snapshot });
+  await page.goto('/');
+  const dialog = page.locator('#settings-dialog');
+  await page.locator('#settings').click();
+  await page.setViewportSize({ width: 680, height: 480 });
+  const sections = dialog.locator('#sections-open');
+  const automatic = dialog.locator('#auto-check');
+  const install = dialog.locator('#auto-install');
+  await sections.click();
+  await expect(dialog.locator('#tab-general')).toBeFocused();
+  await dialog.locator('#tab-updates').click();
+  await expect(automatic).toBeChecked();
+  await expect(install).not.toBeChecked();
+  await install.check();
+  await automatic.uncheck();
+  await expect(install).toBeDisabled();
+  await expect(install).not.toBeChecked();
+  await sections.click();
+  await dialog.getByRole('button', { name: 'Agents', exact: true }).click();
+  const addAgent = dialog.getByRole('button', { name: 'Add agent' });
+  await addAgent.click();
+  await expect(
+    dialog.getByRole('heading', { name: 'Add agent' }),
+  ).toBeFocused();
+  await expect(
+    dialog.getByLabel('Agent environment').locator('option'),
+  ).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(addAgent).toBeFocused();
+  await sections.click();
+  await expect(dialog.locator('#tab-instances')).toBeFocused();
+  await dialog.locator('#tab-general').click();
+  await page.setViewportSize({ width: 1120, height: 800 });
+  await dialog.locator('#tab-updates').click();
+  await expect(automatic).not.toBeChecked();
+  await dialog.getByRole('button', { name: 'Save settings' }).click();
+  await expect(dialog).toBeHidden();
+  expect(
+    calls.filter(({ name }) => name === 'save_update_preferences'),
+  ).toEqual([
+    {
+      name: 'save_update_preferences',
+      input: { check: false, install: false },
+    },
+  ]);
+  expect(
+    calls.some(({ name }) => name === 'instances' || name === 'settings'),
+  ).toBe(false);
+
+  await page.locator('#settings').click();
+  await dialog.locator('#tab-updates').click();
+  await expect(install).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Check for updates' }).click();
+  await expect(
+    dialog.getByRole('button', { name: 'Download and install' }),
+  ).toBeVisible();
+  expect(calls.some(({ name }) => name === 'install_update')).toBe(false);
+  await dialog.getByRole('link', { name: /Release notes/ }).click();
+  await expect
+    .poll(() => calls.find(({ name }) => name === 'external_link')?.input)
+    .toBe('https://github.com/mkay1375/jab/releases/tag/v0.18.1');
 });

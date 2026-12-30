@@ -216,7 +216,7 @@ fn report(b: &Board, cfg: &Settings, rows: &[Row], a: &Value) -> Result<Value> {
             && (!source.other
                 || b.profiles
                     .iter()
-                    .filter(|p| p["enabled"] == true)
+                    .filter(|p| crate::harnesses::kind(p) == "codex" && p["enabled"] == true)
                     .all(|p| cfg.allows(p)))
             && (!source.notes || cfg.notes)
             && (!source.chats || cfg.excerpts || cfg.chats)

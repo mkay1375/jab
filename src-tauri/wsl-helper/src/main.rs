@@ -1,6 +1,8 @@
 //! One request per invocation. No listener, shell initialization, or host database access.
 #[path = "../../src/discovery.rs"]
 mod discovery;
+#[path = "../../src/harnesses/mod.rs"]
+mod harnesses;
 mod platform;
 #[path = "../../src/wsl/protocol.rs"]
 mod protocol;
@@ -11,6 +13,9 @@ use serde_json::{json, Value};
 use std::{io, path::PathBuf};
 
 fn handle(request: Request) -> Result<Value> {
+    if matches!(request.operation, Operation::Candidates) {
+        return Ok(json!(harnesses::candidates()?));
+    }
     let home = match request.home {
         Some(path) => PathBuf::from(path),
         None => std::env::home_dir().context("No WSL home.")?.join(".codex"),
@@ -19,7 +24,13 @@ fn handle(request: Request) -> Result<Value> {
     // Refuse a profile on a Windows drive, including through a Linux symlink.
     if matches!(
         &request.operation,
-        Operation::Discover { .. } | Operation::Conversation { .. } | Operation::Projects
+        Operation::Discover { .. }
+            | Operation::Conversation { .. }
+            | Operation::Projects
+            | Operation::SelectRoot
+            | Operation::Scan { .. }
+            | Operation::Preview
+            | Operation::IndexedHistory
     ) {
         let resolved = home
             .canonicalize()
@@ -36,6 +47,27 @@ fn handle(request: Request) -> Result<Value> {
     }
     let p = json!({"id":request.profile,"home":home,"enabled":true});
     match request.operation {
+        Operation::Candidates => unreachable!(),
+        Operation::SelectRoot => {
+            ensure!(home.is_dir(), "Choose a Linux directory.");
+            Ok(json!(home.canonicalize()?))
+        }
+        Operation::Preview => Ok(json!(discovery::preview(&p)?)),
+        Operation::IndexedHistory => Ok(json!(discovery::indexed_history(&p))),
+        Operation::Scan {
+            harness,
+            config,
+            page,
+            changes,
+        } => {
+            let profile =
+                json!({"id":request.profile,"home":home,"harness":harness,"config":config});
+            Ok(json!(harnesses::files(
+                &profile,
+                page.as_deref(),
+                &changes
+            )?))
+        }
         Operation::Discover { since } => Ok(Value::Array(discovery::discover(&p, since, &[])?.0)),
         Operation::Conversation { thread, cursor } => {
             discovery::conversation(&p, &thread, cursor.as_deref())

@@ -16,7 +16,7 @@ export function createCardClickPreference(getStorage = () => preferenceStorage) 
 }
 
 export function taskClickActions(entry, preference) {
-  const linked = entry.kind === 'chat' && Boolean(entry.task.openUrl);
+  const linked = entry.kind === 'chat' && (entry.task.harness ?? 'codex') === 'codex' && Boolean(entry.task.openUrl);
   const primary = linked ? normalize(preference) : 'details';
   return { primary, alternate: linked ? primary === 'codex' ? 'details' : 'codex' : null };
 }

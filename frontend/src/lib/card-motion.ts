@@ -435,6 +435,7 @@ export function useTaskHighlights(
       } else if (
         before &&
         (before.status.attention !== entry.status.attention ||
+          before.task.sourceStatus !== entry.task.sourceStatus ||
           before.task.codexStatus !== entry.task.codexStatus) &&
         active.current.has(key)
       ) {

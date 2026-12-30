@@ -21,7 +21,11 @@ impl Watches {
     pub(super) fn update(&mut self, profiles: &[Value], engine: Weak<Engine>) {
         let paths: Vec<_> = profiles
             .iter()
-            .filter(|p| p["enabled"] == true && p["distro"].is_null())
+            .filter(|p| {
+                crate::harnesses::kind(p) == "codex"
+                    && p["enabled"] == true
+                    && p["distro"].is_null()
+            })
             .map(|p| PathBuf::from(text(&p["home"])))
             .filter(|path| path.is_absolute() && path.is_dir())
             .collect();

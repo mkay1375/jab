@@ -43,10 +43,19 @@ pub fn record_edit(task: &mut Value, metadata_only: bool) {
     task["revision"] = json!(next);
 }
 
+pub fn enabled_profile<'a>(profiles: &'a [Value], id: &Value) -> Result<&'a Value> {
+    profiles
+        .iter()
+        .find(|p| p["id"] == *id && p["enabled"] == true)
+        .context("Choose an enabled profile.")
+}
+
+// Privileged operations, Todo handoff, briefing and MCP are Codex-only.
 pub fn profile<'a>(profiles: &'a [Value], id: &Value) -> Result<&'a Value> {
     profiles
         .iter()
         .find(|p| p["id"] == *id && p["enabled"] == true)
+        .filter(|p| crate::harnesses::kind(p) == "codex")
         .context("Choose an enabled Codex instance.")
 }
 pub fn environment(profile: &Value) -> String {
@@ -85,6 +94,7 @@ pub struct Board {
     pub store: Store,
     pub(crate) tag_cache: std::cell::OnceCell<Vec<crate::tags::SnapshotTag>>,
     pub profiles: Vec<Value>,
+    pub(crate) monitors: crate::registry::Monitors,
     // In-flight work is process-local. Durable draft states are always safe
     // to show again after a crash or a failed final SQLite write.
     pub(crate) picked_folder: Option<drafts::PickedFolder>,
@@ -154,6 +164,7 @@ fn links(t: &mut Value, p: &Value) {
 fn activity_status(t: &Value) -> Value {
     json!([
         t["codexStatus"],
+        t["sourceStatus"],
         t["pullState"],
         t["later"] == true,
         t["columnId"],
@@ -189,6 +200,7 @@ impl Board {
             }
         }
         Ok(Self {
+            monitors: Default::default(),
             picked_folder: None,
             active_handoffs: HashMap::new(),
             store,
@@ -269,7 +281,8 @@ impl Board {
                 (self.task_column(t) != "resolved"
                     || crate::storage::visible_at(t).is_some_and(|at| at >= since as f64))
                     && self.settings.visible(t)
-                    && (t["instanceId"].is_null()
+                    && (crate::harnesses::kind(t) != "codex"
+                        || t["instanceId"].is_null()
                         || profile(&self.profiles, &t["instanceId"]).is_ok())
             })
             .collect())
@@ -331,8 +344,28 @@ impl Board {
             if t["note"].is_null() {
                 t["note"] = json!("");
             }
-            if let Ok(p) = profile(&self.profiles, &t["instanceId"]) {
-                links(t, p);
+            if crate::harnesses::kind(t) == "codex" {
+                if let Ok(p) = profile(&self.profiles, &t["instanceId"]) {
+                    links(t, p);
+                    t["harness"] = json!("codex");
+                    t["sourceStatus"] = json!(crate::registry::monitor::codex_status(t));
+                }
+            } else {
+                if !t["transcriptRevision"].is_u64() {
+                    t["transcriptRevision"] = json!(0);
+                }
+                if !enabled_profile(&self.profiles, &t["instanceId"]).is_ok_and(|p| {
+                    crate::harnesses::kind(p) == crate::harnesses::kind(t)
+                        && environment(p) == t["environmentId"]
+                }) {
+                    t["sourceStatus"] = json!("stale");
+                    t["attentionReason"] = Value::Null;
+                }
+            }
+            if self.unavailable_profiles.contains(text(&t["instanceId"]))
+                && t["sourceStatus"].is_string()
+            {
+                t["sourceStatus"] = json!("stale");
             }
             if !t["customTitle"].is_null() {
                 t["title"] = t["customTitle"].clone();
@@ -401,7 +434,7 @@ impl Board {
             columns: self.columns()?,
             moved_task_ids: None,
             column_layout: self.store.setting("column-layout")?,
-            instances: platform::public_profiles(&self.profiles),
+            instances: self.monitors.instances(&self.profiles),
             auto_resolve: self.settings.clone(),
             briefing: crate::briefing::settings(self)?,
             mcp: crate::mcp::snapshot(self)?,
