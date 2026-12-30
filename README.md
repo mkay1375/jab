@@ -7,7 +7,9 @@
 
 ## Your agent conversations on one board
 
-JAB brings existing Codex, Claude Code, OpenCode and Cursor conversations together across projects and profiles. Read messages, track pull requests and see which tasks need attention. You can also monitor [custom JSONL logs and trusted ACP agents](docs/custom-harnesses.md).
+JAB brings existing Codex, Claude Code\*, OpenCode\* and Cursor\* conversations together across projects and profiles. Read messages, track pull requests and see which tasks need attention. You can also monitor [custom JSONL\* logs and trusted ACP\* agents](docs/custom-harnesses.md).
+
+\* Support for these harnesses is experimental and limited to read-only monitoring.
 
 **[Download JAB](https://github.com/mkay1375/jab/releases/latest)** · [Website](https://mkay1375.github.io/jab/?utm_source=github&utm_medium=referral&utm_campaign=readme) · [Watch the demo](https://mkay1375.github.io/jab/?utm_source=github&utm_medium=referral&utm_campaign=readme#board) · [Getting started](#getting-started) · [Documentation](#documentation)
 
