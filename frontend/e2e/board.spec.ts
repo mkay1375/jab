@@ -698,14 +698,15 @@ test('respects reduced motion for Aurora and Bottom edge', async ({ page }) => {
   await expect.poll(animations).toBeGreaterThan(0);
 });
 
-test('settings keyboard navigation and validation reveal invalid fields across tabs', async ({
+test('settings sidebar navigation and validation reveal invalid fields across sections', async ({
   page,
 }) => {
   await openBoard(page);
   await page.locator('#settings').click();
   const save = page.getByRole('button', { name: 'Save settings' });
   await expect(save).toBeDisabled();
-  await page.locator('#tab-general').press('ArrowRight');
+  await expect(page.locator('#tab-updates')).toHaveCount(0);
+  await page.locator('#tab-general').press('ArrowDown');
   await expect(page.locator('#tab-auto')).toBeFocused();
   await page.locator('#your-rules summary').click();
   const delay = page.locator('#auto-resolve-delay');

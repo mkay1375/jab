@@ -102,7 +102,7 @@ On macOS and supported Windows instances, click a task card or task name in List
 
 Hover over a card or tab into it to reveal its action buttons and PR link. The drag handle, the sparkle on Codex-generated chats and the child thread badge stay visible. You can also cancel a countdown, review a request, view a question or retry a failed move without hovering. On Todos, **Queue prompt** and **Retry wake** stay visible. To keep the actions and PR link visible, turn off **Board settings → General → Show card actions on hover** and select **Save settings**. Buttons stay visible on touch screens. With reduced motion enabled, they appear immediately on hover.
 
-The General tab previews appearance changes immediately. Switch tabs to edit more settings before saving. Dots mark tabs with unsaved edits. Cancel restores the saved appearance.
+In **Board settings**, choose a section in the sidebar. In narrow windows, use the sidebar button beside the section title. **General** previews appearance changes immediately. Dots mark sections with unsaved edits. **Save settings** applies changes across sections, and **Cancel** restores the saved appearance. See [Updating JAB](setup.md#updating-jab) for manual checks and automatic updates.
 
 In **Codex instances**, toggle Sync directly or select the pencil to edit an instance. Expand **Optional connections** to set a desktop profile folder or App Server socket where available. You can undo removal of an existing custom instance before saving.
 
@@ -249,7 +249,7 @@ explicit overrides keep their own On or Off choice.
 
 Cards show **Rename task** and **Add/Edit note** icons beside the title. The footer contains activity, a linked PR, **Open details**, **Open Terminal**, **Open in Codex** when available, **Move to On Hold/Open**, and **Resolve**. These actions stay visible, and every action keeps its keyboard focus through background updates. The Clock check icon is also available in List and task details.
 
-![Auto-resolve rules and countdown preview](images/settings-rules.png)
+![Board settings with Auto-resolve selected and separate countdowns for your chats and generated chats](images/settings-rules.png)
 
 **Restore defaults** resets the three numeric limits. The two switches keep their current values.
 

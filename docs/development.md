@@ -20,7 +20,7 @@ The packaged executable embeds frontend/dist. Tauri uses the system WebView. The
 
 | Area | Location |
 | --- | --- |
-| Window, commands, tray and updates | src-tauri/src/main.rs |
+| Window, commands, tray and updates | src-tauri/src/main.rs and updates.rs |
 | Board state, mutation handling and timers | board.rs, engine.rs and lifecycle.rs |
 | SQLite schema, recovery and preferences | storage.rs |
 | Local Codex, transcript, rollout evidence and GitHub | discovery.rs and discovery/ |
