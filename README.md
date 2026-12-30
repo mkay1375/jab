@@ -11,7 +11,7 @@ Start a Codex chat for each task and soon you’re pinning active chats, archivi
 
 JAB turns your existing Codex chats into a live board across projects and profiles. See what’s running, what needs your input, and what’s done.
 
-**[Download JAB](https://github.com/mkay1375/jab/releases/latest)** · [Website](https://mkay1375.github.io/jab/) · [Watch the demo](https://mkay1375.github.io/jab/#board) · [Getting started](#getting-started) · [Documentation](#documentation)
+**[Download JAB](https://github.com/mkay1375/jab/releases/latest)** · [Website](https://mkay1375.github.io/jab/?utm_source=github&utm_medium=referral&utm_campaign=readme) · [Watch the demo](https://mkay1375.github.io/jab/?utm_source=github&utm_medium=referral&utm_campaign=readme#board) · [Getting started](#getting-started) · [Documentation](#documentation)
 
 https://github.com/user-attachments/assets/c60ee41b-3080-41ac-98b4-0e2535f19f23
 
