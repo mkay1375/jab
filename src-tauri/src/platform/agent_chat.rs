@@ -64,6 +64,20 @@ pub fn link(board: &Board, p: &Value, row: &Value) -> Value {
     }
 }
 
+// Both the clipboard and the launcher use the same validated native URL.
+// Claude resumes via CLI and has no corresponding URL.
+pub fn desktop_link(row: &Value) -> Option<(&'static str, String)> {
+    let session = row["nativeId"].as_str()?;
+    match kind(row) {
+        "cursor" => Some((
+            "Cursor",
+            format!("cursor://anysphere.cursor-deeplink/agent?id={session}"),
+        )),
+        "opencode" => Some(("OpenCode", format!("opencode://session/{session}"))),
+        _ => None,
+    }
+}
+
 pub enum Launch {
     Claude { home: PathBuf, session: String },
     Desktop { app: &'static str, url: String },
@@ -80,21 +94,16 @@ pub fn resolve(board: &Board, url: &str) -> Result<Option<Launch>> {
         link(board, p, &row) == url,
         "Chat unavailable for this profile."
     );
-    let session = row["nativeId"].as_str().context("Missing session ID.")?;
-    Ok(Some(match kind(p) {
-        "claude" => Launch::Claude {
-            home: PathBuf::from(p["home"].as_str().context("Missing Claude profile.")?),
-            session: session.into(),
-        },
-        "cursor" => Launch::Desktop {
-            app: "Cursor",
-            url: format!("cursor://anysphere.cursor-deeplink/agent?id={session}"),
-        },
-        "opencode" => Launch::Desktop {
-            app: "OpenCode",
-            url: format!("opencode://session/{session}"),
-        },
-        _ => bail!("Unsupported agent."),
+    if let Some((app, url)) = desktop_link(&row) {
+        return Ok(Some(Launch::Desktop { app, url }));
+    }
+    ensure!(kind(p) == "claude", "Unsupported agent.");
+    Ok(Some(Launch::Claude {
+        home: PathBuf::from(p["home"].as_str().context("Missing Claude profile.")?),
+        session: row["nativeId"]
+            .as_str()
+            .context("Missing session ID.")?
+            .into(),
     }))
 }
 

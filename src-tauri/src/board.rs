@@ -362,6 +362,11 @@ impl Board {
                     })
                 {
                     t["openUrl"] = platform::agent_chat::link(self, p, t);
+                    if t["openUrl"].is_string() {
+                        if let Some((_, url)) = platform::agent_chat::desktop_link(t) {
+                            t["chatLink"] = json!(url);
+                        }
+                    }
                 } else {
                     t["openUrl"] = Value::Null;
                     t["sourceStatus"] = json!("stale");

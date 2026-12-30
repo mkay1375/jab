@@ -144,7 +144,7 @@ In **Board settings**, choose a section in the sidebar. In narrow windows, use t
 
 In **Agents**, use **Add agent → Codex → Add Codex instance manually** to enter a custom home. Select the pencil to edit an instance. Expand **Optional connections** to set a desktop profile folder or App Server socket where available. You can undo removal of an existing custom instance before saving.
 
-In **Task details**, choose **Copy Codex link** on either tab to copy the chat’s `codex://threads/…` link. The link contains no profile information. Use **Open in Codex** when you need JAB to select the correct profile. If clipboard access is blocked, copy the selected text manually and choose **Done**. Tasks without a valid chat link omit the copy action.
+In **Task details**, choose **Copy Codex link**, **Copy OpenCode link** or **Copy Cursor link** on either tab. The link contains the session ID without JAB profile information. Use **Open in Codex** when you need JAB to select the correct profile. Claude Code uses a resume command and has no copy action. If clipboard access is blocked, copy the selected text manually and choose **Done**. Tasks without a valid chat link omit the copy action.
 
 Choose a project from the header or the expanded sidebar. Select **All projects** in either place to clear the project selection. The sidebar hides its project list when collapsed. The sidebar count includes tasks across projects that match your other board filters.
 
