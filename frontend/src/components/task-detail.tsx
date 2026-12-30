@@ -1,3 +1,4 @@
+import { chatTarget } from '../../../public/card-click.js';
 import {
   isCodex,
   environmentName,
@@ -724,7 +725,7 @@ function TaskDetailContent({
             {taskIsDone(task) ? 'Move to Open' : 'Mark resolved'}
           </button>
         </>
-        {isCodex(task) && task.openUrl && (
+        {chatTarget(task) && (
           <CodexLink
             className="btn primary"
             id="detail-open-codex"
@@ -732,8 +733,8 @@ function TaskDetailContent({
             notify={actions.notify}
             disabled={Boolean(pending)}
           >
-            Open in Codex
-            <Icon name="chatgpt" />
+            Open in {harnessNames[task.harness ?? 'codex']}
+            <Icon name={isCodex(task) ? 'chatgpt' : 'open'} />
           </CodexLink>
         )}
       </footer>

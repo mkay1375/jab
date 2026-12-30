@@ -20,6 +20,7 @@ impl std::fmt::Display for MissingTodoThread {
 
 impl std::error::Error for MissingTodoThread {}
 
+pub(crate) mod agent_chat;
 pub(crate) mod executable;
 mod helper;
 pub use executable::executable;

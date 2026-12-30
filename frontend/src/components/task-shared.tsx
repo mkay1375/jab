@@ -205,7 +205,7 @@ export function CodexLink({
           notify(
             failure instanceof Error
               ? failure.message
-              : 'Could not open Codex.',
+              : 'Could not open this chat.',
           );
         } finally {
           codexPending.delete(url);

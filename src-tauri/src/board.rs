@@ -354,10 +354,16 @@ impl Board {
                 if !t["transcriptRevision"].is_u64() {
                     t["transcriptRevision"] = json!(0);
                 }
-                if !enabled_profile(&self.profiles, &t["instanceId"]).is_ok_and(|p| {
-                    crate::harnesses::kind(p) == crate::harnesses::kind(t)
-                        && environment(p) == t["environmentId"]
-                }) {
+                if let Some(p) = enabled_profile(&self.profiles, &t["instanceId"])
+                    .ok()
+                    .filter(|p| {
+                        crate::harnesses::kind(p) == crate::harnesses::kind(t)
+                            && environment(p) == t["environmentId"]
+                    })
+                {
+                    t["openUrl"] = platform::agent_chat::link(self, p, t);
+                } else {
+                    t["openUrl"] = Value::Null;
                     t["sourceStatus"] = json!("stale");
                     t["attentionReason"] = Value::Null;
                 }

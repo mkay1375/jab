@@ -66,7 +66,9 @@ fn report(p: &Value, caps: &Capabilities, empty: bool, warning: Option<&str>) ->
     if let Some(found) = installation(p) {
         health["installation"] = json!(found);
     }
-    json!({"health":health,"capabilities":caps})
+    let mut capabilities = caps.clone();
+    capabilities.open |= platform::agent_chat::supported(p) && caps.history;
+    json!({"health":health,"capabilities":capabilities})
 }
 
 pub(crate) fn failure(p: &Value, error: &anyhow::Error) -> Value {
@@ -295,7 +297,7 @@ pub(crate) fn conversation(
         .collect();
     Ok(
         json!({"title":row["customTitle"].as_str().or(row["title"].as_str()),"project":row["project"],
-        "instance":p["name"],"messages":page,"nextCursor":(start>0).then(||start.to_string()),"openUrl":null}),
+        "instance":p["name"],"messages":page,"nextCursor":(start>0).then(||start.to_string()),"harness":kind(p),"openUrl":platform::agent_chat::link(b,p,row)}),
     )
 }
 

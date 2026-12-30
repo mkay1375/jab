@@ -129,7 +129,14 @@ JAB connects two loaded tasks when Codex records a successful `create_thread` re
 
 ## Opening chats and projects
 
-On macOS and supported Windows instances, click a task card or task name in List to open its linked chat in Codex. This is the default. In **Board settings**, choose **Open details** under **General → Card and list clicks** to open task details instead. The card footer and list-row shortcut show only the other action: **Open details** when card clicks open Codex, or **Open in Codex** when card clicks open details. Tasks without a linked chat always open details and omit this shortcut. The choice is saved on this board and survives reloads; **Cancel** leaves the saved choice unchanged. Review requests, notes, renaming, Terminal, and PR controls keep their own actions.
+Click a card or a task name in List to open its linked chat in the original agent. To open the drawer first, choose **Open details** under **Board settings → General → Card and list clicks**. The card footer and list shortcut offer the other action. Choose **Open in agent** to restore the default. Tasks without a link always open details. The preference is saved on this board.
+
+- **Codex** opens chats on macOS and supported Windows profiles.
+- **Claude Code** uses [Claude Desktop resume](https://code.claude.com/docs/en/desktop#coming-from-the-cli) with the selected configuration directory. Install the Claude CLI and Desktop and use a Claude subscription. Close the session in the terminal first.
+- **OpenCode** asks [OpenCode Desktop](https://github.com/anomalyco/opencode/blob/v2.7.0/packages/desktop/apps/desktop/src/workspace/system/deep_links/mod.rs) to find the session on its connected servers. The history reader still requires the [supported database layout](harness-readers.md).
+- **Cursor** uses the [Agents Window link](https://forum.cursor.com/t/open-an-existing-desktop-chat-from-the-command-line-by-id/181284) for transcripts with a UUID. Metadata-only entries open details. Cursor may not recognize CLI chats.
+
+Desktop links require an enabled local profile. OpenCode and Cursor use the app’s current account. JAB cannot switch profiles in those apps or verify which chat they display. If a chat does not open, use **Open details** to read the saved conversation and check its session ID.
 
 Hover over a card or tab into it to reveal its action buttons and PR link. The drag handle, the sparkle on Codex-generated chats and the child thread badge stay visible. You can also cancel a countdown, review a request, view a question or retry a failed move without hovering. On Todos, **Queue prompt** and **Retry wake** stay visible. To keep the actions and PR link visible, turn off **Board settings → General → Show card actions on hover** and select **Save settings**. Buttons stay visible on touch screens. With reduced motion enabled, they appear immediately on hover.
 

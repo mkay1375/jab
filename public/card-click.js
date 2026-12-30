@@ -15,8 +15,16 @@ export function createCardClickPreference(getStorage = () => preferenceStorage) 
   };
 }
 
+export function chatTarget(task) {
+  if (!task?.openUrl) return null;
+  if ((task.harness ?? 'codex') === 'codex') return task.openUrl;
+  return ['claude', 'opencode', 'cursor'].includes(task.harness) && task.openUrl === 'jab-agent:' + task.id
+    ? task.openUrl : null;
+}
+
+// Keep the persisted "codex" preference as the native chat action.
 export function taskClickActions(entry, preference) {
-  const linked = entry.kind === 'chat' && (entry.task.harness ?? 'codex') === 'codex' && Boolean(entry.task.openUrl);
+  const linked = entry.kind === 'chat' && Boolean(chatTarget(entry.task));
   const primary = linked ? normalize(preference) : 'details';
   return { primary, alternate: linked ? primary === 'codex' ? 'details' : 'codex' : null };
 }

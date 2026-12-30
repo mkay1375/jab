@@ -143,8 +143,8 @@ export function GeneralPanel({
                 disabled={saving}
                 onChange={() => setClick(value)}
               />
-              <Icon name={value === 'details' ? 'details' : 'chatgpt'} />
-              {value === 'details' ? 'Open details' : 'Open in Codex'}
+              <Icon name={value === 'details' ? 'details' : 'open'} />
+              {value === 'details' ? 'Open details' : 'Open in agent'}
             </label>
           ))}
         </div>

@@ -216,6 +216,7 @@ export interface ChatMessage {
 }
 
 export interface ChatData {
+  harness?: Harness;
   title: string;
   project?: string;
   instance?: string;

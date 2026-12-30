@@ -467,3 +467,63 @@ fn harnesses_identical_regrant_rejects_an_in_flight_continuation() -> Result<()>
     );
     Ok(())
 }
+
+#[test]
+fn harnesses_agent_chat_links_resolve_only_current_local_sessions() -> Result<()> {
+    use platform::agent_chat::{link, resolve, Launch};
+    let db = tempfile::tempdir()?;
+    let e = fixture(db.path())?;
+    let mut b = e.lock();
+    let uuid = "00000000-0000-4000-a000-000000000001";
+    for (kind, session) in [
+        ("claude", uuid),
+        ("cursor", uuid),
+        ("opencode", "ses_ABC123"),
+    ] {
+        let p = json!({"id":kind,"enabled":true,"home":db.path(),"harness":kind});
+        b.profiles.push(p.clone());
+        let id = Uuid::new_v4().to_string();
+        let mut row = json!({"id":id,"instanceId":kind,"environmentId":"local","harness":kind,"threadId":session,"nativeId":session});
+        b.store.put(&row)?;
+        let url = format!("jab-agent:{id}");
+        assert_eq!(link(&b, &p, &row), url);
+        match resolve(&b, &url)?.unwrap() {
+            Launch::Claude { home, session } => {
+                assert_eq!(kind, "claude");
+                assert_eq!(home, db.path());
+                assert_eq!(session, uuid);
+            }
+            Launch::Desktop { url, app } if kind == "cursor" => {
+                assert_eq!(app, "Cursor");
+                assert_eq!(
+                    url,
+                    format!("cursor://anysphere.cursor-deeplink/agent?id={uuid}")
+                );
+            }
+            Launch::Desktop { url, app } => {
+                assert_eq!(app, "OpenCode");
+                assert_eq!(url, "opencode://session/ses_ABC123");
+            }
+        }
+        assert!(resolve(&b, &format!("{url}?override")).is_err());
+        b.unavailable_profiles.insert(kind.into());
+        assert!(resolve(&b, &url).is_err());
+        b.unavailable_profiles.remove(kind);
+        row["sourceStatus"] = json!("stale");
+        assert!(link(&b, &p, &row).is_null());
+        row["sourceStatus"] = json!("unknown");
+        row["sourceMetadata"] = json!({"metadataOnly":true});
+        assert!(link(&b, &p, &row).is_null());
+        row["sourceMetadata"] = Value::Null;
+        row["environmentId"] = json!("wsl:demo");
+        assert!(link(&b, &p, &row).is_null());
+        row["environmentId"] = json!("local");
+        row["nativeId"] = json!("ses_a?prompt=send");
+        assert!(link(&b, &p, &row).is_null());
+        b.profiles.last_mut().unwrap()["enabled"] = json!(false);
+        assert!(resolve(&b, &url).is_err());
+        b.profiles.pop();
+        assert!(resolve(&b, &url).is_err());
+    }
+    Ok(())
+}
