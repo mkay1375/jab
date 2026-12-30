@@ -28,11 +28,21 @@ const statuses = {
   done: ['Turn completed', 'CheckCheck', 'green'],
   merged: ['PR merged', 'GitMerge', 'green'],
   closed: ['Marked resolved', 'Check', 'green'],
+  read: ['Completed', 'CheckCheck', 'green'],
   hold: ['On hold', 'CirclePause', 'lilac'],
 };
+const agents = {
+  codex: 'Codex',
+  claude: 'Claude Code',
+  opencode: 'OpenCode',
+  cursor: 'Cursor',
+};
+const emblem = (id) =>
+  '<svg class="source-mark source-' + id + '" aria-hidden="true"><use href="#i-' + id + '"/></svg>';
 const originals = [
-  { project: 1, title: 'Fix checkout retries', state: 'run', time: 'Just now' },
+  { agent: 'codex', project: 1, title: 'Fix checkout retries', state: 'run', time: 'Just now' },
   {
+    agent: 'codex',
     project: 2,
     title: 'Add payment webhooks',
     state: 'approve',
@@ -40,11 +50,17 @@ const originals = [
     answer:
       'The webhook handler is ready. Can I run the integration tests against the local test database?',
   },
-  { project: 3, title: 'Speed up product search', state: 'pr', time: '11m' },
-  { project: 4, title: 'Polish empty states', state: 'done', time: '18m' },
-  { project: 1, title: 'Simplify the cart drawer', state: 'hold', time: '35m' },
-  { project: 3, title: 'Cache product images', state: 'merged', time: '21m' },
-  { project: 4, title: 'Update the activity feed', state: 'closed', time: '41m' },
+  { agent: 'claude', project: 3, title: 'Speed up product search', state: 'done', time: '11m' },
+  { agent: 'cursor', project: 4, title: 'Polish empty states', state: 'hold', time: '18m' },
+  { agent: 'opencode', project: 1, title: 'Add email receipts', state: 'read', time: '35m' },
+  { agent: 'codex', project: 3, title: 'Cache product images', state: 'merged', time: '21m' },
+  {
+    agent: 'opencode',
+    project: 4,
+    title: 'Update the activity feed',
+    state: 'closed',
+    time: '41m',
+  },
 ];
 const tone = (key) => 'var(--' + key + ')';
 const projectLabel = (t) =>
@@ -64,10 +80,12 @@ function makeCard(t) {
     t.state +
     '">' +
     '<span class="meta">' +
+    '<span class="by-agent">' +
+    emblem(t.agent) +
+    agents[t.agent] +
+    '</span>' +
     projectLabel(t) +
-    '<span class="stamp"></span><span class="grip">' +
-    icon('GripVertical') +
-    '</span></span>' +
+    '<span class="stamp"></span></span>' +
     '<span class="card-title">' +
     t.title +
     '</span><span class="status">' +
@@ -82,8 +100,8 @@ function makeCard(t) {
 const demo = $('#board');
 const columns = $('.board-columns', demo);
 const groups = [
-  [{ ...originals[1], state: 'run' }, originals[2]],
-  [originals[3], originals[4]],
+  [{ ...originals[2], state: 'read' }, originals[4]],
+  [originals[3], { ...originals[1], state: 'hold' }],
   [originals[5], originals[6]],
 ];
 columns.innerHTML = states
@@ -350,7 +368,13 @@ const platforms = [
   ],
 ];
 const platform = navigator.userAgentData?.platform || navigator.platform;
-const index = /mac/i.test(platform) ? 0 : /win/i.test(platform) ? 1 : /linux/i.test(platform) ? 2 : 0;
+const index = /mac/i.test(platform)
+  ? 0
+  : /win/i.test(platform)
+    ? 1
+    : /linux/i.test(platform)
+      ? 2
+      : 0;
 const mobile =
   /iPhone|iPad|Android/i.test(navigator.userAgent) || (index === 0 && navigator.maxTouchPoints > 1);
 $('#heroDownload').innerHTML =
@@ -410,18 +434,61 @@ function choose(i, focus) {
   if (focus) $('[data-os="' + i + '"]', focus).focus({ preventScroll: true });
 }
 choose(index);
+const examples = {
+  codex: [0, 'I added a retry guard. Can I run the checkout tests?'],
+  claude: [2, 'I cached the three repeated queries and added a test for cache expiry.'],
+  opencode: [4, 'I added a receipt email and tested it with a sample order.'],
+  cursor: [3, 'I added a first-run message and a link to create a project.'],
+};
+function agentPreview(dest) {
+  dest.innerHTML =
+    '<div class="agent-picker"><div class="picker-options" role="group" aria-label="Preview conversations by agent">' +
+    Object.entries(agents)
+      .map(
+        ([id, name]) =>
+          '<button type="button" data-agent="' + id + '">' + emblem(id) + name + '</button>',
+      )
+      .join('') +
+    '</div><div class="example-chat" aria-live="polite"></div></div>';
+  const buttons = $$('[data-agent]', dest);
+  function show(id) {
+    for (const button of buttons)
+      button.setAttribute('aria-pressed', String(button.dataset.agent === id));
+    const [n, excerpt] = examples[id];
+    const task = originals[n];
+    $('.example-chat', dest).innerHTML =
+      '<div class="meta">' +
+      projectLabel(task) +
+      '<span>' +
+      (id === 'codex' ? 'Codex' : 'Experimental · Read-only') +
+      '</span></div><strong>' +
+      task.title +
+      '</strong><p>' +
+      excerpt +
+      '</p>';
+  }
+  buttons.forEach((button) => button.addEventListener('click', () => show(button.dataset.agent)));
+  show('claude');
+}
 function story(i) {
   clearTimeout(storyTimer);
-  $$('.steps button').forEach((b) => b.setAttribute('aria-expanded', String(+b.dataset.step === i)));
+  $$('.steps button').forEach((b) =>
+    b.setAttribute('aria-expanded', String(+b.dataset.step === i)),
+  );
   const dest = $('.story-layer');
+  dest.setAttribute('aria-hidden', String(i !== 3));
+  $('#replay').hidden = i === 3;
+  if (i === 3) agentPreview(dest);
   if (i === 0)
     dest.innerHTML =
       '<div class="sample-stack"><div class="mock-threads"><b>' +
       icon('MessagesSquare') +
-      'Codex chats</b>' +
-      [0, 1, 5].map((n) => '<span>' + icon('MessageSquare') + originals[n].title + '</span>').join('') +
+      'Agent conversations</b>' +
+      [0, 2, 3]
+        .map((n) => '<span>' + emblem(originals[n].agent) + originals[n].title + '</span>')
+        .join('') +
       '</div><div class="sample-cards">' +
-      [0, 1, 5].map((n) => makeCard(originals[n])).join('') +
+      [0, 2, 3].map((n) => makeCard(originals[n])).join('') +
       '</div></div>';
   if (i === 1)
     dest.innerHTML =
@@ -436,7 +503,7 @@ function story(i) {
     dest.innerHTML =
       '<div class="sample"><div class="mini-head">' +
       icon('Folder') +
-      ' Catalog API · #48</div><strong>Speed up product search</strong><p class="merged">' +
+      ' Storefront · Codex · #48</div><strong>Fix checkout retries</strong><p class="merged">' +
       icon('GitMerge') +
       ' PR merged</p><div class="progress"></div><div class="mini-head" style="margin:5px 0 0">Resolving in 3s</div></div>';
     let remaining = 3;
@@ -447,7 +514,9 @@ function story(i) {
       } else {
         $('.progress').remove();
         $('.sample .mini-head:last-child').outerHTML =
-          '<div class="mini-tag" style="--tone:var(--green)">' + icon('CircleCheck') + 'Resolved</div>';
+          '<div class="mini-tag" style="--tone:var(--green)">' +
+          icon('CircleCheck') +
+          'Resolved</div>';
       }
     };
     storyTimer = setTimeout(countdown, 1000);
@@ -539,4 +608,13 @@ document.addEventListener('keydown', (e) => {
       (active || mobileNav).focus();
     }
   }
+});
+
+const support = $('#agent-support');
+function revealSupport() {
+  support.open = true;
+}
+if (location.hash === '#agent-support') revealSupport();
+window.addEventListener('hashchange', () => {
+  if (location.hash === '#agent-support') revealSupport();
 });

@@ -3,39 +3,42 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>JAB — A live task board for Codex chats</title>
+    <title>JAB — Multiple coding agents. One live board.</title>
     <meta
       name="description"
-      content="Turn Codex chats into a live task board. See what’s running, catch approval requests and track pull requests through merge on macOS, Windows and Linux."
+      content="See which coding tasks need attention across projects and profiles. Codex is supported. Claude Code, OpenCode and Cursor are experimental and read-only."
     />
     <link rel="canonical" href="https://mkay1375.github.io/jab/" />
     <meta name="referrer" content="strict-origin-when-cross-origin" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="JAB — Just a Board" />
-    <meta property="og:title" content="JAB — A live task board for Codex chats" />
+    <meta property="og:title" content="JAB — Multiple coding agents. One live board." />
     <meta
       property="og:description"
-      content="Turn Codex chats into a live task board. See what’s running, catch approval requests and track pull requests through merge on macOS, Windows and Linux."
+      content="See which coding tasks need attention across projects and profiles. Codex is supported. Claude Code, OpenCode and Cursor are experimental and read-only."
     />
     <meta property="og:url" content="https://mkay1375.github.io/jab/" />
-    <meta property="og:image" content="https://mkay1375.github.io/jab/assets/social.jpg" />
+    <meta property="og:image" content="https://mkay1375.github.io/jab/assets/social.jpg?v=multi1" />
     <meta property="og:image:type" content="image/jpeg" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="JAB — Your Codex chats. One live board. A checkout task is waiting for approval."
+      content="JAB — Multiple coding agents. One live board. Codex, Claude Code, OpenCode and Cursor tasks grouped together."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="JAB — A live task board for Codex chats" />
+    <meta name="twitter:title" content="JAB — Multiple coding agents. One live board." />
     <meta
       name="twitter:description"
-      content="Turn Codex chats into a live task board. See what’s running, catch approval requests and track pull requests through merge on macOS, Windows and Linux."
+      content="See which coding tasks need attention across projects and profiles. Codex is supported. Claude Code, OpenCode and Cursor are experimental and read-only."
     />
-    <meta name="twitter:image" content="https://mkay1375.github.io/jab/assets/social.jpg" />
+    <meta
+      name="twitter:image"
+      content="https://mkay1375.github.io/jab/assets/social.jpg?v=multi1"
+    />
     <meta
       name="twitter:image:alt"
-      content="JAB — Your Codex chats. One live board. A checkout task is waiting for approval."
+      content="JAB — Multiple coding agents. One live board. Codex, Claude Code, OpenCode and Cursor tasks grouped together."
     />
     <script type="application/ld+json">
       {
@@ -44,8 +47,8 @@
         "name": "JAB",
         "alternateName": "Just a Board",
         "url": "https://mkay1375.github.io/jab/",
-        "description": "Turn Codex chats into a live task board. See what’s running, catch approval requests and track pull requests through merge on macOS, Windows and Linux.",
-        "image": "https://mkay1375.github.io/jab/assets/social.jpg",
+        "description": "See which coding tasks need attention across projects and profiles. Codex is supported. Claude Code, OpenCode and Cursor are experimental and read-only.",
+        "image": "https://mkay1375.github.io/jab/assets/social.jpg?v=multi1",
         "applicationCategory": "DeveloperApplication",
         "operatingSystem": "macOS, Windows, Linux",
         "downloadUrl": "https://mkay1375.github.io/jab/#download",
@@ -73,8 +76,8 @@
       applyTheme();
       systemTheme.addEventListener('change', applyTheme);
     </script>
-    <link rel="stylesheet" href="site.css?v=3" />
-    <script defer src="site.js"></script>
+    <link rel="stylesheet" href="site.css?v=6" />
+    <script defer src="site.js?v=6"></script>
     <script defer src="analytics.js?v=4" data-site-tag="8031f2b5ad3e42f2a4c3be7b756651dd"></script>
     <noscript
       ><style>
@@ -128,7 +131,9 @@
           <path d="m6.34 17.66-1.41 1.41" />
           <path d="m19.07 4.93-1.41 1.41" />
         </symbol>
-        <symbol id="i-Moon" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" /></symbol>
+        <symbol id="i-Moon" viewBox="0 0 24 24">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+        </symbol>
         <symbol id="i-ChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6" /></symbol>
         <symbol id="i-Download" viewBox="0 0 24 24">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -310,6 +315,28 @@
         <symbol id="i-Square" viewBox="0 0 24 24">
           <rect width="18" height="18" x="3" y="3" rx="2" />
         </symbol>
+        <symbol id="i-codex" viewBox="0 0 24 24">
+          <path
+            fill="currentColor"
+            stroke="none"
+            d="M22.2819 9.8211a5.9847 5.9847 0 0 0-.5157-4.9108 6.0462 6.0462 0 0 0-6.5098-2.9A6.0651 6.0651 0 0 0 4.9807 4.1818a5.9847 5.9847 0 0 0-3.9977 2.9 6.0462 6.0462 0 0 0 .7427 7.0966 5.98 5.98 0 0 0 .511 4.9107 6.051 6.051 0 0 0 6.5146 2.9001A5.9847 5.9847 0 0 0 13.2599 24a6.0557 6.0557 0 0 0 5.7718-4.2058 5.9894 5.9894 0 0 0 3.9977-2.9001 6.0557 6.0557 0 0 0-.7475-7.0729zm-9.022 12.6081a4.4755 4.4755 0 0 1-2.8764-1.0408l.1419-.0804 4.7783-2.7582a.7948.7948 0 0 0 .3927-.6813v-6.7369l2.02 1.1686a.071.071 0 0 1 .038.052v5.5826a4.504 4.504 0 0 1-4.4945 4.4944zm-9.6607-4.1254a4.4708 4.4708 0 0 1-.5346-3.0137l.142.0852 4.783 2.7582a.7712.7712 0 0 0 .7806 0l5.8428-3.3685v2.3324a.0804.0804 0 0 1-.0332.0615L9.74 19.9502a4.4992 4.4992 0 0 1-6.1408-1.6464zM2.3408 7.8956a4.485 4.485 0 0 1 2.3655-1.9728V11.6a.7664.7664 0 0 0 .3879.6765l5.8144 3.3543-2.0201 1.1685a.0757.0757 0 0 1-.071 0l-4.8303-2.7865A4.504 4.504 0 0 1 2.3408 7.872zm16.5963 3.8558L13.1038 8.364 15.1192 7.2a.0757.0757 0 0 1 .071 0l4.8303 2.7913a4.4944 4.4944 0 0 1-.6765 8.1042v-5.6772a.79.79 0 0 0-.407-.667zm2.0107-3.0231l-.142-.0852-4.7735-2.7818a.7759.7759 0 0 0-.7854 0L9.409 9.2297V6.8974a.0662.0662 0 0 1 .0284-.0615l4.8303-2.7866a4.4992 4.4992 0 0 1 6.6802 4.66zM8.3065 12.863l-2.02-1.1638a.0804.0804 0 0 1-.038-.0567V6.0742a4.4992 4.4992 0 0 1 7.3757-3.4537l-.142.0805L8.704 5.459a.7948.7948 0 0 0-.3927.6813zm1.0976-2.3654l2.602-1.4998 2.6069 1.4998v2.9994l-2.5974 1.4997-2.6067-1.4997Z"
+          />
+        </symbol>
+        <symbol id="i-claude" viewBox="0 0 32 32" fill="currentColor">
+          <path
+            d="M14 2l3-.7 1 11 6-10 2.5 2-6 10 10-5 .9 3.4-11 3.6 10.1 2.8-1 3.2-10.2-3.6 7.4 8-3.1 2.2-6-9.2.7 11-3.6.1.3-10.7-5.2 9.3-3-1.6 6.4-9.1-10 5.3L1.6 21l10.3-4.1L.6 16l.4-3.6 11.6 2.3-9.4-7.1 2.4-2.5 8.3 8-4.3-11 3.1-.9 3.2 11Z"
+          />
+        </symbol>
+        <symbol id="i-opencode" viewBox="0 0 24 24" fill="currentColor">
+          <path fill-rule="evenodd" d="M2 2h20v20H2zm5 5v10h10V7Z" />
+          <path opacity=".5" d="M7 10h10v7H7z" />
+        </symbol>
+        <symbol id="i-cursor" viewBox="0 0 24 24" fill="currentColor">
+          <path d="M12 .7 22 6.5 12 12 2 6.5Z" opacity=".55" />
+          <path d="M2 6.5 12 12v11.2L2 17.5z" opacity=".8" />
+          <path d="M22 6.5v11L12 23.2V12z" />
+          <path fill="var(--surface)" d="M5 8h13l-6 10.6V12Z" />
+        </symbol>
       </defs>
     </svg>
     <a class="skip" href="#main">Skip to content</a>
@@ -373,16 +400,36 @@
               data-icon="ChevronRight"
             ></i
           ></a>
-          <h1 id="headline">Your Codex chats.<br /><span>One live board.</span></h1>
+          <h1 id="headline">Multiple coding agents.<br /><span>One live board.</span></h1>
           <p>
-            See what’s running, what needs your input, and what’s done <br />across all your projects and
-            profiles.
+            See what’s running, what needs your attention, and what’s done <br />across all your
+            agents, projects, and profiles.
           </p>
+          <div class="agent-lineup">
+            <ul aria-label="Supported coding agents">
+              <li class="source-codex">
+                <svg class="source-mark" aria-hidden="true"><use href="#i-codex" /></svg>
+                <span>Codex<small>Supported</small></span>
+              </li>
+              <li class="source-claude">
+                <svg class="source-mark" aria-hidden="true"><use href="#i-claude" /></svg>
+                <span>Claude Code<small>Experimental</small></span>
+              </li>
+              <li class="source-opencode">
+                <svg class="source-mark" aria-hidden="true"><use href="#i-opencode" /></svg>
+                <span>OpenCode<small>Experimental</small></span>
+              </li>
+              <li class="source-cursor">
+                <svg class="source-mark" aria-hidden="true"><use href="#i-cursor" /></svg>
+                <span>Cursor<small>Experimental</small></span>
+              </li>
+            </ul>
+          </div>
           <div class="actions">
             <a id="heroDownload" href="#download" class="btn primary" data-download
               ><i data-icon="Download"></i>Download JAB</a
             >
-            <a class="btn secondary" href="assets/intro.mp4" data-watch
+            <a class="btn secondary" href="assets/intro.mp4?v=multi2" data-watch
               ><i data-icon="Play"></i> Watch intro <span>0:35</span></a
             >
           </div>
@@ -391,12 +438,12 @@
         <section
           class="preview"
           id="board"
-          aria-label="Animated example of Codex and JAB working together"
+          aria-label="A Codex task on a shared board with Claude Code, OpenCode and Cursor"
         >
           <p class="sr">
-            In this example, a developer asks Codex to fix checkout retries and open a pull request. JAB
-            adds a task to Open, flags a request for approval, and moves the task to Resolved after the
-            pull request merges.
+            Alongside chats from Claude Code, Cursor and OpenCode, a developer asks Codex to fix
+            checkout retries and open a pull request. JAB adds a task to Open, flags a request for
+            approval, and moves the task to Resolved after the pull request merges.
           </p>
           <div class="duet" aria-hidden="true">
             <div class="frame">
@@ -406,12 +453,14 @@
                   <div class="bar-brand">
                     <span class="code-mark"><i data-icon="Terminal"></i></span>Codex
                   </div>
-                  <div class="tools"><i data-icon="SquarePen"></i><i data-icon="PanelRight"></i></div>
+                  <div class="tools">
+                    <i data-icon="SquarePen"></i><i data-icon="PanelRight"></i>
+                  </div>
                 </div>
                 <div class="conversation">
                   <div class="context">
-                    <i data-icon="FolderOpen"></i>Storefront<i data-icon="ChevronDown"></i><span></span
-                    ><i data-icon="GitBranch"></i>main
+                    <i data-icon="FolderOpen"></i>Storefront<i data-icon="ChevronDown"></i
+                    ><span></span><i data-icon="GitBranch"></i>main
                   </div>
                   <div class="thread">
                     <div class="bubble">Fix checkout retries and open a PR</div>
@@ -440,12 +489,14 @@
                       <i data-icon="Plus"></i><i data-icon="ShieldCheck"></i
                       ><span>GPT-5.4<i data-icon="ChevronDown"></i></span
                       ><span>High<i data-icon="ChevronDown"></i></span><i data-icon="Mic"></i
-                      ><span class="send"><i data-icon="ArrowUp"></i><i data-icon="Square"></i></span>
+                      ><span class="send"
+                        ><i data-icon="ArrowUp"></i><i data-icon="Square"></i
+                      ></span>
                     </div>
                   </div>
                   <div class="workspace-line">
-                    <i data-icon="Laptop"></i>Local<i data-icon="ChevronDown"></i><span>·</span>Default
-                    permissions
+                    <i data-icon="Laptop"></i>Local<i data-icon="ChevronDown"></i
+                    ><span>·</span>Default permissions
                   </div>
                   <svg class="arrow-cursor" width="22" height="25" viewBox="0 0 22 25">
                     <path
@@ -491,27 +542,34 @@
     <section class="section workflow" id="features">
       <div class="flow-copy">
         <h2>From chat to merge.</h2>
-        <p>Start work in Codex as usual. JAB follows along.</p>
+        <p>Follow work across agents. See a Codex task through to merge.</p>
         <div class="steps">
           <button data-step="0" aria-expanded="true">
             <span><i data-icon="MessagesSquare"></i> Bring your chats together</span>
             <span class="step-copy"
-              >JAB finds local Codex chats and groups them by project. Search across profiles or put a
-              task on hold until you’re ready.</span
+              >See conversations from connected agents side by side, grouped by project. Each card
+              shows where the chat started.</span
+            >
+          </button>
+          <button data-step="3" aria-expanded="false">
+            <span><i data-icon="CircleDot"></i> Filter by agent</span>
+            <span class="step-copy"
+              >Pick an agent in the demo to preview a conversation. In JAB, use Filters → Harness to
+              narrow the board, then choose a profile.</span
             >
           </button>
           <button data-step="1" aria-expanded="false">
             <span><i data-icon="Bell"></i> Know when to jump in</span>
             <span class="step-copy"
-              >Spot an approval request as it happens. Read the thread on the board, then reply in Codex.
+              >See when Codex needs approval. Read the thread on the board, then reply in Codex.
               Turn on desktop alerts when you want them.</span
             >
           </button>
           <button data-step="2" aria-expanded="false">
             <span><i data-icon="GitMerge"></i> Let merged work resolve itself</span>
             <span class="step-copy"
-              >Link a GitHub pull request. When it merges or closes, JAB can move the task to Resolved
-              after a countdown you control.</span
+              >Link a Codex task to a GitHub pull request. When it merges or closes, JAB can move
+              the task to Resolved after a countdown you control.</span
             >
           </button>
         </div>
@@ -545,25 +603,50 @@
     <section class="section questions" id="faq">
       <h2>Frequently asked <span>questions.</span></h2>
       <div class="answers">
+        <details id="agent-support">
+          <summary>Which coding agents can I connect?</summary>
+          <p>
+            JAB supports Codex. Claude Code, OpenCode and Cursor are experimental and read-only. You
+            can also connect
+            <a
+              href="https://github.com/mkay1375/jab/blob/main/docs/custom-harnesses.md"
+              target="_blank"
+              rel="noopener"
+              >custom JSONL logs and trusted ACP agents</a
+            >
+            for experimental read-only monitoring. JAB shows the history and status each source
+            provides. Unknown or stale status doesn’t mean the work is done.
+          </p>
+        </details>
+        <details>
+          <summary>How do I add an agent?</summary>
+          <p>
+            Open <strong>Board settings → Agents → Add agent</strong>. Select a profile, preview its
+            conversations, then choose <strong>Add profile</strong> and
+            <strong>Save settings</strong>. Use <strong>Filters → Harness</strong> to see one
+            agent’s tasks.
+          </p>
+        </details>
         <details>
           <summary>Do I have to create tasks by hand?</summary>
           <p>
-            No. Open Codex once and launch JAB. Your local chats show up as task cards. You can also save
-            a prompt as a Todo for later.
+            No. JAB discovers local Codex chats and turns conversations from connected profiles into
+            task cards. You can also save prompts as Todos. Starting a Todo requires a supported
+            Codex profile.
           </p>
         </details>
         <details>
           <summary>Can I use more than one project or profile?</summary>
           <p>
-            Yes. Add local profiles in Board settings → Codex instances. You can see them together or
-            focus on a single project. Windows users can also pick individual WSL distributions.
+            Yes. Add profiles in Board settings → Agents. View them together or filter by project,
+            agent or profile. Windows users can also pick individual WSL distributions.
           </p>
         </details>
         <details>
           <summary>Where does my data live?</summary>
           <p>
-            JAB stores your board, notes, and settings in a local SQLite database. Optional features like
-            GitHub sync and Codex briefings use their respective services.
+            JAB stores your board, notes, and settings in a local SQLite database. Optional features
+            like GitHub sync and Codex briefings use their respective services.
             <a
               href="https://github.com/mkay1375/jab/blob/main/docs/configuration.md"
               target="_blank"
@@ -575,22 +658,23 @@
         <details>
           <summary>Do I need GitHub to use JAB?</summary>
           <p>
-            No. Use JAB with local Codex chats on their own. To track pull requests and resolve linked
-            tasks automatically, sign in with GitHub CLI in the environment you use for that project.
+            No. You can monitor local conversations without GitHub. To track pull requests and
+            resolve linked tasks automatically, sign in with GitHub CLI in the environment you use
+            for that project.
           </p>
         </details>
         <details>
           <summary>Can I reply or approve a request from JAB?</summary>
           <p>
-            You can review the conversation in JAB. Replies and approvals happen in Codex. Open a linked
-            chat directly on macOS and supported Windows profiles. On Linux and WSL, use the task details
-            to review the thread.
+            Read conversations in JAB and respond in the original agent. You can jump directly to a
+            linked Codex chat on macOS and supported Windows profiles. On Linux and WSL, use task
+            details to review the thread.
           </p>
         </details>
         <details>
           <summary>Is JAB free?</summary>
           <p>
-            Yes. JAB is open source under the MIT license. Your usual Codex plan and usage limits still
+            Yes. JAB is open source under the MIT license. Your agents’ plans and usage limits still
             apply.
             <a href="https://github.com/mkay1375/jab" target="_blank" rel="noopener"
               >Explore the source on GitHub</a
@@ -604,9 +688,9 @@
             <a href="https://www.cloudflare.com/web-analytics/" rel="noopener" target="_blank"
               >Cloudflare Web Analytics</a
             >
-            to count page views, see which sites send visitors here and measure page speed. It uses no
-            cookies. We skip analytics when Do Not Track or Global Privacy Control is on. Website
-            analytics never include Codex chats or prompts.
+            to count page views, see which sites send visitors here and measure page speed. It uses
+            no cookies. We skip analytics when Do Not Track or Global Privacy Control is on. Website
+            analytics never include your conversations or prompts.
           </p>
         </details>
       </div>
@@ -615,11 +699,16 @@
       <a class="wordmark" href="#home" aria-label="JAB home"
         ><img src="assets/jab.svg" width="29" height="29" alt="" />jab.</a
       >
-      <span>Just a Board</span>
-      <a href="https://github.com/mkay1375/jab/blob/main/docs/usage.md" target="_blank" rel="noopener"
+      <span>Many agents. Just a Board.</span>
+      <a
+        href="https://github.com/mkay1375/jab/blob/main/docs/usage.md"
+        target="_blank"
+        rel="noopener"
         >Docs ↗</a
       >
-      <a href="https://github.com/mkay1375/jab/releases" target="_blank" rel="noopener">Releases ↗</a>
+      <a href="https://github.com/mkay1375/jab/releases" target="_blank" rel="noopener"
+        >Releases ↗</a
+      >
       <a href="https://github.com/mkay1375/jab" target="_blank" rel="noopener">GitHub ↗</a>
       <a href="#home" aria-label="Back to top" class="square"><i data-icon="ArrowUp"></i></a>
     </footer>
@@ -633,15 +722,15 @@
     </dialog>
     <dialog id="film" aria-label="Watch the JAB introduction">
       <div class="film-title">
-        <strong>Introducing JAB</strong
+        <strong>Many agents. Just a Board.</strong
         ><button data-close class="square" aria-label="Close video"><i data-icon="X"></i></button>
       </div>
       <video
-        src="assets/intro.mp4"
+        src="assets/intro.mp4?v=multi2"
         controls
         preload="none"
         playsinline
-        aria-label="JAB product introduction, 35 seconds with music and on-screen text"
+        aria-label="35-second JAB demo with on-screen text and music. Four agent windows become one board, then a Codex task moves from approval to a merged pull request."
       ></video>
     </dialog>
   </body>
