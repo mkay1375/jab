@@ -73,13 +73,9 @@
       applyTheme();
       systemTheme.addEventListener('change', applyTheme);
     </script>
-    <link rel="stylesheet" href="site.css?v=2" />
+    <link rel="stylesheet" href="site.css?v=3" />
     <script defer src="site.js"></script>
-    <script
-      defer
-      src="analytics.js?v=3"
-      data-website-id="5f2934c9-ee36-4d61-9b6a-97e264df7504"
-    ></script>
+    <script defer src="analytics.js?v=4" data-site-tag="8031f2b5ad3e42f2a4c3be7b756651dd"></script>
     <noscript
       ><style>
         .preview,
@@ -540,18 +536,10 @@
           >Installation guide <i data-icon="ArrowUpRight"></i
         ></a>
       </div>
-      <div class="download-options">
-        <aside id="analytics-check" aria-label="Umami tracking check">
-          <strong>Umami tracking check</strong>
-          <div>Page view <output id="view-result">Script hasn’t started</output></div>
-          <div>Installer click <output id="click-result">Waiting for click</output></div>
-          <small>These results show browser activity. Check Realtime in Umami to confirm receipt.</small>
-        </aside>
-        <div class="chooser" id="downloads">
-          <a class="btn primary" href="https://github.com/mkay1375/jab/releases/latest"
-            >Get the latest release</a
-          >
-        </div>
+      <div class="chooser" id="downloads">
+        <a class="btn primary" href="https://github.com/mkay1375/jab/releases/latest"
+          >Get the latest release</a
+        >
       </div>
     </section>
     <section class="section questions" id="faq">
@@ -609,14 +597,16 @@
             >.
           </p>
         </details>
-        <details id="website-privacy" hidden>
+        <details id="website-privacy">
           <summary>What does this website measure?</summary>
           <p>
             We use
-            <a href="https://umami.is/privacy" rel="noopener" target="_blank">Umami Cloud</a>
-            to count page views and installer clicks by referral source and campaign. Each click
-            includes the package type and where the link appeared. We respect Do Not Track and Global
-            Privacy Control. Website analytics never include Codex chats or prompts.
+            <a href="https://www.cloudflare.com/web-analytics/" rel="noopener" target="_blank"
+              >Cloudflare Web Analytics</a
+            >
+            to count page views, see which sites send visitors here and measure page speed. It uses no
+            cookies. We skip analytics when Do Not Track or Global Privacy Control is on. Website
+            analytics never include Codex chats or prompts.
           </p>
         </details>
       </div>
