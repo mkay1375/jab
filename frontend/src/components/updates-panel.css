@@ -1,0 +1,287 @@
+.update-banner {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  min-height: 190px;
+  background: linear-gradient(107deg, var(--sky) 22%, var(--dusk));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 8%, transparent);
+}
+.update-banner .flight {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  height: min(100%, 190px);
+  width: auto;
+  z-index: -1;
+  pointer-events: none;
+}
+.update-banner .airplane {
+  filter: drop-shadow(0 5px 5px #343a9d1c);
+  transform-origin: 250px 72px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .update-banner[aria-busy='true'] .airplane {
+    animation: flight-drift 1.8s ease-in-out infinite alternate;
+  }
+}
+@keyframes flight-drift {
+  to {
+    transform: translate(8px, -6px) rotate(4deg);
+  }
+}
+.update-content {
+  padding: 24px 26px;
+  max-width: 67%;
+  overflow-wrap: anywhere;
+}
+#settings-form .update-content h3 {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 24px;
+  line-height: 1.26;
+  letter-spacing: -0.65px;
+  color: var(--title);
+}
+.update-content .icon.good,
+.update-content .icon.offline {
+  width: 22px;
+  height: 22px;
+  stroke-width: 2;
+  color: var(--green);
+}
+.update-content .icon.offline {
+  color: var(--amber);
+}
+.update-content p {
+  color: var(--subtext);
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin-top: 5px;
+}
+.update-actions,
+.update-load-error {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-top: 21px;
+  flex-wrap: wrap;
+}
+#settings-form .update-actions .btn {
+  min-height: 38px;
+  padding: 7px 15px;
+  font-size: 13.5px;
+  gap: 9px;
+}
+#settings-form .update-actions .icon {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2;
+}
+.update-actions .defer {
+  min-height: 36px;
+  color: var(--accent);
+  font-weight: 600;
+  font-size: 13.5px;
+}
+.update-actions .defer:hover {
+  text-decoration: underline;
+}
+.update-actions progress {
+  width: min(219px, 100%);
+  height: 8px;
+  accent-color: var(--accent);
+}
+.update-error {
+  margin-top: 12px;
+  color: var(--red);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+#settings-form .release-notes {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: 100%;
+  padding: 0 1px;
+  min-height: 64px;
+  color: var(--ink);
+  font-size: 14.5px;
+  border-bottom: 1px solid var(--line);
+}
+#settings-form .release-notes:hover strong {
+  color: var(--accent);
+}
+.release-notes > .icon {
+  color: var(--muted);
+}
+.release-notes > span {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.release-notes > .icon:last-child {
+  width: 16px;
+  height: 16px;
+}
+#settings-form .auto-options h3 {
+  margin: 26px 0 3px;
+  letter-spacing: -0.35px;
+  font-size: 17px;
+}
+#settings-form .auto-options .row:first-of-type {
+  border: 0;
+}
+#settings-form .auto-options .row {
+  gap: 13px;
+  padding: 19px 0;
+}
+#settings-form .auto-options .help {
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+#settings-form .auto-options .row > .icon {
+  align-self: flex-start;
+  margin-top: 2px;
+}
+#settings-form .auto-options label:has(.switch:disabled) strong {
+  color: var(--muted);
+}
+
+@media (max-height: 740px) {
+  .update-banner {
+    min-height: 165px;
+  }
+  #settings-form .auto-options h3 {
+    margin-top: 20px;
+  }
+  #settings-form .auto-options .row {
+    padding-block: 16px;
+  }
+  #settings-form .release-notes {
+    min-height: 56px;
+  }
+}
+
+@media (min-width: 701px) and (max-width: 860px), (max-width: 620px) {
+  .update-content {
+    padding: 18px 19px;
+  }
+  #settings-form .update-content h3 {
+    font-size: 21px;
+  }
+  .update-banner .flight {
+    right: -35px;
+    mask-image: linear-gradient(to right, transparent 30%, black 61%);
+  }
+  #settings-form .auto-options .help {
+    font-size: 13px;
+  }
+}
+@media (max-width: 620px) {
+  .update-banner {
+    min-height: 172px;
+  }
+  #settings-form .auto-options .row {
+    gap: 11px;
+    padding: 17px 0;
+  }
+  #settings-form .auto-options h3 {
+    margin-top: 21px;
+    font-size: 16px;
+  }
+  #settings-form .release-notes {
+    min-height: 58px;
+    gap: 11px;
+    font-size: 14px;
+  }
+}
+@media (max-width: 505px) {
+  .update-banner .flight {
+    width: 255px;
+    height: 131px;
+    top: 10px;
+    bottom: auto;
+    right: -34px;
+    mask-image: linear-gradient(90deg, transparent 44%, black 63%);
+  }
+  .flight .landscape,
+  .flight .contrail {
+    display: none;
+  }
+  .update-banner::before,
+  .update-banner::after {
+    content: '';
+    position: absolute;
+    inset: auto -12% -43px auto;
+    width: 73%;
+    height: 77px;
+    transform: rotate(-13deg);
+    border-radius: 50%;
+    background: var(--ridge1);
+    opacity: 0.62;
+    z-index: -1;
+  }
+  .update-banner::after {
+    bottom: -55px;
+    right: -19%;
+    background: var(--ridge2);
+    opacity: 0.64;
+  }
+  .update-content {
+    max-width: none;
+    padding: 22px 18px;
+    width: 100%;
+  }
+  #settings-form .update-content h3 {
+    font-size: 19px;
+    min-height: 25px;
+    max-width: calc(100% - 84px);
+  }
+  .update-content p {
+    max-width: calc(100% - 84px);
+    text-wrap: pretty;
+    font-size: 13px;
+  }
+  .update-actions {
+    margin-top: 17px;
+    gap: 10px;
+  }
+  #settings-form .update-actions .btn {
+    font-size: 13px;
+    padding-inline: 12px;
+  }
+  #settings-form .auto-options .row {
+    align-items: flex-start;
+  }
+  #settings-form .auto-options .switch {
+    margin-top: 2px;
+  }
+}
+@media (max-width: 375px) {
+  #settings-form .auto-options .row > .icon {
+    display: none;
+  }
+  #settings-form .auto-options .row {
+    gap: 8px;
+  }
+  .update-banner .flight {
+    width: 211px;
+    height: 110px;
+    right: -32px;
+    top: 13px;
+  }
+  .update-content {
+    padding-inline: 14px;
+  }
+  .update-content p,
+  #settings-form .update-content h3 {
+    max-width: calc(100% - 66px);
+  }
+}
