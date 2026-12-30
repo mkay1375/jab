@@ -1,19 +1,17 @@
-# JAB — Just a Board
+# <img src="https://mkay1375.github.io/jab/assets/jab.svg" width="32" height="32" alt=""> JAB — Just a Board
 
-[![Latest release](https://img.shields.io/github/v/release/mkay1375/jab?label=release&color=5555CC)](https://github.com/mkay1375/jab/releases/latest)
+[![Latest release](https://img.shields.io/github/v/release/mkay1375/jab?label=release&color=514ED5)](https://github.com/mkay1375/jab/releases/latest)
 [![Total downloads](https://img.shields.io/github/downloads/mkay1375/jab/total?color=16866D)](https://github.com/mkay1375/jab/releases)
 [![MIT license](https://img.shields.io/github/license/mkay1375/jab?color=1572B6)](LICENSE)
-[![Platforms: macOS, Windows and Linux](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-5555CC)](#getting-started)
+[![Platforms: macOS, Windows and Linux](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-514ED5)](#getting-started)
 
-## Your Codex chats are already tasks. Give them a board.
+## Your Codex chats. One live board.
 
-One chat per task. Multiple projects. Dozens of conversations.
+Start a Codex chat for each task and soon you’re pinning active chats, archiving finished ones, and opening each thread just to check its status.
 
-You pin active chats, archive finished ones, and still find yourself opening conversations just to check their status.
+JAB turns your existing Codex chats into a live board across projects and profiles. See what’s running, what needs your input, and what’s done.
 
-JAB automatically turns your existing Codex chats into a live task board.
-
-**[Download JAB](https://github.com/mkay1375/jab/releases/latest)** · [Getting started](#getting-started) · [Documentation](#documentation)
+**[Download JAB](https://github.com/mkay1375/jab/releases/latest)** · [Website](https://mkay1375.github.io/jab/) · [Watch the demo](https://mkay1375.github.io/jab/#board) · [Getting started](#getting-started) · [Documentation](#documentation)
 
 https://github.com/user-attachments/assets/c60ee41b-3080-41ac-98b4-0e2535f19f23
 
