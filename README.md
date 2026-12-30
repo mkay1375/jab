@@ -13,7 +13,7 @@ JAB brings existing Codex, Claude Code\*, OpenCode\* and Cursor\* conversations 
 
 **[Download JAB](https://github.com/mkay1375/jab/releases/latest)** · [Website](https://mkay1375.github.io/jab/?utm_source=github&utm_medium=referral&utm_campaign=readme) · [Watch the demo](https://mkay1375.github.io/jab/?utm_source=github&utm_medium=referral&utm_campaign=readme#board) · [Getting started](#getting-started) · [Documentation](#documentation)
 
-https://github.com/user-attachments/assets/c60ee41b-3080-41ac-98b4-0e2535f19f23
+https://github.com/user-attachments/assets/1ca5247a-d63b-4c68-9ec9-2786f64577e4
 
 ## Why JAB?
 
