@@ -229,7 +229,35 @@ it('blocks dismissal and editing while the save request is pending', async () =>
   await act(() => pending.resolve(new Response('{}', { status: 200 })));
 });
 
-it('counts edits across settings tabs and clears changes when values are restored', async () => {
+it('returns from the compact settings list on Escape without losing the draft', async () => {
+  await act(() => root.render(<Harness snapshot={board()} />));
+  await click('sound-enabled');
+  await click('sections-open');
+  expect(document.activeElement).toBe(el('tab-general'));
+  await act(() =>
+    el('tab-general').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'End', bubbles: true }),
+    ),
+  );
+  expect(document.activeElement).toBe(el('tab-mcp'));
+  expect(el('general').hidden).toBe(false);
+  await act(() =>
+    el('settings-dialog').dispatchEvent(
+      new Event('cancel', { cancelable: true }),
+    ),
+  );
+  expect(el<HTMLDialogElement>('settings-dialog').open).toBe(true);
+  expect(document.activeElement).toBe(el('sections-open'));
+  expect(el<HTMLInputElement>('sound-enabled').checked).toBe(false);
+  await click('sections-open');
+  await click('tab-briefing');
+  expect(document.activeElement).toBe(el('pane-title'));
+  expect(el('pane-title').textContent).toBe('Daily briefing');
+  expect(el('tab-briefing').getAttribute('aria-current')).toBe('page');
+  expect(el('changes').textContent).toBe('1 unsaved change');
+});
+
+it('counts edits across settings sections and clears changes when values are restored', async () => {
   await act(() => root.render(<Harness snapshot={board()} />));
   const save = el('settings-form').querySelector<HTMLButtonElement>(
     'button[type=submit]',

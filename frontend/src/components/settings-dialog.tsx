@@ -18,6 +18,7 @@ import type {
 } from '../lib/types.ts';
 
 import {
+  CircleArrowUp,
   Sunrise,
   Plug,
   Layers,
@@ -34,6 +35,7 @@ import {
   type AutoResolveDraft,
 } from './settings-panels.tsx';
 import { McpPanel, mcpDraft } from './mcp-panel.tsx';
+import { UpdatesPanel, useUpdates } from './updates-panel.tsx';
 import '../settings.css';
 
 interface SettingsDialogProps extends BrowserPreferences {
@@ -46,8 +48,20 @@ interface SettingsDialogProps extends BrowserPreferences {
   notify: (message: string) => void;
 }
 
-const tabs = ['general', 'auto', 'instances', 'briefing', 'mcp'] as const;
-type Tab = (typeof tabs)[number];
+const sections = {
+  general: { label: 'General', icon: <Icon name="filter" /> },
+  auto: { label: 'Auto-resolve', icon: <Icon name="clock-check" /> },
+  instances: { label: 'Codex instances', icon: <Layers className="icon" /> },
+  briefing: { label: 'Daily briefing', icon: <Sunrise className="icon" /> },
+  mcp: { label: 'MCP', icon: <Plug className="icon" /> },
+  updates: { label: 'Updates', icon: <CircleArrowUp className="icon" /> },
+};
+type Tab = keyof typeof sections;
+const tabs = (Object.keys(sections) as Tab[]).filter(
+  (id) => desktop || id !== 'updates',
+);
+const compact = () => matchMedia('(max-width: 700px)').matches;
+
 interface Capabilities {
   os: string;
   terminal: string | null;
@@ -97,7 +111,13 @@ export function SettingsDialog({
   const [hover, setHover] = useState(hoverActions);
   const [sound, setSound] = useState(soundEnabled);
   const [indicator, setIndicator] = useState(runtimeIndicator);
-  const [saving, setSaving] = useState(false);
+  const updates = useUpdates(open && desktop);
+  const [submitting, setSubmitting] = useState(false);
+  // Windows can close JAB during installation, even after reopening Settings.
+  const saving =
+    submitting ||
+    (updates.busy && (!!updates.command || capabilities?.os !== 'macos'));
+  const [browsing, setBrowsing] = useState(false);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('general');
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -130,9 +150,22 @@ export function SettingsDialog({
     soundEnabled,
     runtimeIndicator,
   };
-  const dialog = useNativeDialog(open, onClose, !saving);
+  const dialog = useNativeDialog(
+    open,
+    () => {
+      if (browsing && compact()) {
+        flushSync(() => setBrowsing(false));
+        focus('sections-open');
+      } else onClose();
+    },
+    !submitting,
+  );
+  function focus(id: string) {
+    dialog.ref.current?.querySelector<HTMLElement>('#' + id)?.focus();
+  }
   const nextInstance = useRef(0);
   useLayoutEffect(() => {
+    setBrowsing(false);
     if (!open) return;
     const current = latest.current;
     setInitial({
@@ -146,18 +179,18 @@ export function SettingsDialog({
       auto: { ...defaults, ...current.board?.autoResolve },
       instances: instanceDrafts(current.board?.instances || []),
     });
-    setTab(initialTab);
+    setTab(tabs.includes(initialTab) ? initialTab : 'general');
     setMcp(mcpDraft(current.board));
     setBriefing(current.board?.briefing || briefingOff);
     setExpanded(new Set());
     setRetry(false);
     dialog.ref.current
-      ?.querySelectorAll('[role=tabpanel]')
+      ?.querySelectorAll('[role=region], .settings-sidebar')
       .forEach((panel) => (panel.scrollTop = 0));
     dialog.ref.current
       ?.querySelectorAll('details')
       .forEach((details) => (details.open = false));
-    dialog.ref.current?.querySelector<HTMLElement>('#settings-title')?.focus();
+    focus(compact() ? 'pane-title' : 'settings-title');
     setAuto({ ...defaults, ...current.board?.autoResolve });
     setInstances(instanceDrafts(current.board?.instances || []));
     setClick(current.cardClick);
@@ -238,6 +271,7 @@ export function SettingsDialog({
   const missingSource = effectiveMcp.enabled && !instanceIds.length;
   const originalBriefing = { ...briefingOff, ...initial.briefing };
   const changed = {
+    updates: updates.changed,
     mcp: (Object.keys(mcp) as (keyof typeof mcp)[]).filter(
       (key) =>
         JSON.stringify(effectiveMcp[key]) !== JSON.stringify(initial.mcp[key]),
@@ -270,12 +304,7 @@ export function SettingsDialog({
         ),
     ).length,
   };
-  const count =
-    changed.general +
-    changed.auto +
-    changed.instances +
-    changed.briefing +
-    changed.mcp;
+  const count = Object.values(changed).reduce((sum, n) => sum + n, 0);
   function edit(key: string, show: boolean) {
     setExpanded((previous) => {
       const next = new Set(previous);
@@ -318,17 +347,19 @@ export function SettingsDialog({
     );
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (savingRef.current) return;
+    if (savingRef.current || saving) return;
     if (missingSource) {
+      setBrowsing(false);
       setTab('mcp');
       return;
     }
     const invalid =
       event.currentTarget.querySelector<HTMLInputElement>('input:invalid');
     if (invalid) {
-      const panel = invalid.closest('[role=tabpanel]')!;
+      const panel = invalid.closest('[role=region]')!;
       const row = invalid.closest<HTMLElement>('.instance-row');
       flushSync(() => {
+        setBrowsing(false);
         setTab(panel.id as Tab);
         if (row?.dataset.key) edit(row.dataset.key, true);
       });
@@ -338,7 +369,7 @@ export function SettingsDialog({
       return;
     }
     savingRef.current = true;
-    setSaving(true);
+    setSubmitting(true);
     setError('');
     const preferences = {
       cardClick: click,
@@ -347,61 +378,66 @@ export function SettingsDialog({
       soundEnabled: sound,
       runtimeIndicator: indicator,
     };
+    // Skip unrelated writes for updater-only edits, but retry uncertain board saves.
+    const saveBoard = count > changed.updates || retry;
     try {
-      await request(
-        '/api/instances',
-        post(
-          active.map((instance) => ({
-            id: instance.id,
-            name: instance.name,
-            enabled: instance.enabled,
-            ...(instance.custom
-              ? {
-                  home: instance.home,
-                  distro: instance.distro ?? undefined,
-                  profile: instance.profile,
-                  socket: instance.socket,
-                }
-              : {}),
-          })),
-        ),
-      );
-      await request(
-        '/api/settings',
-        post({
-          autoResolve: {
-            ...auto,
-            delaySeconds: Number(auto.delaySeconds),
-            generatedDelaySeconds: Number(auto.generatedDelaySeconds),
-            shortTaskSeconds: Number(auto.shortTaskSeconds),
-            maxUserMessages: Number(auto.maxUserMessages),
-          },
-        }),
-      );
-      if (changed.briefing) {
-        await request('/api/briefing/settings', post(effectiveBriefing));
-      }
-      await savePreferences(initial, preferences);
-      if (
-        notifications !== null &&
-        notifications !== initialNotifications.current
-      ) {
-        await invoke('notifications', { value: notifications }).catch(
-          (error: unknown) => {
-            throw new Error(String(error));
-          },
+      if (saveBoard) {
+        await request(
+          '/api/instances',
+          post(
+            active.map((instance) => ({
+              id: instance.id,
+              name: instance.name,
+              enabled: instance.enabled,
+              ...(instance.custom
+                ? {
+                    home: instance.home,
+                    distro: instance.distro ?? undefined,
+                    profile: instance.profile,
+                    socket: instance.socket,
+                  }
+                : {}),
+            })),
+          ),
         );
-        initialNotifications.current = notifications;
+        await request(
+          '/api/settings',
+          post({
+            autoResolve: {
+              ...auto,
+              delaySeconds: Number(auto.delaySeconds),
+              generatedDelaySeconds: Number(auto.generatedDelaySeconds),
+              shortTaskSeconds: Number(auto.shortTaskSeconds),
+              maxUserMessages: Number(auto.maxUserMessages),
+            },
+          }),
+        );
+        if (changed.briefing) {
+          await request('/api/briefing/settings', post(effectiveBriefing));
+        }
+        await savePreferences(initial, preferences);
+        if (
+          notifications !== null &&
+          notifications !== initialNotifications.current
+        ) {
+          await invoke('notifications', { value: notifications }).catch(
+            (error: unknown) => {
+              throw new Error(String(error));
+            },
+          );
+          initialNotifications.current = notifications;
+        }
+        if (changed.mcp) {
+          await request('/api/mcp/settings', post(effectiveMcp));
+        }
       }
-      if (changed.mcp) {
-        await request('/api/mcp/settings', post(effectiveMcp));
-      }
-      onPreferencesChange(preferences);
+      if (changed.updates) await updates.save();
+      if (saveBoard) onPreferencesChange(preferences);
       onClose();
       await onSaved();
       notify('Settings saved.');
     } catch (failure) {
-      setRetry(true);
+      setRetry(saveBoard);
       setError(
         failure instanceof Error
           ? failure.message
@@ -409,7 +445,7 @@ export function SettingsDialog({
       );
     } finally {
       savingRef.current = false;
-      setSaving(false);
+      setSubmitting(false);
     }
   }
   const field = (
@@ -453,97 +489,123 @@ export function SettingsDialog({
         id="settings-form"
         noValidate
         onSubmit={(event) => void save(event)}
-        aria-busy={saving || undefined}
+        data-browsing={browsing}
+        aria-busy={submitting || undefined}
       >
+        <aside className="settings-sidebar">
+          <div className="sidebar-heading">
+            <h1 id="settings-title" tabIndex={-1}>
+              Board settings
+            </h1>
+            <Button
+              className="compact"
+              variant="icon"
+              type="button"
+              aria-label="Close settings"
+              disabled={submitting}
+              onClick={onClose}
+            >
+              <Icon name="close" />
+            </Button>
+          </div>
+          <nav id="settings-sections" aria-label="Settings sections">
+            {tabs.map((id, index) => {
+              const pending = id === 'updates' && updates.pending;
+              return (
+                <button
+                  type="button"
+                  key={id}
+                  id={'tab-' + id}
+                  aria-current={tab === id ? 'page' : undefined}
+                  aria-controls={id}
+                  className={changed[id] ? 'changed' : ''}
+                  aria-description={
+                    changed[id]
+                      ? 'Unsaved changes'
+                      : pending
+                        ? 'Update available'
+                        : undefined
+                  }
+                  onClick={() => {
+                    flushSync(() => {
+                      setTab(id);
+                      setBrowsing(false);
+                    });
+                    if (compact()) focus('pane-title');
+                  }}
+                  onKeyDown={(event) => {
+                    const previous = (index + tabs.length - 1) % tabs.length;
+                    const next = (index + 1) % tabs.length;
+                    const target = (
+                      {
+                        ArrowUp: previous,
+                        ArrowDown: next,
+                        ArrowLeft: previous,
+                        ArrowRight: next,
+                        Home: 0,
+                        End: tabs.length - 1,
+                      } as Record<string, number>
+                    )[event.key];
+                    if (target === undefined) return;
+                    event.preventDefault();
+                    if (!compact()) setTab(tabs[target]);
+                    focus('tab-' + tabs[target]);
+                  }}
+                >
+                  {sections[id].icon}
+                  {sections[id].label}
+                  {(changed[id] > 0 || pending) && (
+                    <span className="section-dot" aria-hidden="true" />
+                  )}
+                  <span className="compact" aria-hidden="true">
+                    <Icon name="chevron" />
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
+          <div className="settings-brand">
+            <span className="logo">
+              <Icon name="logo" />
+            </span>
+            jab.
+            {updates.version && (
+              <span className="muted">v{updates.version}</span>
+            )}
+          </div>
+        </aside>
         <header>
-          <h1 id="settings-title" tabIndex={-1}>
-            Board settings
-          </h1>
+          <Button
+            variant="icon"
+            id="sections-open"
+            className="compact"
+            type="button"
+            aria-label="Show settings sections"
+            aria-controls="settings-sections"
+            onClick={() => {
+              flushSync(() => setBrowsing(true));
+              focus('tab-' + tab);
+            }}
+          >
+            <Icon name="sidebar" />
+          </Button>
+          <h2 id="pane-title" tabIndex={-1}>
+            {sections[tab].label}
+          </h2>
           <Button
             variant="icon"
             id="close-settings"
             type="button"
             aria-label="Close settings"
-            disabled={saving}
+            disabled={submitting}
             onClick={onClose}
           >
             <Icon name="close" />
           </Button>
         </header>
-        <div role="tablist" aria-label="Board settings">
-          {tabs.map((id, index) => (
-            <button
-              type="button"
-              role="tab"
-              key={id}
-              id={'tab-' + id}
-              aria-selected={tab === id}
-              aria-controls={id}
-              tabIndex={tab === id ? 0 : -1}
-              className={changed[id] ? 'changed' : ''}
-              aria-description={changed[id] ? 'Unsaved changes' : undefined}
-              onClick={() => setTab(id)}
-              onKeyDown={(event) => {
-                const target = (
-                  {
-                    ArrowLeft: (index + tabs.length - 1) % tabs.length,
-                    ArrowRight: (index + 1) % tabs.length,
-                    Home: 0,
-                    End: tabs.length - 1,
-                  } as Record<string, number>
-                )[event.key];
-                if (target === undefined) return;
-                event.preventDefault();
-                setTab(tabs[target]);
-                dialog.ref.current
-                  ?.querySelector<HTMLButtonElement>('#tab-' + tabs[target])
-                  ?.focus();
-              }}
-            >
-              {id === 'general' ? (
-                <>
-                  <Icon name="filter" />
-                  General
-                </>
-              ) : id === 'auto' ? (
-                <>
-                  <Icon name="clock-check" />
-                  Auto-resolve
-                  <span className="tab-status">
-                    {auto.enabled !== auto.generatedEnabled
-                      ? '1 of 2'
-                      : auto.enabled
-                        ? 'On'
-                        : 'Off'}
-                  </span>
-                </>
-              ) : id === 'instances' ? (
-                <>
-                  <Layers className="icon" />
-                  <span>
-                    <span className="hide-narrow">Codex </span>instances
-                  </span>
-                  <span className="tab-status">{syncing} syncing</span>
-                </>
-              ) : id === 'mcp' ? (
-                <>
-                  <Plug className="icon" />
-                  MCP
-                </>
-              ) : (
-                <>
-                  <Sunrise className="icon" />
-                  <span>
-                    <span className="hide-narrow">Daily </span>briefing
-                  </span>
-                </>
-              )}
-            </button>
-          ))}
-        </div>
         <section
           id="general"
-          role="tabpanel"
+          role="region"
           hidden={tab !== 'general'}
           aria-labelledby="tab-general"
         >
@@ -573,7 +635,7 @@ export function SettingsDialog({
         </section>
         <section
           id="auto"
-          role="tabpanel"
+          role="region"
           hidden={tab !== 'auto'}
           aria-labelledby="tab-auto"
         >
@@ -590,13 +652,13 @@ export function SettingsDialog({
         </section>
         <section
           id="instances"
-          role="tabpanel"
+          role="region"
           hidden={tab !== 'instances'}
           aria-labelledby="tab-instances"
         >
           <div className="instance-head">
             <div>
-              <h3>Codex instances</h3>
+              <h3>Profile sync</h3>
               <span className="help" aria-live="polite">
                 {syncing} of {active.length}{' '}
                 {changed.instances ? 'will sync after saving' : 'syncing'}
@@ -838,7 +900,7 @@ export function SettingsDialog({
         </section>
         <section
           id="briefing"
-          role="tabpanel"
+          role="region"
           hidden={tab !== 'briefing'}
           aria-labelledby="tab-briefing"
         >
@@ -854,7 +916,7 @@ export function SettingsDialog({
         </section>
         <section
           id="mcp"
-          role="tabpanel"
+          role="region"
           hidden={tab !== 'mcp'}
           aria-labelledby="tab-mcp"
         >
@@ -869,6 +931,21 @@ export function SettingsDialog({
             />
           )}
         </section>
+        {desktop && (
+          <section
+            id="updates"
+            role="region"
+            hidden={tab !== 'updates'}
+            aria-labelledby="tab-updates"
+          >
+            <UpdatesPanel
+              updates={updates}
+              saving={submitting}
+              dirty={count > 0 || retry}
+              windows={capabilities?.os === 'windows'}
+            />
+          </section>
+        )}
         <p
           id="settings-error"
           role="alert"
@@ -885,7 +962,7 @@ export function SettingsDialog({
           <Button
             type="button"
             id="cancel-settings"
-            disabled={saving}
+            disabled={submitting}
             onClick={onClose}
           >
             Cancel
@@ -895,7 +972,7 @@ export function SettingsDialog({
             variant="primary"
             disabled={saving || missingSource || (!count && !retry)}
           >
-            {saving ? 'Saving…' : 'Save settings'}
+            {submitting ? 'Saving…' : 'Save settings'}
           </Button>
         </footer>
       </form>
