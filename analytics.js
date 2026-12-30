@@ -1,21 +1,23 @@
-// The site code is public. An empty value disables all tracking.
+// Only the public Umami Website ID belongs in the page.
 (() => {
-  const code = document.currentScript.dataset.goatcounterSite;
+  const website = document.currentScript.dataset.websiteId;
+  const websiteId = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i;
   if (
-    !code ||
-    !/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(code) ||
     location.origin !== 'https://mkay1375.github.io' ||
     !['/jab/', '/jab/index.html'].includes(location.pathname) ||
     window !== window.top
   )
     return;
 
-  document.querySelector('#website-privacy').hidden = false;
-  // Status is only visible at #analytics-check. Older cached pages may lack the outputs.
   function report(selector, message) {
     const output = document.querySelector(selector);
     if (output) output.value = message;
   }
+  if (!websiteId.test(website)) {
+    report('#view-result', 'Not configured');
+    return;
+  }
+  document.querySelector('#website-privacy').hidden = false;
   if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true) {
     report('#view-result', 'Privacy opt-out');
     report('#click-result', 'Privacy opt-out');
@@ -38,61 +40,82 @@
         const domain = ref.hostname.match(
           /(?:^|\.)([a-z][a-z0-9-]{0,31}\.(?:(?:co|com|org|net|ac)\.)?[a-z]{2,12})$/,
         )?.[1];
-        if (domain && !/\.(?:local|lan|internal|test|localhost|invalid)$/.test(domain)) return domain;
+        if (domain && !/\.(?:local|lan|internal|test|localhost|invalid)$/.test(domain))
+          return domain;
       }
     } catch {
       // A direct visit has no referrer.
     }
-    return 'direct-or-unknown';
+    return '';
   }
-  const source =
-    campaignCode('source', [
-      'github',
-      'linkedin',
-      'reddit',
-      'hackernews',
-      'x',
-      'producthunt',
-      'bluesky',
-      'mastodon',
-      'youtube',
-      'newsletter',
-    ]) || referringSite();
+  const source = campaignCode('source', [
+    'github',
+    'linkedin',
+    'reddit',
+    'hackernews',
+    'x',
+    'producthunt',
+    'bluesky',
+    'mastodon',
+    'youtube',
+    'newsletter',
+  ]);
   const medium = campaignCode('medium', ['referral', 'social', 'community', 'email', 'video']);
-  const campaign = campaignCode('campaign', ['readme', 'launch', 'intro', 'demo', 'release']);
-  // GoatCounter normalizes referrers as URL paths. Slashes stay readable in reports.
-  const attribution = [source, medium, campaign].filter(Boolean).join('/');
+  const campaign = campaignCode('campaign', [
+    'readme',
+    'launch',
+    'intro',
+    'demo',
+    'release',
+    'vpn-test',
+  ]);
+  const domain = referringSite();
+  const query = new URLSearchParams();
+  if (source) query.set('utm_source', source);
+  if (medium) query.set('utm_medium', medium);
+  if (campaign) query.set('utm_campaign', campaign);
 
-  async function count(path, event) {
-    const params = new URLSearchParams({
-      p: path,
-      r: attribution,
-      e: String(event),
-      ns: 'true',
-      rnd: Math.random().toString(36).slice(2, 8),
+  // Use one sanitized landing URL and attribution for the entire document.
+  const page = {
+    website,
+    hostname: location.hostname,
+    url: '/jab/' + (query.toString() ? '?' + query : ''),
+    title: 'JAB',
+    tag: [source || domain || 'direct-or-unknown', medium, campaign].filter(Boolean).join('/'),
+  };
+  if (domain) page.referrer = 'https://' + domain + '/';
+
+  function loadTracker() {
+    return new Promise((resolve) => {
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = 'https://cloud.umami.is/script.js';
+      script.crossOrigin = 'anonymous';
+      script.referrerPolicy = 'no-referrer';
+      script.dataset.websiteId = website;
+      script.dataset.autoTrack = 'false';
+      script.dataset.domains = location.hostname;
+      script.dataset.doNotTrack = 'true';
+      script.dataset.fetchCredentials = 'omit';
+      script.onload = () => resolve(window.umami);
+      script.onerror = () => resolve(null);
+      document.head.append(script);
     });
-    // Only the validated campaign goes into the pageview's native Campaigns report.
-    // Sending utm_source here would replace the shared attribution above.
-    if (campaign && !event) params.set('q', 'utm_campaign=' + campaign);
-    if (navigator.webdriver) params.set('b', '153');
-    const output = event ? '#click-result' : '#view-result';
-    report(output, 'Sending…');
+  }
+
+  let ready;
+  async function count(name) {
+    const output = name ? '#click-result' : '#view-result';
+    report(output, 'Loading tracker…');
     try {
-      // Match the POST transport used by count.js, without sending cookies or the page URL.
-      const response = await fetch('https://' + code + '.goatcounter.com/count?' + params, {
-        method: 'POST',
-        mode: 'cors',
-        credentials: 'omit',
-        referrerPolicy: 'strict-origin',
-        keepalive: true,
-      });
-      if (response.status === 202) report(output, 'Ignored · HTTP 202');
-      else if (response.status === 200 && !response.headers.get('content-type')?.startsWith('image/gif'))
-        report(output, 'Unexpected response');
-      else report(output, 'HTTP ' + response.status);
+      const tracker = await ready;
+      if (!tracker?.track) return report(output, 'Tracker unavailable');
+      // Supplying an object replaces Umami's default URL and full document referrer.
+      const request = tracker.track(name ? { ...page, name } : { ...page });
+      report(output, 'Tracker called');
+      await request;
     } catch {
-      // Never retry an ambiguous request. It could already have been counted.
-      report(output, 'Blocked or offline');
+      report(output, 'Tracker unavailable');
     }
   }
 
@@ -127,11 +150,12 @@
     const format = extension.toLowerCase();
     const os = format === 'dmg' ? 'macos' : format === 'exe' ? 'windows' : 'linux';
     const arch = ['aarch64', 'arm64'].includes(stem.replace('-setup', '')) ? 'arm64' : 'x64';
-    count(['download_click', os, arch, format, placement].join('.'), true);
+    count(['download_click', os, arch, format, placement].join('.'));
   }
 
   function start() {
-    count('/jab/', false);
+    ready = loadTracker();
+    count();
     document.addEventListener('click', downloadClick);
     document.addEventListener('auxclick', downloadClick);
   }
