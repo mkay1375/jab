@@ -82,7 +82,10 @@
   width: 21px;
   height: 21px;
 }
+/* Let a normal flex child own scrolling. Fieldset content can overflow its
+   anonymous inner box when the header or footer wraps. */
 #agent-setup .body {
+  min-height: 0;
   padding: 0 var(--inset) 22px;
   overflow: auto;
   min-width: 0;
@@ -153,6 +156,12 @@
   min-height: 88px;
   border: 1px solid var(--stroke);
   box-shadow: 0 1px 2px #17203906;
+}
+@media (min-width: 571px) {
+  #agent-setup .builtins .agent-choice:has(.mini-check) {
+    gap: 8px;
+    padding-inline: 10px;
+  }
 }
 #agent-setup .copy {
   flex: 1;
@@ -447,6 +456,7 @@
   padding-inline: var(--inset);
 }
 #agent-setup header {
+  flex: none;
   padding-top: 20px;
 }
 #agent-setup h1 {
@@ -464,8 +474,9 @@
 }
 #agent-setup fieldset {
   margin: 0;
+  padding: 0;
   border: none;
-  min-height: 0;
+  min-width: 0;
 }
 #agent-setup .help {
   display: block;

@@ -50,7 +50,7 @@ export function AgentSetup({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const heading = useRef<HTMLHeadingElement>(null);
-  const body = useRef<HTMLFieldSetElement>(null);
+  const body = useRef<HTMLDivElement>(null);
   const sequence = useRef(0);
   const custom = harness === 'jsonl' || harness === 'acp';
   const review = custom && !!preview;
@@ -312,95 +312,97 @@ export function AgentSetup({
           <X className="icon" />
         </Button>
       </header>
-      <fieldset ref={body} className="body" disabled={busy}>
-        {!harness ? (
-          <AgentChooser
-            {...{ active, distros, distro, busy, scan, choose }}
-            candidates={detected}
-          />
-        ) : review ? (
-          <>
-            <p className="subtitle">
-              {name} · {selected?.home || command.executable}
-            </p>
-            <AgentPreview preview={preview} mapped={harness === 'jsonl'} />
-            <button type="button" className="text-btn" onClick={back}>
-              <Pencil className="icon" />
-              {harness === 'jsonl' ? 'Edit mapping' : 'Edit command'}
-            </button>
-          </>
-        ) : harness === 'acp' ? (
-          <CommandFields
-            {...{ command, trusted, setTrusted }}
-            name={displayName}
-            change={setCommand}
-          />
-        ) : harness === 'jsonl' ? (
-          <MappingFields
-            name={displayName}
-            value={mapping}
-            onChange={setMapping}
-            folder={
-              <div className="split directory">
-                <div>
-                  JSONL folder
-                  <span className="help path">
-                    {selected?.home || 'Choose a folder to preview'}
-                  </span>
-                </div>
-                {folder}
-              </div>
-            }
-          />
-        ) : (
-          <>
-            <div className="split profiles-head">
-              <h3>Profiles {distro ? 'in ' + distro : 'on this device'}</h3>
-              {!distro && folder}
-            </div>
-            {distro && folder}
-            <div id="options">
-              {available.map((profile) => (
-                <label key={profile.home} className="radio-row">
-                  <input
-                    type="radio"
-                    name="profile"
-                    checked={selected === profile}
-                    onChange={() => select(profile)}
-                  />
-                  <span className="copy">
-                    <strong>{profile.name}</strong>
-                    <span className="help path">{profile.home}</span>
-                  </span>
-                </label>
-              ))}
-            </div>
-            {!available.length && (
-              <p className="notice">
-                No new profiles found. Choose the agent’s data folder or manage
-                an existing profile in Agents.
+      <div ref={body} className="body">
+        <fieldset disabled={busy}>
+          {!harness ? (
+            <AgentChooser
+              {...{ active, distros, distro, busy, scan, choose }}
+              candidates={detected}
+            />
+          ) : review ? (
+            <>
+              <p className="subtitle">
+                {name} · {selected?.home || command.executable}
               </p>
-            )}
-            {harness === 'codex' && (
-              <button
-                type="button"
-                id="add-instance"
-                className="text-btn"
-                onClick={() => manual(distro)}
-              >
-                Add Codex instance manually
+              <AgentPreview preview={preview} mapped={harness === 'jsonl'} />
+              <button type="button" className="text-btn" onClick={back}>
+                <Pencil className="icon" />
+                {harness === 'jsonl' ? 'Edit mapping' : 'Edit command'}
               </button>
-            )}
-            {selected && <div className="name-field">{displayName}</div>}
-            {preview && (
-              <AgentPreview
-                preview={preview}
-                summaryOnly={harness === 'codex'}
-              />
-            )}
-          </>
-        )}
-      </fieldset>
+            </>
+          ) : harness === 'acp' ? (
+            <CommandFields
+              {...{ command, trusted, setTrusted }}
+              name={displayName}
+              change={setCommand}
+            />
+          ) : harness === 'jsonl' ? (
+            <MappingFields
+              name={displayName}
+              value={mapping}
+              onChange={setMapping}
+              folder={
+                <div className="split directory">
+                  <div>
+                    JSONL folder
+                    <span className="help path">
+                      {selected?.home || 'Choose a folder to preview'}
+                    </span>
+                  </div>
+                  {folder}
+                </div>
+              }
+            />
+          ) : (
+            <>
+              <div className="split profiles-head">
+                <h3>Profiles {distro ? 'in ' + distro : 'on this device'}</h3>
+                {!distro && folder}
+              </div>
+              {distro && folder}
+              <div id="options">
+                {available.map((profile) => (
+                  <label key={profile.home} className="radio-row">
+                    <input
+                      type="radio"
+                      name="profile"
+                      checked={selected === profile}
+                      onChange={() => select(profile)}
+                    />
+                    <span className="copy">
+                      <strong>{profile.name}</strong>
+                      <span className="help path">{profile.home}</span>
+                    </span>
+                  </label>
+                ))}
+              </div>
+              {!available.length && (
+                <p className="notice">
+                  No new profiles found. Choose the agent’s data folder or
+                  manage an existing profile in Agents.
+                </p>
+              )}
+              {harness === 'codex' && (
+                <button
+                  type="button"
+                  id="add-instance"
+                  className="text-btn"
+                  onClick={() => manual(distro)}
+                >
+                  Add Codex instance manually
+                </button>
+              )}
+              {selected && <div className="name-field">{displayName}</div>}
+              {preview && (
+                <AgentPreview
+                  preview={preview}
+                  summaryOnly={harness === 'codex'}
+                />
+              )}
+            </>
+          )}
+        </fieldset>
+      </div>
       {error && <p role="alert">{error}</p>}
       <footer>
         <span className="footnote" role="status">
