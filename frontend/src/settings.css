@@ -1,32 +1,84 @@
 /* Keep the action bar visible while the active settings panel scrolls. */
 #settings-dialog {
-  --inset: 28px;
+  --inset: 34px;
+  --sidebar: #f6f7fb;
+  --title: #202639;
+  --active: #e6e8fe;
+  --subtext: #515d73;
+  --panel-shadow: 0 28px 90px -24px #17204450, 0 6px 24px #19203e16;
+  --sky: #f2f4ff;
+  --dusk: #d9deff;
+  --ridge1: #c7cdff;
+  --ridge2: #a4aef6;
+  --ridge3: #808be3;
+  --cloud: #fff;
+  --spark: #9598ed;
+  --path: #9294e9;
+  --muted: color-mix(in srgb, var(--subtext) 88%, var(--surface));
   --control: color-mix(in srgb, var(--muted) 40%, var(--line));
   --stroke: color-mix(in srgb, var(--muted) 12%, var(--line));
   --red: #b33149;
   font-size: 14px;
   line-height: 1.45;
-  width: min(736px, calc(100vw - 32px));
+  width: min(922px, calc(100vw - 48px));
   max-width: none;
-  height: min(708px, calc(100dvh - 40px));
+  height: min(678px, calc(100dvh - 56px));
   max-height: none;
   overflow: hidden;
-  border-radius: 16px;
+  border-color: color-mix(in srgb, var(--line) 75%, transparent);
+  border-radius: 19px;
+  box-shadow: var(--panel-shadow);
+}
+#settings-dialog::backdrop {
+  background: color-mix(in srgb, var(--backdrop) 92%, transparent);
+  backdrop-filter: blur(4px);
 }
 @media (prefers-color-scheme: dark) {
   html:not([data-theme='light']) #settings-dialog {
     --red: #ff9aab;
+    --sidebar: #171e2b;
+    --title: #f5f6fe;
+    --active: #313657;
+    --subtext: #bdc6db;
+    --panel-shadow: 0 32px 88px -22px #0009, 0 4px 24px #0003;
+    --sky: #262e49;
+    --dusk: #3d4579;
+    --ridge1: #505899;
+    --ridge2: #353d7c;
+    --ridge3: #252a57;
+    --cloud: #737aca;
+    --spark: #d5d9ff;
+    --path: #a2a9fa;
   }
 }
 html[data-theme='dark'] #settings-dialog {
   --red: #ff9aab;
+  --sidebar: #171e2b;
+  --title: #f5f6fe;
+  --active: #313657;
+  --subtext: #bdc6db;
+  --panel-shadow: 0 32px 88px -22px #0009, 0 4px 24px #0003;
+  --sky: #262e49;
+  --dusk: #3d4579;
+  --ridge1: #505899;
+  --ridge2: #353d7c;
+  --ridge3: #252a57;
+  --cloud: #737aca;
+  --spark: #d5d9ff;
+  --path: #a2a9fa;
 }
 #settings-form {
   height: 100%;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  --header: 80px;
+  grid-template-columns: 230px minmax(0, 1fr);
+  grid-template-rows: var(--header) minmax(0, 1fr) auto auto;
+}
+#settings-form > :not(.settings-sidebar) {
+  grid-column: 2;
 }
 #settings-form #settings-error {
+  grid-row: 3;
   padding: 8px var(--inset);
   color: var(--red);
   font-size: 13px;
@@ -47,6 +99,19 @@ html[data-theme='dark'] #settings-dialog {
   padding: 7px 14px;
   min-height: 37px;
   border-radius: 8px;
+}
+#settings-form .btn:not(.primary) {
+  border-color: var(--stroke);
+  box-shadow: 0 1px 2px #1a284208;
+}
+#settings-form .btn.primary:disabled {
+  opacity: 0.55;
+}
+#settings-form .btn.primary:not(:disabled) {
+  box-shadow: 0 2px 3px #22256212;
+}
+#settings-form .btn:active:not(:disabled) {
+  transform: translateY(1px);
 }
 #settings-form input,
 #settings-form fieldset,
@@ -73,7 +138,7 @@ html[data-theme='dark'] #settings-dialog {
   cursor: pointer;
   z-index: 1;
 }
-#settings-form label:has(.switch) {
+#settings-form label:has(.switch:enabled) {
   cursor: pointer;
 }
 #settings-form .muted,
@@ -108,85 +173,152 @@ html[data-theme='dark'] #settings-dialog {
   gap: 12px;
 }
 #settings-form header {
-  padding: 19px var(--inset) 7px;
-}
-#settings-form header .icon-btn {
-  margin-right: -6px;
+  padding: 2px var(--inset) 0;
 }
 #settings-form header .icon {
   width: 20px;
   height: 20px;
 }
-#settings-form h1 {
+#close-settings {
+  margin-left: auto;
+  margin-right: -10px;
+}
+#pane-title {
+  font-size: 23px;
+  font-weight: 650;
+  letter-spacing: -0.68px;
+  line-height: 1.4;
   outline: none;
-  font-size: 20px;
-  letter-spacing: -0.55px;
-  font-weight: 600;
+  color: var(--title);
 }
-#settings-form [role='tablist'] {
+#settings-form .compact {
+  display: none;
+}
+.settings-sidebar {
+  grid-row: 1 / -1;
+  background: var(--sidebar);
   display: flex;
-  position: relative;
-  overflow-x: auto;
-  gap: 13px;
-  padding: 0 var(--inset);
-  border-bottom: 1px solid var(--line);
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-inline: 15px;
 }
-#settings-form [role='tab'] {
-  position: relative;
-  height: 48px;
-  color: var(--muted);
+.settings-sidebar .sidebar-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3px 11px 0;
+  min-height: var(--header);
+}
+#settings-title {
+  outline: none;
+  font-size: 19.5px;
+  letter-spacing: -0.57px;
+  font-weight: 600;
+  color: var(--title);
+}
+#settings-sections {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+#settings-sections button {
+  gap: 12px;
+  width: 100%;
+  border-radius: 9px;
+  min-height: 43px;
+  padding: 8px 13px;
+  font-size: 14.5px;
+  line-height: 1.35;
+  letter-spacing: -0.12px;
   font-weight: 500;
-  padding: 0 2px;
-  gap: 8px;
-  white-space: nowrap;
-  font-size: 14px;
+  color: var(--subtext);
+  justify-content: flex-start;
+  text-align: left;
+  position: relative;
+  transition:
+    background 0.12s,
+    color 0.12s;
 }
-#settings-form [role='tab'] .icon {
-  width: 17px;
-  height: 17px;
-}
-#settings-form .tab-status {
-  background: var(--hover);
+#settings-sections button .icon {
   color: var(--muted);
-  font-size: 11.5px;
-  font-weight: 500;
-  border-radius: 5px;
-  padding: 2px 6px;
+  stroke-width: 1.75;
 }
-#settings-form [role='tab'][aria-selected='true'] .tab-status {
-  background: var(--tint);
-  color: var(--accent);
-}
-#settings-form [role='tab']:hover {
+#settings-sections button:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
   color: var(--ink);
 }
-#settings-form [role='tab'][aria-selected='true'] {
-  box-shadow: inset 0 -2px var(--accent);
+#settings-sections button[aria-current='page'] {
+  background: var(--active);
   color: var(--accent);
   font-weight: 600;
 }
-#settings-form [role='tab']:focus-visible {
-  outline-offset: -2px;
-  border-radius: 6px;
+#settings-sections button[aria-current='page'] .icon {
+  color: inherit;
+  stroke-width: 1.95;
 }
-#settings-form [role='tab'].changed::after {
+#tab-updates {
+  margin-top: 22px;
+}
+#tab-updates::before {
   content: '';
   position: absolute;
-  right: -9px;
-  top: 16px;
-  width: 5px;
-  height: 5px;
+  top: -14px;
+  height: 1px;
+  background: var(--line);
+  left: 9px;
+  right: 9px;
+}
+#settings-sections .section-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  background: var(--green);
   border-radius: 50%;
+  margin-left: auto;
+}
+#settings-sections .changed .section-dot {
   background: var(--accent);
 }
-
-#settings-form [role='tabpanel'] {
+.settings-brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-top: auto;
+  padding: 30px 11px 23px;
+  font-size: 20px;
+  letter-spacing: -0.9px;
+  line-height: 1;
+  font-weight: 700;
+}
+.settings-brand .muted {
+  font-size: 12px;
+  letter-spacing: normal;
+  margin: 3px 0 0 1px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.settings-brand .logo {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  background: #585edb;
+  color: #fff;
+}
+.settings-brand .logo .icon {
+  width: 18px;
+  height: 18px;
+  stroke-width: 2.6;
+}
+#settings-form [role='region'] {
+  grid-row: 2;
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--control) transparent;
-  padding: 0 var(--inset);
+  padding: 0 var(--inset) 18px;
   animation: settings-reveal 0.19s ease-out;
   scroll-padding: 14px;
 }
@@ -198,18 +330,23 @@ html[data-theme='dark'] #settings-dialog {
 }
 #settings-form footer {
   border-top: 1px solid var(--line);
-  padding: 16px var(--inset);
+  grid-row: 4;
+  padding: 17px var(--inset);
   gap: 10px;
+}
+#settings-form footer .btn {
+  padding: 7px 16px;
+  min-height: 38px;
 }
 #settings-form #changes {
   margin-right: auto;
   font-size: 13px;
-  color: var(--muted);
+  color: var(--subtext);
   line-height: 1.25;
 }
 /* Appearance swatches are tiny versions of the board. */
 #settings-form .appearance {
-  padding: 23px 0 21px;
+  padding: 2px 0 16px;
 }
 #settings-form .appearance legend {
   font-size: 15px;
@@ -226,7 +363,7 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form .theme {
   position: relative;
   display: grid;
-  gap: 10px;
+  gap: 7px;
   text-align: center;
   font-size: 13px;
   font-weight: 500;
@@ -239,7 +376,7 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form .preview {
   position: relative;
   display: block;
-  height: 90px;
+  height: 82px;
   border-radius: 8px;
   overflow: hidden;
   box-shadow: 0 0 0 1px var(--line);
@@ -308,6 +445,7 @@ html[data-theme='dark'] #settings-dialog {
   stroke-width: 3;
 }
 #settings-form .runtime-options {
+  padding-top: 16px;
   border-top: 1px solid var(--line);
 }
 #settings-form .runtime-options .themes {
@@ -315,8 +453,8 @@ html[data-theme='dark'] #settings-dialog {
   gap: 12px;
 }
 #settings-form .runtime-options .preview {
-  height: 104px;
-  padding: 8px;
+  height: 80px;
+  padding: 6px;
   background: var(--bg);
 }
 .runtime-sample {
@@ -337,6 +475,9 @@ html[data-theme='dark'] #settings-dialog {
   text-align: left;
   font-size: 10px;
   font-weight: 400;
+}
+.runtime-sample .muted {
+  display: none;
 }
 .runtime-sample strong {
   font-size: 12px;
@@ -375,11 +516,11 @@ html[data-theme='dark'] #settings-dialog {
     padding: 0 7px;
     gap: 3px;
   }
-  .runtime-sample strong {
-    font-size: 11px;
-  }
   .runtime-sample .muted {
     display: none;
+  }
+  .runtime-sample strong {
+    font-size: 11px;
   }
 }
 @media (max-width: 395px), (min-width: 621px) and (max-width: 700px) {
@@ -405,11 +546,11 @@ html[data-theme='dark'] #settings-dialog {
   min-width: 0;
 }
 #settings-form .copy strong {
-  font-size: 14px;
-  letter-spacing: -0.1px;
+  font-size: 14.5px;
+  letter-spacing: -0.17px;
 }
 #settings-form #general .row {
-  min-height: 81px;
+  padding-block: 13px;
 }
 #settings-form .segments {
   background: var(--hover);
@@ -427,7 +568,7 @@ html[data-theme='dark'] #settings-dialog {
   justify-content: center;
   gap: 7px;
   border-radius: 7px;
-  padding: 7px 14px;
+  padding: 7px 11px;
   color: var(--muted);
   font-size: 13px;
   font-weight: 500;
@@ -453,10 +594,10 @@ html[data-theme='dark'] #settings-dialog {
   display: inline-block;
   flex: none;
   position: relative;
-  width: 36px;
-  height: 21px;
+  width: 37px;
+  height: 22px;
   border-radius: 12px;
-  background: var(--control);
+  background: color-mix(in srgb, var(--control) 70%, var(--muted));
   cursor: pointer;
   transition: background 0.16s;
   vertical-align: middle;
@@ -466,8 +607,8 @@ html[data-theme='dark'] #settings-dialog {
   position: absolute;
   top: 3px;
   left: 3px;
-  height: 15px;
-  width: 15px;
+  height: 16px;
+  width: 16px;
   border-radius: 50%;
   background: white;
   box-shadow: 0 1px 2px #17203938;
@@ -501,7 +642,7 @@ html[data-theme='dark'] #settings-dialog {
 /* Rules */
 #settings-form #auto .row:first-child {
   border-top: 0;
-  padding-top: 22px;
+  padding-top: 4px;
 }
 #settings-form #auto .row {
   padding-block: 15px;
@@ -610,7 +751,7 @@ html[data-theme='dark'] #settings-dialog {
   padding-bottom: 16px;
 }
 #settings-form .instance-head {
-  margin: 22px 0 16px;
+  margin: 2px 0 16px;
 }
 #settings-form .instance-head .btn {
   font-size: 13px;
@@ -757,49 +898,131 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form .removed button {
   margin-left: auto;
 }
-@media (max-width: 765px) {
-  #settings-form .tab-status {
-    display: none;
+@media (max-width: 940px) {
+  #settings-dialog {
+    --inset: 26px;
+    width: calc(100vw - 32px);
+  }
+  #settings-form {
+    grid-template-columns: 206px minmax(0, 1fr);
+  }
+  .settings-sidebar {
+    padding-inline: 10px;
+  }
+  #settings-sections button {
+    font-size: 14px;
+    gap: 10px;
+    padding-inline: 10px;
+  }
+  #settings-title {
+    font-size: 18px;
   }
 }
-@media (max-width: 610px) {
-  #settings-form .hide-narrow {
+@media (min-width: 701px) and (max-width: 860px) {
+  #settings-dialog {
+    --inset: 21px;
+  }
+  #settings-form {
+    grid-template-columns: 188px minmax(0, 1fr);
+  }
+  #settings-sections button {
+    padding-inline: 9px;
+    font-size: 13.5px;
+    gap: 8px;
+  }
+  #settings-sections button .icon {
+    width: 16px;
+    height: 16px;
+  }
+  .settings-sidebar .sidebar-heading {
+    padding-inline: 8px;
+  }
+  #settings-title {
+    font-size: 17.5px;
+  }
+  #settings-form .runtime-options .themes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 860px) {
+  #settings-form .opening {
+    flex-wrap: wrap;
+  }
+  #settings-form .opening .copy {
+    flex-basis: calc(100% - 45px);
+  }
+  #settings-form .opening .segments {
+    width: 100%;
+  }
+}
+@media (max-height: 740px) {
+  #settings-dialog {
+    height: min(678px, calc(100dvh - 26px));
+  }
+  #settings-form {
+    --header: 68px;
+  }
+  #settings-form footer {
+    padding-block: 12px;
+  }
+}
+@media (max-width: 700px) {
+  #settings-dialog {
+    width: calc(100vw - 20px);
+    height: min(724px, calc(100dvh - 20px));
+    border-radius: 15px;
+  }
+  #settings-form {
+    --header: 66px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #settings-form > :not(.settings-sidebar) {
+    grid-column: 1;
+  }
+  #settings-form[data-browsing='false'] .settings-sidebar,
+  #settings-form[data-browsing='true'] > :not(.settings-sidebar) {
     display: none;
   }
-  #settings-form [role='tab'] span {
-    text-transform: capitalize;
+  #settings-form .compact {
+    display: flex;
+  }
+  #sections-open {
+    margin-left: -7px;
+  }
+  #settings-form header {
+    gap: 8px;
+  }
+  #settings-sections button > .compact {
+    margin-left: auto;
+  }
+  #settings-sections button > .compact .icon {
+    width: 16px;
+    height: 16px;
+  }
+  #settings-sections button {
+    font-size: 15px;
+    min-height: 49px;
+    gap: 14px;
+    padding-inline: 14px;
+  }
+  #pane-title,
+  #settings-title {
+    font-size: 20px;
+  }
+  .settings-sidebar {
+    padding: 0 14px;
+    border: 0;
+  }
+  .settings-brand {
+    padding-bottom: 18px;
+  }
+  #settings-sections .section-dot {
+    margin: 0;
   }
 }
 @media (max-width: 620px) {
   #settings-dialog {
     --inset: 20px;
-  }
-  #settings-dialog {
-    width: calc(100vw - 20px);
-    height: min(720px, calc(100dvh - 24px));
-    border-radius: 14px;
-  }
-  #settings-form header {
-    padding-block: 14px 4px;
-  }
-  #settings-form h1 {
-    font-size: 18px;
-  }
-  #settings-form [role='tablist'] {
-    gap: 12px;
-  }
-  #settings-form [role='tab'] {
-    font-size: 13px;
-    height: 44px;
-    gap: 5px;
-  }
-  #settings-form [role='tab'].changed::after {
-    top: 12px;
-    right: -5px;
-  }
-  #settings-form [role='tab'] .icon {
-    width: 15px;
-    height: 15px;
   }
   #settings-form .themes {
     gap: 13px;
@@ -816,31 +1039,22 @@ html[data-theme='dark'] #settings-dialog {
   #settings-form .theme {
     font-size: 12px;
   }
-  #settings-form .appearance {
-    padding-block: 19px 15px;
+
+  #settings-form .copy strong {
+    font-size: 14px;
   }
   #settings-form .row {
     gap: 10px;
     padding-block: 14px;
   }
-  #settings-form #general .row {
-    min-height: 0;
-  }
+
   #settings-form .row > .icon {
     align-self: flex-start;
     margin-top: 2px;
     width: 17px;
     height: 17px;
   }
-  #settings-form .opening {
-    flex-wrap: wrap;
-  }
-  #settings-form .opening .copy {
-    flex-basis: calc(100% - 32px);
-  }
-  #settings-form .segments {
-    width: 100%;
-  }
+
   #settings-form .segments label {
     padding: 8px;
   }
@@ -870,9 +1084,7 @@ html[data-theme='dark'] #settings-dialog {
   #settings-form #auto .row {
     padding-block: 12px;
   }
-  #settings-form #auto .row:first-child {
-    padding-top: 16px;
-  }
+
   #settings-form .summary {
     padding: 12px;
   }
@@ -905,13 +1117,6 @@ html[data-theme='dark'] #settings-dialog {
   #settings-dialog {
     --inset: 17px;
   }
-  #settings-form [role='tablist'] {
-    gap: 0;
-    justify-content: space-between;
-  }
-  #settings-form [role='tab'] .icon {
-    display: none;
-  }
   #settings-form .instance-line .sync-text {
     display: none;
   }
@@ -924,8 +1129,11 @@ html[data-theme='dark'] #settings-dialog {
   #settings-dialog {
     --inset: 14px;
   }
-  #settings-form [role='tab'] {
-    font-size: 12px;
+  #settings-form .segments .icon {
+    display: none;
+  }
+  #settings-form footer .btn {
+    padding-inline: 9px;
   }
   #settings-form .segments label {
     font-size: 12px;
@@ -944,7 +1152,7 @@ html[data-theme='dark'] #settings-dialog {
     font-size: 11px;
   }
 }
-@media (min-width: 621px) and (max-width: 695px) {
+@media (min-width: 621px) and (max-width: 860px) {
   #settings-form .segments label {
     padding-inline: 9px;
   }
@@ -955,33 +1163,9 @@ html[data-theme='dark'] #settings-dialog {
     padding-inline: 8px;
   }
 }
-@media (min-width: 621px) and (max-height: 683px) {
-  #settings-form header {
-    padding-block: 12px 0;
-  }
-  #settings-form [role='tab'] {
-    height: 43px;
-  }
-  #settings-form .appearance {
-    padding-block: 16px;
-  }
-  #settings-form .preview {
-    height: 76px;
-  }
-  #settings-form #general .row {
-    min-height: 0;
-    padding-block: 12px;
-  }
-  #settings-form footer {
-    padding-block: 12px;
-  }
-}
 @media (max-height: 550px) {
-  #settings-form header {
-    padding-block: 6px 0;
-  }
-  #settings-form [role='tab'] {
-    height: 39px;
+  #settings-form {
+    --header: 54px;
   }
   #settings-form footer {
     padding-block: 8px;
@@ -1002,6 +1186,9 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form #briefing h3 {
   margin: 20px 0 0;
   font-size: 15px;
+}
+#settings-form #briefing h3:first-child {
+  margin-top: 0;
 }
 #settings-form #briefing .segments {
   margin-top: 12px;
@@ -1153,10 +1340,11 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form #auto .form-note button {
   font-size: 12px;
 }
-@media (max-width: 740px) {
+@media (max-width: 860px) {
   #settings-form .automated-options {
-    grid-template-columns: 128px 1fr;
-    gap: 20px;
+    grid-template-columns: 123px minmax(0, 1fr);
+    margin-left: 0;
+    gap: 14px;
   }
   #settings-form .automated-options .flex {
     column-gap: 14px;
@@ -1218,17 +1406,12 @@ html[data-theme='dark'] #settings-dialog {
   }
 }
 
-@media (min-width: 621px) {
-  #settings-dialog:has(#mcp:not([hidden])) {
-    height: min(810px, calc(100dvh - 40px));
-  }
-}
 #settings-form #mcp .row {
   padding-block: 10px;
 }
 #settings-form #mcp .mcp-access {
   border: 0;
-  padding-block: 17px;
+  padding-block: 4px 17px;
 }
 #settings-form .mcp-access strong {
   font-size: 16px;
@@ -1387,9 +1570,6 @@ html[data-theme='dark'] #settings-dialog {
   transform: rotate(90deg);
 }
 @media (max-width: 620px) {
-  #settings-dialog:has(#mcp:not([hidden])) {
-    height: calc(100dvh - 24px);
-  }
   #settings-form .mcp-access strong {
     font-size: 15px;
   }

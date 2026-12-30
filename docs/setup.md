@@ -22,13 +22,14 @@ On macOS and Windows, closing the window leaves sync running when the tray is av
 
 ## Updating JAB
 
-If your menu says **Updates Disabled** or only opens GitHub Releases, manually install a stable release with update support once. Use the matching Windows setup executable or macOS DMG. Keep your board data in place. On builds without a configured updater, **Check for Updates…** opens [GitHub Releases](https://github.com/mkay1375/jab/releases/latest) for manual downloads.
+Open **Board settings → Updates** to see your installed version and the last successful check. Select **Check for updates** to check now, even when automatic checks are off. If a newer stable version is available, review **Release notes** on GitHub and choose **Download and install** when ready.
 
-On Windows, open the JAB system tray menu. On macOS, use the menu bar icon. Use these controls to manage stable releases for your processor.
+Two preferences control background updates. Choose **Save settings** to apply them. The same preferences appear in the Windows system tray and the macOS menu bar.
 
-- **Check for Updates…** checks now and asks before installing.
-- **Automatically Check for Updates** is on by default. JAB checks 30 seconds after launch and every 24 hours while running. Turn it off to disable both automatic options.
-- **Automatically Download and Install** is off by default. Enable it to let JAB install verified updates in the background without asking first.
+- **Automatically check for updates** is on by default. JAB checks 30 seconds after launch and every 24 hours while running. Turning it off also turns off automatic installation.
+- **Automatically download and install** is off by default. Turn it on to let JAB install verified updates in the background without asking first.
+
+If you see **View releases**, your build uses manual downloads. Open [GitHub Releases](https://github.com/mkay1375/jab/releases/latest) and install the matching Windows setup executable or macOS DMG to get automatic updates. Keep your board data in place.
 
 JAB verifies the Tauri signature and version before installation. On Windows, installation closes JAB, shows progress and relaunches the app. Save any edits before installing or enabling automatic installation.
 
