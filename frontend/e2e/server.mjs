@@ -207,6 +207,7 @@ export async function startFixtureServer(port = 4199) {
           failure.status || 503,
         );
       }
+      if (url.pathname === '/api/agents/detect') return json({ profiles: [] });
       if (url.pathname === '/api/preferences') {
         if (req.method === 'GET') return json(preferences);
         if (req.method !== 'POST')

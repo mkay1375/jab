@@ -1,3 +1,10 @@
+import {
+  isCodex,
+  environmentName,
+  harnessNames,
+  statusLabels,
+  transcriptAccess,
+} from '../lib/agents.ts';
 import { Network, Sparkles } from 'lucide-react';
 import { TaskColumnSelect, TaskMoveButton } from './task-column.tsx';
 import { CardTags, TagPicker } from './task-tags.tsx';
@@ -53,7 +60,9 @@ export function TaskDetail({
 }: TaskDetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const last = useRef(entry);
-  const link = codexLink(entry?.task.openUrl);
+  const link = codexLink(
+    entry && isCodex(entry.task) ? entry.task.openUrl : null,
+  );
   if (entry) last.current = entry;
   const guard = useRef<() => boolean>(() => true);
   const close = () => {
@@ -172,6 +181,7 @@ function TaskDetailContent({
     }
     setEditing(field);
   };
+  const { blocked, notice } = transcriptAccess(task, board.instances);
   // Some sources expose only the thread timestamp until a turn is available.
   const key = [
     'task-content',
@@ -180,13 +190,16 @@ function TaskDetailContent({
     task.turn?.id ?? task.updatedAt,
     task.turn?.completedAt,
     task.userMessageCount,
+    task.transcriptRevision,
+    blocked,
   ] as const;
   const client = useQueryClient();
   const base = '/api/chats/' + encodeURIComponent(task.id);
   const content = useQuery({
     queryKey: key,
     queryFn: ({ signal }) => request<ChatData>(base, { signal }),
-    enabled: open,
+    enabled: open && !blocked,
+    gcTime: isCodex(task) ? undefined : 0,
     staleTime: Infinity,
     retry: false,
   });
@@ -197,6 +210,8 @@ function TaskDetailContent({
       const data = await request<ChatData>(
         base + (cursor ? '?' + new URLSearchParams({ before: cursor }) : ''),
       );
+      // Do not recreate an obsolete page after a revision change or removal.
+      if (!client.getQueryState(key)) return;
       client.setQueryData<ChatData>(key, (previous) =>
         older && previous
           ? { ...data, messages: [...data.messages, ...previous.messages] }
@@ -357,9 +372,10 @@ function TaskDetailContent({
         {status.attention && (
           <div className="attention-callout">
             <strong>{status.label}</strong>
-            {/Waiting/.test(status.label)
-              ? 'Open the chat in Codex to respond and continue this task.'
-              : task.githubError || 'Review this task before continuing.'}
+            {task.attentionReason ||
+              (isCodex(task) && /Waiting/.test(status.label)
+                ? 'Open the chat in Codex to respond and continue this task.'
+                : task.githubError || 'Review this task before continuing.')}
           </div>
         )}
         <AutoResolvePanel
@@ -414,7 +430,16 @@ function TaskDetailContent({
           aria-labelledby={tab + '-tab'}
           aria-busy={loading}
         >
-          {failure ? (
+          {notice && (
+            <p className="prompt-content" role="status">
+              {notice}
+            </p>
+          )}
+          {blocked ? (
+            <p className="prompt-content" role="status">
+              {blocked}
+            </p>
+          ) : failure ? (
             <>
               <p className="form-error" role="alert">
                 {failure}
@@ -508,9 +533,39 @@ function TaskDetailContent({
         <section className="detail-section">
           <h3>Details</h3>
           <div className="property">
-            <span>Codex instance</span>
+            <span>{isCodex(task) ? 'Codex instance' : 'Agent profile'}</span>
             <strong>{instanceName(board, task)}</strong>
           </div>
+          <div className="property">
+            <span>Environment</span>
+            <strong>{environmentName(task.environmentId)}</strong>
+          </div>
+          {!isCodex(task) && (
+            <>
+              <div className="property">
+                <span>Harness</span>
+                <strong>{harnessNames[task.harness!]}</strong>
+              </div>
+              <div className="property">
+                <span>Source status</span>
+                <strong>{statusLabels[task.sourceStatus ?? 'unknown']}</strong>
+              </div>
+              <div className="property">
+                <span>Session ID</span>
+                <strong>{task.nativeId || 'Unknown'}</strong>
+              </div>
+              {['format', 'version', 'state'].map((key) => {
+                const value = task.sourceMetadata?.[key];
+                return typeof value === 'string' ||
+                  typeof value === 'number' ? (
+                  <div className="property" key={key}>
+                    <span>Source {key}</span>
+                    <strong>{value}</strong>
+                  </div>
+                ) : null;
+              })}
+            </>
+          )}
           <div className="property">
             <span>Project</span>
             <strong>
@@ -535,7 +590,7 @@ function TaskDetailContent({
               <strong>{task.branch}</strong>
             </div>
           )}
-          <>
+          {isCodex(task) && (
             <div className="property">
               <span>Pull request</span>
               <button
@@ -558,69 +613,72 @@ function TaskDetailContent({
                   : 'Link a pull request'}
               </button>
             </div>
-            {task.pull && (
-              <div className="property">
-                <span>PR status</span>
-                <a
-                  href={pending ? undefined : task.pull.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link-control"
-                  aria-disabled={Boolean(pending) || undefined}
-                  tabIndex={pending ? -1 : undefined}
-                >
-                  {task.pullState || 'Checking…'}
-                  <Icon name="open" />
-                </a>
-              </div>
-            )}
-          </>
+          )}
+          {task.pull && (
+            <div className="property">
+              <span>PR status</span>
+              <a
+                href={pending ? undefined : task.pull.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="link-control"
+                aria-disabled={Boolean(pending) || undefined}
+                tabIndex={pending ? -1 : undefined}
+              >
+                {!isCodex(task) && '#' + task.pull.number + ' · '}
+                {task.pullState || (isCodex(task) ? 'Checking…' : 'Open link')}
+                <Icon name="open" />
+              </a>
+            </div>
+          )}
         </section>
-        {!task.pull && Boolean(task.pullSuggestions?.length) && (
-          <section className="detail-section pull-suggestions">
-            <h3>PRs mentioned in this chat</h3>
-            <p className="pull-suggestions-note">
-              These links are references. Link a PR only if it belongs to this
-              task.
-            </p>
-            {task.pullSuggestions?.map((suggestion) => (
-              <div className="property pull-suggestion" key={suggestion.url}>
-                <a
-                  className="link-control"
-                  href={pending ? undefined : suggestion.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  aria-disabled={Boolean(pending) || undefined}
-                  tabIndex={pending ? -1 : undefined}
-                  aria-label={
-                    'View ' +
-                    suggestion.repository +
-                    ' PR #' +
-                    suggestion.number +
-                    ' on GitHub'
-                  }
-                >
-                  {suggestion.repository} #{suggestion.number}
-                </a>
-                <button
-                  type="button"
-                  className="btn quiet"
-                  disabled={Boolean(pending)}
-                  aria-label={
-                    'Link ' +
-                    suggestion.repository +
-                    ' PR #' +
-                    suggestion.number +
-                    ' to this task'
-                  }
-                  onClick={() => link(suggestion.url)}
-                >
-                  Link PR #{suggestion.number}
-                </button>
-              </div>
-            ))}
-          </section>
-        )}
+        {isCodex(task) &&
+          !task.pull &&
+          Boolean(task.pullSuggestions?.length) && (
+            <section className="detail-section pull-suggestions">
+              <h3>PRs mentioned in this chat</h3>
+              <p className="pull-suggestions-note">
+                These links are references. Link a PR only if it belongs to this
+                task.
+              </p>
+              {task.pullSuggestions?.map((suggestion) => (
+                <div className="property pull-suggestion" key={suggestion.url}>
+                  <a
+                    className="link-control"
+                    href={pending ? undefined : suggestion.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-disabled={Boolean(pending) || undefined}
+                    tabIndex={pending ? -1 : undefined}
+                    aria-label={
+                      'View ' +
+                      suggestion.repository +
+                      ' PR #' +
+                      suggestion.number +
+                      ' on GitHub'
+                    }
+                  >
+                    {suggestion.repository} #{suggestion.number}
+                  </a>
+                  <button
+                    type="button"
+                    className="btn quiet"
+                    disabled={Boolean(pending)}
+                    aria-label={
+                      'Link ' +
+                      suggestion.repository +
+                      ' PR #' +
+                      suggestion.number +
+                      ' to this task'
+                    }
+                    onClick={() => link(suggestion.url)}
+                  >
+                    Link PR #{suggestion.number}
+                  </button>
+                </div>
+              ))}
+            </section>
+          )}
         <TaskMoveError task={task} actions={actions} />
         <PendingFeedback pending={pending} />
       </div>
@@ -666,7 +724,7 @@ function TaskDetailContent({
             {taskIsDone(task) ? 'Move to Open' : 'Mark resolved'}
           </button>
         </>
-        {task.openUrl && (
+        {isCodex(task) && task.openUrl && (
           <CodexLink
             className="btn primary"
             id="detail-open-codex"
@@ -679,13 +737,15 @@ function TaskDetailContent({
           </CodexLink>
         )}
       </footer>
-      <PullLinkDialog
-        entry={entry}
-        open={linkOpen}
-        onClose={() => setLinkOpen(false)}
-        actions={actions}
-        suggestedUrl={suggestedUrl}
-      />
+      {isCodex(task) && (
+        <PullLinkDialog
+          entry={entry}
+          open={linkOpen}
+          onClose={() => setLinkOpen(false)}
+          actions={actions}
+          suggestedUrl={suggestedUrl}
+        />
+      )}
     </>
   );
 }

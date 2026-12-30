@@ -1,0 +1,706 @@
+.agent-mark {
+  width: 42px;
+  height: 42px;
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--hover);
+  color: var(--ink);
+}
+.agent-mark svg {
+  width: 25px;
+  height: 25px;
+  display: block;
+}
+.agent-mark.codex {
+  background: var(--ink);
+  color: var(--surface);
+}
+.agent-mark.claude {
+  color: #c55b34;
+  color: light-dark(#c55b34, #fa9366);
+  background: color-mix(
+    in srgb,
+    light-dark(#c55b34, #fa9366) 12%,
+    var(--surface)
+  );
+}
+.agent-mark.claude svg {
+  width: 28px;
+  height: 28px;
+}
+.agent-mark.opencode svg {
+  width: 24px;
+  height: 24px;
+}
+.agent-mark.cursor svg {
+  width: 27px;
+  height: 27px;
+}
+.agent-mark.jsonl {
+  background: var(--green-bg);
+  color: var(--green);
+}
+.agent-mark.acp {
+  background: var(--tint);
+  color: var(--accent);
+}
+.instance-name .agent-mark {
+  width: 36px;
+  height: 36px;
+  border-radius: 9px;
+}
+.instance-name .agent-mark svg {
+  width: 22px;
+  height: 22px;
+}
+#agent-setup header .agent-mark {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+#agent-setup header .agent-mark svg {
+  width: 21px;
+  height: 21px;
+}
+#agent-setup .body {
+  padding: 0 var(--inset) 22px;
+  overflow: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--control) transparent;
+  scroll-padding: 12px;
+}
+#agent-setup footer {
+  flex: none;
+  padding-block: 15px;
+}
+#agent-setup .subtitle {
+  color: var(--muted);
+  font-size: 14px;
+  margin: 9px 0 0;
+  overflow-wrap: anywhere;
+}
+#agent-setup .footnote {
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+#agent-setup .footnote .icon {
+  width: 16px;
+  height: 16px;
+  color: var(--green);
+}
+#agent-setup .split,
+#agent-setup .discovery {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+#agent-setup .discovery {
+  padding: 21px 0 20px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--line);
+}
+#agent-setup .builtins,
+#agent-setup .grid-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+#agent-setup .builtins {
+  margin: 12px 0 26px;
+}
+#agent-setup .agent-choice {
+  width: 100%;
+  display: flex;
+  text-align: left;
+  align-items: center;
+  justify-content: start;
+  gap: 14px;
+  padding: 15px;
+  border-radius: 11px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+#agent-setup .builtins .agent-choice {
+  min-height: 88px;
+  border: 1px solid var(--stroke);
+  box-shadow: 0 1px 2px #17203906;
+}
+#agent-setup .copy {
+  flex: 1;
+  min-width: 0;
+}
+#agent-setup .agent-choice strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.25px;
+}
+#agent-setup .agent-choice .help {
+  margin-top: 3px;
+  font-size: 13px;
+}
+#agent-setup .agent-choice > .icon {
+  color: var(--muted);
+  width: 16px;
+  height: 16px;
+}
+#agent-setup .builtins .agent-choice:hover,
+#agent-setup .builtins .agent-choice:focus-visible {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--tint) 40%, var(--surface));
+}
+#agent-setup .agent-choice:hover > .icon {
+  color: var(--accent);
+}
+#agent-setup .others {
+  margin: 6px -10px -8px;
+}
+#agent-setup .others button {
+  padding: 14px 10px;
+  border-radius: 8px;
+  position: relative;
+}
+#agent-setup .others button + button:before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: 64px;
+  right: 10px;
+  height: 1px;
+  background: var(--line);
+}
+#agent-setup .others button:hover {
+  background: var(--hover);
+}
+#agent-setup .others .agent-mark {
+  width: 40px;
+  height: 40px;
+}
+#agent-setup .others .agent-mark svg {
+  width: 21px;
+  height: 21px;
+}
+#agent-setup .mini-check {
+  display: inline-grid;
+  place-items: center;
+  color: var(--green);
+  background: var(--green-bg);
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  margin-right: -5px;
+}
+#agent-setup .mini-check svg {
+  width: 13px;
+  height: 13px;
+  stroke-width: 2.5;
+}
+#agent-setup .profiles-head {
+  margin: 21px 0 10px;
+}
+#agent-setup #options {
+  display: grid;
+  gap: 8px;
+}
+#agent-setup .radio-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--stroke);
+  border-radius: 9px;
+  transition:
+    background 0.15s,
+    border-color 0.15s;
+}
+#agent-setup .radio-row:hover {
+  border-color: var(--control);
+}
+#agent-setup .radio-row:has(:checked) {
+  background: color-mix(in srgb, var(--tint) 48%, var(--surface));
+  border-color: var(--accent);
+}
+#agent-setup .radio-row input,
+#agent-setup .trust input {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+#agent-setup .name-field {
+  margin: 16px 0 18px;
+}
+:is(#agent-setup, #profiles) .health {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--bg);
+  border: 1px solid var(--line);
+  padding: 12px 0;
+  border-radius: 10px;
+}
+:is(#agent-setup, #profiles) .health > div {
+  display: grid;
+  gap: 3px;
+  padding: 0 15px;
+  align-content: start;
+}
+:is(#agent-setup, #profiles) .health > div + div {
+  border-left: 1px solid var(--line);
+}
+:is(#agent-setup, #profiles) .health span {
+  color: var(--muted);
+  font-size: 12px;
+}
+:is(#agent-setup, #profiles) .health strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+#agent-setup .preview-head {
+  margin: 19px 0 5px;
+}
+#agent-setup .conversation-list summary {
+  width: 100%;
+  padding: 11px 0;
+  font-size: 13px;
+  gap: 10px;
+  color: var(--ink);
+}
+#agent-setup .conversation-list details + details {
+  border-top: 1px solid var(--line);
+}
+#agent-setup .conversation-list summary .icon {
+  color: var(--muted);
+  width: 15px;
+  height: 15px;
+}
+#agent-setup .conversation-list summary span:first-of-type {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#agent-setup .conversation-list summary:hover span:first-of-type {
+  color: var(--accent);
+}
+#agent-setup .conversation-list details[open] summary .icon:last-child {
+  transform: rotate(180deg);
+}
+#agent-setup .conversation-list .state {
+  margin-left: auto;
+}
+#agent-setup .conversation-list {
+  border-bottom: 1px solid var(--line);
+}
+#agent-setup .state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+}
+#agent-setup .state:before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+  flex: none;
+}
+#agent-setup .transcript {
+  border-radius: 8px;
+  padding: 12px 14px;
+  background: var(--bg);
+  font-size: 13px;
+  margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+#agent-setup .transcript b {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  display: block;
+  margin-bottom: 2px;
+}
+#agent-setup .transcript p + p {
+  margin-top: 9px;
+}
+:is(#agent-setup, #profiles) .caps {
+  margin-top: 13px;
+  font-size: 13px;
+}
+:is(#agent-setup, #profiles) .caps summary {
+  color: var(--accent);
+  gap: 5px;
+  padding: 3px 0;
+  margin-left: -3px;
+}
+:is(#agent-setup, #profiles) .caps[open] > summary > .icon {
+  transform: rotate(90deg);
+}
+:is(#agent-setup, #profiles) .cap-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 26px;
+  padding: 10px 0 4px;
+  font-size: 12px;
+}
+:is(#agent-setup, #profiles) .notice,
+#agent-setup .result-line {
+  display: flex;
+  gap: 9px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.55;
+  margin: 16px 0;
+  padding: 12px 14px;
+  border-radius: 9px;
+}
+:is(#agent-setup, #profiles) .notice svg,
+#agent-setup .result-line svg {
+  margin-top: 1px;
+  width: 17px;
+}
+:is(#agent-setup, #profiles) .notice.warning {
+  background: var(--amber-bg);
+  color: var(--amber);
+}
+#agent-setup .result-line {
+  color: var(--green);
+  background: var(--green-bg);
+  font-weight: 500;
+}
+#agent-setup .directory {
+  margin-top: 14px;
+}
+#agent-setup .mapping {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 13px 10px;
+}
+#agent-setup .mapping input::placeholder {
+  font-family: 'Avenir Next', 'Segoe UI', sans-serif;
+  color: var(--muted);
+}
+#agent-setup .record {
+  margin: 10px 0;
+  padding: 10px;
+  border-radius: 7px;
+  background: var(--bg);
+  white-space: pre-wrap;
+}
+#agent-setup .acp-fields {
+  display: grid;
+  gap: 12px;
+}
+#agent-setup .trust {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-weight: 500;
+  font-size: 13px;
+}
+#settings-dialog:has(#agent-setup) {
+  width: min(664px, calc(100vw - 32px));
+  height: fit-content;
+}
+#agent-setup {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 42px);
+  overflow-wrap: anywhere;
+}
+#agent-setup header,
+#agent-setup footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-inline: var(--inset);
+}
+#agent-setup header {
+  padding-top: 20px;
+}
+#agent-setup h1 {
+  font-size: 20px;
+  letter-spacing: -0.6px;
+  flex: 1;
+  outline: none;
+}
+#agent-setup h3 {
+  font-size: 15px;
+}
+#agent-setup footer {
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+}
+#agent-setup fieldset {
+  margin: 0;
+  border: none;
+  min-height: 0;
+}
+#agent-setup .help {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+#agent-setup .text-btn {
+  color: var(--accent);
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+}
+#agent-setup .text-btn:hover {
+  text-decoration: underline;
+}
+#agent-setup .text-btn .icon {
+  width: 15px;
+}
+#agent-setup label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+}
+#agent-setup input,
+#agent-setup textarea {
+  font-size: 14px;
+  min-width: 0;
+  width: 100%;
+  font-weight: 400;
+}
+#agent-setup textarea {
+  resize: vertical;
+}
+#agent-setup input:is([type='checkbox'], [type='radio']) {
+  min-height: 0;
+  width: 16px;
+  margin: 0;
+  padding: 0;
+}
+#agent-setup .trust {
+  margin-block: 12px;
+}
+#agent-setup .discovery label {
+  position: relative;
+  max-width: 60%;
+}
+#agent-setup .discovery label .icon {
+  position: absolute;
+  left: 11px;
+  top: 10px;
+  pointer-events: none;
+  width: 15px;
+}
+#agent-setup select {
+  min-width: 0;
+  padding: 7px 10px 7px 34px;
+  min-height: 36px;
+  width: 100%;
+}
+#agent-setup .discovery button {
+  flex: none;
+  font-size: 13px;
+}
+#agent-setup .map-head {
+  margin: 20px 0 10px;
+  padding-top: 15px;
+  border-top: 1px solid var(--line);
+}
+#agent-setup .directory .directory,
+#agent-setup .profiles-head .directory {
+  margin: 0;
+}
+#agent-setup .directory .text-btn {
+  white-space: nowrap;
+}
+#agent-setup .grid-two,
+#agent-setup .acp-fields {
+  margin-top: 20px;
+}
+#agent-setup .mapping input,
+#agent-setup .acp-fields textarea,
+#agent-setup .acp-fields label:nth-child(2) input,
+.path,
+.record {
+  font:
+    12px/1.5 Menlo,
+    monospace;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+#agent-setup .mapping label {
+  font-size: 12px;
+}
+#agent-setup summary {
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+#agent-setup summary::-webkit-details-marker {
+  display: none;
+}
+#agent-setup dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 8px 14px;
+  font-size: 13px;
+}
+#agent-setup dt {
+  color: var(--muted);
+}
+#agent-setup dd {
+  margin: 0;
+}
+#agent-setup .transcript p {
+  white-space: pre-wrap;
+}
+#agent-setup [role='alert'] {
+  color: var(--red);
+  max-height: 20dvh;
+  overflow: auto;
+  padding: 8px var(--inset);
+}
+:is(#agent-setup, #profiles) .cap-grid div {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+:is(#agent-setup, #profiles) .cap-grid span,
+#agent-setup .state {
+  color: var(--muted);
+}
+:is(#agent-setup, #profiles) .cap-grid .yes,
+#profiles [data-state='Syncing'],
+#agent-setup [data-state='completed'] {
+  color: var(--green);
+}
+#profiles [data-state='Check source'],
+#agent-setup [data-state='failed'],
+#agent-setup [data-state='awaitingInput'] {
+  color: var(--amber);
+}
+#agent-setup [data-state='running'] {
+  color: var(--blue);
+}
+#settings-form #add-agent {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 50%, var(--line));
+}
+#settings-form #profiles:has(.instance-row:nth-child(5)) .instance-line {
+  min-height: 64px;
+}
+#profiles .record {
+  margin: 8px 0;
+}
+#profiles .instance-action {
+  justify-self: start;
+}
+#profiles .instance-edit {
+  grid-template-columns: minmax(0, 1fr);
+}
+#instance-summary {
+  max-height: 20dvh;
+  overflow: auto;
+}
+#instance-summary .row span:last-child {
+  flex: none;
+}
+#instance-summary .row span:first-of-type {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.instance .agent-mark {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+.instance .agent-mark svg {
+  width: 13px;
+  height: 13px;
+}
+@media (max-width: 570px) {
+  #agent-setup .builtins,
+  #agent-setup .grid-two,
+  :is(#agent-setup, #profiles) .cap-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+  #agent-setup .mapping {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  #agent-setup .builtins .agent-choice {
+    min-height: 62px;
+    padding: 9px;
+  }
+  #agent-setup .agent-choice {
+    gap: 9px;
+  }
+  #agent-setup .agent-mark {
+    width: 34px;
+    height: 34px;
+  }
+  #agent-setup footer {
+    flex-wrap: wrap;
+  }
+  #agent-setup .footnote {
+    width: 100%;
+    font-size: 12px;
+  }
+  #agent-setup .split {
+    flex-wrap: wrap;
+  }
+  :is(#agent-setup, #profiles) .health > div {
+    padding: 0 6px;
+  }
+  :is(#agent-setup, #profiles) .health span {
+    font-size: 11px;
+  }
+}
+
+#settings-form #profiles:has(.instance-row:nth-child(5)) .instance-name {
+  padding-block: 10px;
+}
+#profiles .sync-text::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  background: currentColor;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+#agent-setup #add-instance {
+  margin-top: 12px;
+}
+#profiles .help.path {
+  display: grid;
+  gap: 6px;
+}
+#agent-setup .transcript b {
+  text-transform: capitalize;
+}
+
+#agent-setup :is(h1, h3, strong),
+#settings-form #profiles .instance-name strong {
+  font-weight: 600;
+}
+#profiles + p.help {
+  margin-top: 14px;
+}

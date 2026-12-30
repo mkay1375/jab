@@ -18,6 +18,13 @@ use tempfile::NamedTempFile;
 pub(crate) fn visible_at(row: &Value) -> Option<f64> {
     match (row["updatedAt"].as_f64(), row["todoLinkedAt"].as_f64()) {
         (Some(updated), Some(linked)) => Some(updated.max(linked)),
+        (None, None) if crate::harnesses::kind(row) != "codex" => {
+            // An undated source has no native activity time. The local
+            // resolution event still belongs in this board's history.
+            row["resolutionEvents"].as_array()?.last()?["at"]
+                .as_i64()
+                .map(|ms| ms as f64 / 1000.)
+        }
         (updated, linked) => updated.or(linked),
     }
 }
@@ -39,9 +46,19 @@ CREATE TABLE browser_preferences(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRIC
 CREATE TABLE browser_preferences_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
 ";
 
+struct WriterLock(File);
+
+impl Drop for WriterLock {
+    fn drop(&mut self) {
+        // Release ownership after SQLite closes even if a concurrent process
+        // launch briefly holds a duplicate descriptor between fork and exec.
+        let _ = FileExt::unlock(&self.0);
+    }
+}
+
 pub struct Store {
     pub db: Connection,
-    _lock: File,
+    _lock: WriterLock,
 }
 
 fn connect(path: &Path) -> Result<Connection> {
@@ -217,6 +234,7 @@ impl Store {
             .open(dir.join("board.lock"))?;
         lock.try_lock_exclusive()
             .context("Another app is using the board")?;
+        let lock = WriterLock(lock);
         let path = dir.join("board.sqlite");
         let existing = path.try_exists()?;
         let source = import.map(fs::canonicalize).transpose()?;
@@ -296,6 +314,10 @@ impl Store {
                 }
             }
             let found = store.legacy(folder, custom.then_some(input), legacy_id)?;
+            // A portable board is never authority to start a local executable
+            // or read a new directory. Keep task associations for reattachment.
+            tx.execute("DELETE FROM instances WHERE coalesce(json_extract(payload,'$.harness'),'codex') <> 'codex'", [])?;
+            tx.execute("DELETE FROM settings WHERE key GLOB 'monitor.v1.*'", [])?;
             ensure!(sqlite || found, "No board files found");
             if !existing {
                 store.save_setting("desktop-import", &json!(input))?;
@@ -395,7 +417,10 @@ impl Store {
     // settings-dependent resolution (for example, merged pull requests).
     pub fn board_candidates(&self, since: i64) -> Result<Vec<Value>> {
         let mut query = self.db.prepare(
-            "SELECT payload FROM tasks WHERE updated_at>=? OR (
+            "SELECT payload FROM tasks WHERE updated_at>=?1 OR (
+                updated_at=0 AND json_extract(payload,'$.harness') <> 'codex'
+                AND json_extract(payload,'$.resolutionEvents[#-1].at') >= ?1*1000
+            ) OR (
                 json_extract(payload,'$.manualDone') IS NOT 1 AND
                 json_extract(payload,'$.autoResolve.state') IS NOT 'resolved'
             ) ORDER BY position,rowid",
@@ -469,15 +494,16 @@ impl Store {
             );
             let id = identifier(row)?;
             let environment = row["environmentId"].as_str().unwrap_or("local");
-            if let Some(owner) = self.task_id(environment, profile, thread)? {
+            let harness = crate::harnesses::kind(row);
+            if let Some(owner) = self.session_id(environment, harness, profile, thread)? {
                 ensure!(
                     owner == id,
                     "Session is already associated with another task"
                 );
             } else {
                 self.db.execute(
-                    "INSERT INTO task_sessions VALUES(?,?,'codex',?,?)",
-                    [id, environment, profile, thread],
+                    "INSERT INTO task_sessions VALUES(?,?,?,?,?)",
+                    [id, environment, harness, profile, thread],
                 )?;
             }
         }
@@ -490,7 +516,74 @@ impl Store {
         profile: &str,
         thread: &str,
     ) -> Result<Option<String>> {
-        Ok(self.db.query_row("SELECT task_id FROM task_sessions WHERE environment=? AND harness='codex' AND profile=? AND native_id=?",[environment,profile,thread],|r|r.get(0)).optional()?)
+        self.session_id(environment, "codex", profile, thread)
+    }
+
+    pub fn session_id(
+        &self,
+        environment: &str,
+        harness: &str,
+        profile: &str,
+        native: &str,
+    ) -> Result<Option<String>> {
+        Ok(self.db.query_row("SELECT task_id FROM task_sessions WHERE environment=? AND harness=? AND profile=? AND native_id=?",[environment,harness,profile,native],|r|r.get(0)).optional()?)
+    }
+
+    // Keep in-progress inventories out of task state. One bounded list per
+    // page survives restart without copying the whole inventory on every poll.
+    pub(crate) fn stage_inventory(&self, profile: &str, ids: &Value) -> Result<()> {
+        self.save_setting(
+            &format!("monitor.v1.inventory.{profile}.{}", uuid::Uuid::new_v4()),
+            ids,
+        )
+    }
+
+    pub(crate) fn clear_inventory(&self, profile: &str) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM settings WHERE key GLOB ?1",
+            [format!("monitor.v1.inventory.{profile}.*")],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn reconcile_inventory(
+        &self,
+        environment: &str,
+        harness: &str,
+        profile: &str,
+        ids: &Value,
+    ) -> Result<bool> {
+        let mut query = self.db.prepare(
+            "WITH present(id) AS (
+                SELECT value FROM json_each(?4)
+                UNION ALL
+                SELECT j.value FROM settings s, json_each(s.payload) j WHERE s.key GLOB ?5
+             )
+             SELECT task_id, native_id IN (SELECT id FROM present)
+             FROM task_sessions WHERE environment=?1 AND harness=?2 AND profile=?3",
+        )?;
+        let mut rows = query.query(params![
+            environment,
+            harness,
+            profile,
+            ids,
+            format!("monitor.v1.inventory.{profile}.*")
+        ])?;
+        let mut seen = false;
+        while let Some(row) = rows.next()? {
+            if row.get::<_, bool>(1)? {
+                seen = true;
+                continue;
+            }
+            let id: String = row.get(0)?;
+            // Preserve all manual fields, links and cached messages. Missing
+            // sessions are stale, never evidence of a completed turn.
+            self.db.execute("UPDATE tasks SET payload=json_set(payload,'$.sourceStatus','stale','$.attentionReason',NULL)
+                WHERE id=?1 AND instance_id=?2 AND json_extract(payload,'$.harness')=?3
+                AND json_extract(payload,'$.sourceStatus') IS NOT 'stale'",params![id,profile,harness])?;
+        }
+        self.clear_inventory(profile)?;
+        Ok(seen)
     }
 
     pub fn setting(&self, key: &str) -> Result<Value> {
@@ -553,7 +646,10 @@ impl Store {
     }
 
     pub fn update_preferences(&self, body: &Value) -> Result<Value> {
-        const KEYS: [&str; 16] = [
+        const KEYS: [&str; 19] = [
+            "jab-environment-filter",
+            "jab-harness-filter",
+            "jab-profile-filter",
             "jab-theme",
             "jab-sound",
             "jab-card-click",
@@ -670,6 +766,23 @@ fn validate(name: &str, data: &Value) -> Result<()> {
 mod tests {
     use super::*;
     use tempfile::tempdir;
+
+    #[cfg(unix)]
+    #[test]
+    fn harnesses_peer_start_cannot_extend_the_board_lock() -> Result<()> {
+        let dir = tempdir()?;
+        let first = Store::open(dir.path(), None)?;
+        // A process starting in another thread may still have the same open
+        // file description until exec closes its inherited descriptors.
+        let inherited = first._lock.0.try_clone()?;
+        assert!(Store::open(dir.path(), None).is_err());
+        drop(first);
+        let second = Store::open(dir.path(), None)?;
+        drop(inherited);
+        assert!(Store::open(dir.path(), None).is_err());
+        drop(second);
+        Ok(())
+    }
 
     #[test]
     fn legacy_import_and_restart() -> Result<()> {

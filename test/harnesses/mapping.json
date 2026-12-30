@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "pattern": "*.jsonl",
+  "id": "session",
+  "time": "at",
+  "project": "cwd",
+  "title": "",
+  "role": "role",
+  "message": "text",
+  "status": "state",
+  "running": "busy"
+}

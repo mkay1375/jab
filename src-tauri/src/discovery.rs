@@ -584,7 +584,14 @@ fn include_outstanding(
     (tasks, None)
 }
 
+// Limit the chooser to metadata for five chats. No project, rollout,
+// attachment or evidence traversal before the profile has been added.
+pub(crate) fn preview(profile: &Value) -> Result<Vec<Value>> {
+    local(profile, Scope::Preview)
+}
+
 enum Scope<'a> {
+    Preview,
     Since(i64),
     Exact(&'a [&'a str]),
 }
@@ -601,12 +608,18 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
     let history_db = db(profile, "thread_history_")?;
     let mut queries = None;
     let (predicate, value) = match scope {
+        Scope::Preview => ("updated_at>=?", json!(0)),
         Scope::Since(since) => ("updated_at>=?", json!(since)),
         Scope::Exact(ids) => ("id IN (SELECT value FROM json_each(?))", json!(ids)),
     };
+    let limit = if matches!(scope, Scope::Preview) {
+        " LIMIT 5"
+    } else {
+        ""
+    };
     let mut query = state.prepare(&format!(
         "SELECT * FROM threads WHERE archived=0 AND {predicate}
-         AND source IN ('cli','vscode','appServer','unknown') ORDER BY updated_at DESC"
+         AND source IN ('cli','vscode','appServer','unknown') ORDER BY updated_at DESC{limit}"
     ))?;
     let mut rows = query.query([value])?;
     let mut tasks = Vec::new();
@@ -618,6 +631,15 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
         let id: String = row.get("id")?;
         let instance = s(&profile["id"]);
         let cwd = field("cwd");
+        if matches!(scope, Scope::Preview) {
+            let title = field("name")
+                .or_else(|| field("title"))
+                .or_else(|| field("preview"))
+                .unwrap_or_else(|| "Untitled Codex chat".into());
+            tasks.push(json!({"threadId":id,"instanceId":instance,"title":title.chars().take(240).collect::<String>(),
+                "projectFolder":cwd,"createdAt":row.get::<_,i64>("created_at")?,"updatedAt":row.get::<_,i64>("updated_at")?}));
+            continue;
+        }
         let (main, origin) = checkout(cwd.as_deref().unwrap_or_default());
         let project = main
             .as_deref()
@@ -720,3 +742,10 @@ fn local(profile: &Value, scope: Scope) -> Result<Vec<Value>> {
 #[cfg(test)]
 #[path = "discovery/tests.rs"]
 mod tests;
+
+pub(crate) fn indexed_history(profile: &Value) -> bool {
+    db(profile, "thread_history_")
+        .ok()
+        .flatten()
+        .is_some_and(|db| db.table_exists(None, "thread_items").unwrap_or(false))
+}

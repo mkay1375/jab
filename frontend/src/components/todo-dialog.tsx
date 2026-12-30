@@ -1,3 +1,4 @@
+import { isCodex } from '../lib/agents.ts';
 import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useRef, useState } from 'react';
 import { preferenceStorage } from '../../../public/preferences.js';
@@ -23,6 +24,7 @@ interface Props {
   board: Pick<BoardSnapshot, 'drafts' | 'instances' | 'tasks'>;
   notify: (message: string) => void;
   applyBoard: (board: BoardSnapshot) => void;
+  defaults?: Instance[];
   instanceId?: string;
   cwd?: string | null;
 }
@@ -107,7 +109,8 @@ export function unavailable(
   instance: Instance | undefined,
   supported: boolean,
 ) {
-  if (!instance?.enabled) return 'Choose an enabled Codex instance.';
+  if (!instance?.enabled || !isCodex(instance))
+    return 'Choose an enabled Codex instance.';
   if (instance.distro) return 'Starting Todos from WSL is unavailable.';
   if (instance.todoEligible === false)
     return 'Windows can only start Todos in the default Codex home.';
@@ -124,6 +127,7 @@ export function useTodos({
   board,
   notify,
   applyBoard,
+  defaults,
   instanceId,
   cwd,
 }: Props) {
@@ -136,9 +140,8 @@ export function useTodos({
   const dirty = useRef(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  const selected = board.instances.find(
-    (i) => i.enabled && i.id === instanceId,
-  );
+  const codex = board.instances.filter(isCodex);
+  const selected = codex.find((i) => i.enabled && i.id === instanceId);
   const back = () => {
     dirty.current = false;
     setConfirmDiscard(false);
@@ -253,7 +256,7 @@ export function useTodos({
         title: '',
         note: '',
         prompt: '',
-        ...todoDefaults(board.instances, selected, cwd),
+        ...todoDefaults(defaults ?? codex, selected, cwd),
       },
     });
   }
@@ -330,7 +333,7 @@ export function useTodos({
           ) : page ? (
             <TodoEditor
               page={page}
-              instances={board.instances}
+              instances={codex}
               busy={busy}
               supported={supported}
               markDirty={() => {
