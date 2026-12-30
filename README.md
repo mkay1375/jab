@@ -4,7 +4,7 @@ GitHub Pages serves [the JAB website](https://mkay1375.github.io/jab/) from the 
 
 ## Website analytics
 
-Tracking stays off while `data-goatcounter-site` is empty in `index.html`. To enable it, create a hosted [GoatCounter](https://www.goatcounter.com/signup) site for this project. Set that attribute to the public site code from the account’s counting endpoint, the part before `.goatcounter.com/count`. Keep API tokens and account credentials out of the website. Leave individual pageviews off in the dashboard.
+The production site uses [GoatCounter](https://mkay1375.goatcounter.com/). The `data-goatcounter-site` attribute in `index.html` holds the public site code `mkay1375`. Set it to an empty string to disable tracking. Keep API tokens and account credentials out of the website. Leave individual pageviews off in the dashboard.
 
 The script only runs on `https://mkay1375.github.io/jab/` and its explicit `index.html` path. Update the origin and path checks, canonical URL, sharing metadata, sitemap, and README links if the site moves. Keep the logical reporting path stable.
 
