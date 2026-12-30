@@ -1,3 +1,4 @@
+import { AgentMark } from './agent-mark.tsx';
 import { DateStamp } from './date-filter.tsx';
 import type { DateRange } from '../lib/task-dates.ts';
 import { replaceEqualDeep } from '@tanstack/react-query';
@@ -294,7 +295,7 @@ export const TaskCard = memo(function TaskCard({
         >
           <div className="card-context">
             <span className="instance">
-              <span className="instance-letter">{name[0]}</span>
+              <AgentMark harness={task.harness} />
               {name}
               {dateField && <DateStamp entry={entry} field={dateField} />}
             </span>

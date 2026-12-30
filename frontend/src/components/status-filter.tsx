@@ -1,3 +1,4 @@
+import { environmentId, environmentName, harnessNames } from '../lib/agents.ts';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   entryStatusKey,
@@ -34,6 +35,12 @@ interface StatusFilterProps extends SelectionProps {
   entries: TaskEntry[];
   visibleCount: number;
   instances: Instance[];
+  sources?: {
+    environment: string;
+    harness: string;
+    changeEnvironment: (value: string) => void;
+    changeHarness: (value: string) => void;
+  };
   instance: string;
   onInstanceChange: (instance: string) => void;
   chatOrigin?: {
@@ -207,6 +214,7 @@ export function StatusFilter({
   statuses,
   onChange,
   instances,
+  sources,
   instance,
   onInstanceChange,
   chatOrigin,
@@ -235,6 +243,8 @@ export function StatusFilter({
     Number(!!attention?.active) +
     Number(tagIds.length > 0) +
     Number(Boolean(instance)) +
+    Number(!!sources?.environment) +
+    Number(!!sources?.harness) +
     Number(Boolean(chatOrigin?.value)) +
     Number(graphFilters?.onlyLinked ?? false) +
     Number(graphFilters?.openOnly ?? false) +
@@ -487,22 +497,71 @@ export function StatusFilter({
             />
           </label>
           {chatOrigin && <ChatOriginFilter {...chatOrigin} />}
+          {sources && (
+            <>
+              <label className="panel-label" htmlFor="environment-filter">
+                Environment
+              </label>
+              <select
+                className="filter-select"
+                id="environment-filter"
+                value={sources.environment}
+                onChange={(event) =>
+                  sources.changeEnvironment(event.target.value)
+                }
+              >
+                <option value="">All environments</option>
+                {[...new Set(instances.map(environmentId))].map((id) => (
+                  <option key={id} value={id}>
+                    {environmentName(id)}
+                  </option>
+                ))}
+              </select>
+              <label className="panel-label" htmlFor="harness-filter">
+                Harness
+              </label>
+              <select
+                className="filter-select"
+                id="harness-filter"
+                value={sources.harness}
+                onChange={(event) => sources.changeHarness(event.target.value)}
+              >
+                <option value="">All agents</option>
+                {[...new Set(instances.map((i) => i.harness ?? 'codex'))].map(
+                  (id) => (
+                    <option key={id} value={id}>
+                      {harnessNames[id]}
+                    </option>
+                  ),
+                )}
+              </select>
+            </>
+          )}
           <label className="panel-label" htmlFor="instance-filter">
-            Instances
+            Profile
           </label>
           <select
             className="filter-select"
             id="instance-filter"
-            aria-label="Filter by Codex instance"
+            aria-label="Filter by profile"
             value={instance}
             onChange={(event) => onInstanceChange(event.target.value)}
           >
-            <option value="">All instances</option>
-            {instances.map((value) => (
-              <option key={value.id} value={value.id}>
-                {value.name}
-              </option>
-            ))}
+            <option value="">All profiles</option>
+            {instances
+              .filter(
+                (i) =>
+                  (!sources?.environment ||
+                    sources.environment === environmentId(i)) &&
+                  (!sources?.harness ||
+                    sources.harness === (i.harness ?? 'codex')),
+              )
+              .map((value) => (
+                <option key={value.id} value={value.id}>
+                  {harnessNames[value.harness ?? 'codex']} · {value.name}
+                  {value.distro ? ' · ' + value.distro : ''}
+                </option>
+              ))}
           </select>
           <details
             className="status-section"

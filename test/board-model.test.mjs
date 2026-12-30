@@ -365,3 +365,34 @@ test('chooses a main checkout per profile without falling back to another profil
   assert.deepEqual(projectLaunchTargets(entries, 'missing'), []);
   assert.deepEqual(projectLaunchTargets([{ task: legacy }, { task: { ...main, projectOpenUrl: null } }, { task: business }], 'personal'), []);
 });
+
+test('monitored sessions use source status and never become Codex project targets', () => {
+  const task = { id: 'm', instanceId: 'claude-1', harness: 'claude', environmentId: 'wsl:Demo', projectOpenUrl: 'codex://project/example', codexStatus: 'Codex running' };
+  const expected = { running: 'running', awaitingInput: 'attention', failed: 'attention', completed: 'completed', stale: 'other', unknown: 'other' };
+  for (const [sourceStatus, filter] of Object.entries(expected)) {
+    const [entry] = boardEntries({ tasks: [{ ...task, sourceStatus }] });
+    assert.equal(entryStatusKey(entry), filter);
+    assert.doesNotMatch(entry.status.label, /Codex/);
+  }
+  assert.equal(taskStatus({ ...task, sourceStatus: 'stale' }).label, 'Stale');
+  const stale = boardEntries({ tasks: [{ ...task, sourceStatus: 'stale', codexStatus: 'Last turn completed' }] });
+  assert.equal(groupOpenStatuses(stale)[0].key, 'other');
+  const entries = boardEntries({ tasks: [task, { id: 'c', instanceId: 'demo' }] });
+  assert.deepEqual(projectLaunchTargets(entries), []);
+  const ids = filters => filterEntries(entries, filters).map(entry => entry.task.id);
+  assert.deepEqual(ids({ environment: 'local', harness: 'codex' }), ['c']);
+  assert.deepEqual(ids({ environment: 'wsl:Demo', harness: 'claude', instance: 'claude-1' }), ['m']);
+  assert.deepEqual(ids({ environment: 'local', harness: 'claude' }), []);
+});
+
+test('uses local resolution today only for monitors without source dates', () => {
+  const now = new Date(2026, 0, 3, 12);
+  const task = { harness: 'cursor', instanceId: 'editor', sourceStatus: 'stale', manualDone: true, resolvedAt: now.getTime() / 1000 };
+  const entries = boardEntries({ tasks: [
+    { ...task, id: 'undated' },
+    { ...task, id: 'old', createdAt: task.resolvedAt - 86400 },
+    { ...task, id: 'legacy', harness: undefined },
+  ] });
+  assert.deepEqual(filterEntries(entries, {}, now).map(entry => entry.task.id), ['undated']);
+  assert.equal(filterEntries(entries, { today: false }, now).length, 3);
+});

@@ -18,7 +18,9 @@
     "format:check": "prettier --check frontend --ignore-path frontend/.prettierignore",
     "test:desktop": "cargo test --locked --manifest-path src-tauri/Cargo.toml",
     "desktop": "tauri build --ci --bundles app,dmg",
-    "dev:fixture": "node frontend/e2e/server.mjs"
+    "dev:fixture": "node frontend/e2e/server.mjs",
+    "test:harnesses:cli": "node test/harnesses/cli.mjs",
+    "test:harnesses": "npm run build:assets && node --test test/harnesses.test.mjs && npm run test:desktop -- --offline harnesses -- --test-threads=1"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",

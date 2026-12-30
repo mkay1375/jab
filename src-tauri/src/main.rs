@@ -5,11 +5,13 @@ mod briefing;
 mod columns;
 mod discovery;
 mod engine;
+mod harnesses;
 mod ipc;
 mod lifecycle;
 mod mcp;
 mod notifications;
 mod platform;
+mod registry;
 mod storage;
 mod tags;
 mod updates;
@@ -97,6 +99,11 @@ commands!(
     columns(columns::Change) -> board::Snapshot,
     column_layout(ipc::Columns) -> ipc::Layout,
     settings(ipc::Configure) -> board::Snapshot,
+    agents_detect(ipc::Fields) -> ipc::InstancesDetected,
+    agents_folder(ipc::Fields) -> Option<ipc::Fields>,
+    agents_preview(ipc::Fields) -> ipc::Fields,
+    agents_check(ipc::Fields) -> ipc::Fields,
+    agents_reconnect(ipc::TodoId) -> ipc::Refreshing,
     instances(Vec<ipc::Fields>) -> ipc::Instances,
     open_codex(ipc::Url) -> ipc::Requested,
     project_terminal(ipc::ProjectPath) -> ipc::Requested,

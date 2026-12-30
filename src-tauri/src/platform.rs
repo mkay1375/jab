@@ -86,7 +86,7 @@ mod transport {
 }
 pub use transport::rpc;
 
-fn absolute(path: &str) -> bool {
+pub(crate) fn absolute(path: &str) -> bool {
     #[cfg(windows)]
     if !matches!(Path::new(path).components().next(),Some(std::path::Component::Prefix(p)) if matches!(p.kind(),std::path::Prefix::Disk(_) | std::path::Prefix::VerbatimDisk(_)))
     {
@@ -180,7 +180,12 @@ pub fn profiles(saved: Option<Value>) -> Result<Vec<Value>> {
             }
         }
     }
-    validate_profiles(&all, &json!(all))?;
+    let codex: Vec<_> = all
+        .iter()
+        .filter(|p| crate::harnesses::kind(p) == "codex")
+        .cloned()
+        .collect();
+    validate_profiles(&codex, &json!(codex))?;
     Ok(all)
 }
 
@@ -268,11 +273,17 @@ pub fn public_profiles(profiles: &[Value]) -> Value {
         profiles
             .iter()
             .map(|p| {
-                let public = json!({
+                let mut public = json!({
+                    "harness":crate::harnesses::kind(p),"environmentId":crate::board::environment(p),
                     "id":p["id"], "name":p["name"], "enabled":p["enabled"],
                     "home":p["home"], "distro":p["distro"], "profile":p["profile"],
                     "socket":p["socket"], "custom":p["custom"]==true
                 });
+                if crate::harnesses::kind(p) != "codex" {
+                    public["todoEligible"] = json!(false);
+                    public["config"] = p["config"].clone();
+                    return public;
+                }
                 #[cfg(windows)]
                 let public = {
                     let mut row = public;
@@ -286,7 +297,7 @@ pub fn public_profiles(profiles: &[Value]) -> Value {
 }
 
 fn base(p: &Value) -> Option<String> {
-    if !p["distro"].is_null() {
+    if crate::harnesses::kind(p) != "codex" || !p["distro"].is_null() {
         return None;
     }
     let id = p["id"].as_str()?;

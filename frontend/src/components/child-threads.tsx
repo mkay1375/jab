@@ -1,3 +1,4 @@
+import { isCodex } from '../lib/agents.ts';
 import { ChevronDown, GitFork } from 'lucide-react';
 import type { TaskSurfaceProps } from './task-card.tsx';
 import { CodexLink, StatusView } from './task-shared.tsx';
@@ -72,10 +73,10 @@ export function ChildThreads({
                     }
                   />
                 </span>
-                {task.openUrl && <Icon name="open" />}
+                {isCodex(task) && task.openUrl && <Icon name="open" />}
               </>
             );
-            return task.openUrl ? (
+            return isCodex(task) && task.openUrl ? (
               <CodexLink
                 key={task.id}
                 className="thread-row"

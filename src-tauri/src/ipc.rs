@@ -33,6 +33,7 @@ record!(Configure {
 });
 record!(Refreshing { refreshing: bool });
 record!(Requested { requested: bool });
+record!(InstancesDetected {profiles:Vec<Value>});
 record!(Instances {instances:Vec<Value>});
 record!(Layout {
     column_layout: Value

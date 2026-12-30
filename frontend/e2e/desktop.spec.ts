@@ -109,6 +109,8 @@ async function installDesktopBridge(
                 tray: true,
                 login: true,
               };
+            case 'agents_detect':
+              return { profiles: [] };
             case 'wsl_distros':
               return ['Debian', 'Ubuntu'];
             case 'notifications':
@@ -330,6 +332,19 @@ test('desktop updater survives switching settings sections in a narrow window', 
   await expect(install).toBeDisabled();
   await expect(install).not.toBeChecked();
   await sections.click();
+  await dialog.getByRole('button', { name: 'Agents', exact: true }).click();
+  const addAgent = dialog.getByRole('button', { name: 'Add agent' });
+  await addAgent.click();
+  await expect(
+    dialog.getByRole('heading', { name: 'Add agent' }),
+  ).toBeFocused();
+  await expect(
+    dialog.getByLabel('Agent environment').locator('option'),
+  ).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await expect(addAgent).toBeFocused();
+  await sections.click();
+  await expect(dialog.locator('#tab-instances')).toBeFocused();
   await dialog.locator('#tab-general').click();
   await page.setViewportSize({ width: 1120, height: 800 });
   await dialog.locator('#tab-updates').click();

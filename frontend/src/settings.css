@@ -795,24 +795,6 @@ html[data-theme='dark'] #settings-dialog {
 #settings-form .instance-name:hover strong {
   color: var(--accent);
 }
-#settings-form .tile {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  flex-shrink: 0;
-  color: var(--accent);
-  background: var(--tint);
-  border-radius: 9px;
-}
-#settings-form .tile.business {
-  color: var(--blue);
-  background: color-mix(in srgb, var(--blue) 11%, var(--surface));
-}
-#settings-form .tile.custom {
-  color: var(--purple);
-  background: color-mix(in srgb, var(--purple) 11%, var(--surface));
-}
 #settings-form .instance-edit {
   display: grid;
   gap: 12px;
@@ -1145,7 +1127,7 @@ html[data-theme='dark'] #settings-dialog {
   #settings-form .segments label {
     padding-inline: 4px;
   }
-  #settings-form .instance-line .tile {
+  #settings-form .instance-line .agent-mark {
     display: none;
   }
   #settings-form #changes {

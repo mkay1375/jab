@@ -608,3 +608,338 @@ it('requires a new sharing selection after enabling a source alongside a briefin
     other: false,
   });
 });
+
+it('renews ACP trust on edits and saves only the checked literal argv and proof', async () => {
+  const check = {
+    health: {
+      installation: 'installed',
+      authentication: 'unknown',
+      history: 'unsupported',
+      state: 'limited',
+    },
+    capabilities: { list: true, history: false },
+    sessions: [],
+    proof: 'checked',
+  };
+  vi.mocked(fetch).mockImplementation(async (path) =>
+    Response.json(
+      String(path).endsWith('/detect')
+        ? { profiles: [] }
+        : String(path).endsWith('/check')
+          ? check
+          : {},
+    ),
+  );
+  await act(() => root.render(<Harness snapshot={board()} />));
+  await click('tab-instances');
+  await click('add-agent');
+  const setup = el('agent-setup');
+  const button = (name: string) =>
+    Array.from(setup.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes(name),
+    )!;
+  await act(() => button('ACP agent').click());
+  const fill = (selector: string, value: string) =>
+    act(() => {
+      const input = setup.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        selector,
+      )!;
+      Object.getOwnPropertyDescriptor(
+        Object.getPrototypeOf(input),
+        'value',
+      )!.set!.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+  await fill(
+    'input[placeholder="Absolute executable path"]',
+    '/workspace/bin/peer',
+  );
+  const [load, trust] =
+    setup.querySelectorAll<HTMLInputElement>('[type=checkbox]');
+  await act(() => trust.click());
+  await fill('textarea', '--stdio\nargument with spaces');
+  expect(trust.checked).toBe(false);
+  await act(() => trust.click());
+  await act(() => load.click());
+  expect(trust.checked).toBe(false);
+  await act(() => trust.click());
+  await fill(
+    'input[placeholder="Absolute executable path"]',
+    '/workspace/bin/other',
+  );
+  expect(button('Check access').disabled).toBe(true);
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await act(() => trust.click());
+  await act(() => button('Check access').click());
+  expect(el('agent-title').textContent).toContain('Experimental');
+  expect(setup.textContent).toContain('Titles only');
+  const config = {
+    version: 1,
+    executable: '/workspace/bin/other',
+    args: ['--stdio', 'argument with spaces'],
+    readOnlyLoad: true,
+  };
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[1][1]?.body))).toEqual({
+    harness: 'acp',
+    config,
+    trusted: true,
+  });
+  await act(() => button('Edit command').click());
+  expect(button('Check access').disabled).toBe(true);
+  await act(() =>
+    setup.querySelectorAll<HTMLInputElement>('[type=checkbox]')[1].click(),
+  );
+  await act(() => button('Check access').click());
+  await act(() => button('Add profile').click());
+  await submit();
+  const saved = vi
+    .mocked(fetch)
+    .mock.calls.find(([path]) => path === '/api/instances');
+  const profile = JSON.parse(String(saved?.[1]?.body))[1];
+  expect(profile).toMatchObject({ harness: 'acp', config, proof: 'checked' });
+  expect(profile).not.toHaveProperty('trusted');
+});
+
+it('validates JSONL previews and retries a partial save without replaying the folder grant', async () => {
+  let attempts = 0;
+  vi.mocked(fetch).mockImplementation(async (path) => {
+    if (path === '/api/agents/detect') return Response.json({ profiles: [] });
+    if (path === '/api/agents/folder')
+      return Response.json({ home: '/workspace/logs', grant: 'bound' });
+    if (path === '/api/agents/preview')
+      return ++attempts === 1
+        ? Response.json({ error: 'Invalid mapping' }, { status: 400 })
+        : Response.json({
+            sessions: [],
+            health: { history: 'empty', state: 'ready' },
+            capabilities: { history: true, list: true },
+            proof: 'mapped',
+          });
+    return Response.json({});
+  });
+  await act(() => root.render(<Harness snapshot={board()} />));
+  await click('tab-instances');
+  await click('add-agent');
+  const setup = el('agent-setup');
+  const button = (name: string) =>
+    Array.from(setup.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes(name),
+    )!;
+  await act(() => button('Custom JSONL').click());
+  expect(button('Preview').disabled).toBe(true);
+  await act(() => button('Choose folder').click());
+  await act(() => button('Preview').click());
+  expect(setup.querySelector('[role=alert]')?.textContent).toBe(
+    'Invalid mapping',
+  );
+  expect(button('Add profile')).toBeUndefined();
+  await act(() => button('Preview').click());
+  expect(el('agent-title').textContent).toContain('Experimental');
+  expect(setup.textContent).toContain('Valid mapping');
+  await act(() => button('Add profile').click());
+  await click('tab-general');
+  await click('sound-enabled');
+  const assigned = {
+    id: 'logs',
+    harness: 'jsonl',
+    name: 'Local agent',
+    custom: true,
+    home: '/workspace/logs',
+    enabled: true,
+  };
+  vi.mocked(fetch)
+    .mockResolvedValueOnce(
+      Response.json({ instances: [...board().instances, assigned] }),
+    )
+    .mockResolvedValueOnce(
+      Response.json({ error: 'Retry settings' }, { status: 503 }),
+    );
+  await submit();
+  expect(el('settings-error').textContent).toBe('Retry settings');
+  const call = vi
+    .mocked(fetch)
+    .mock.calls.find(([path]) => path === '/api/instances');
+  expect(JSON.parse(String(call?.[1]?.body))[1]).toMatchObject({
+    home: '/workspace/logs',
+    harness: 'jsonl',
+    grant: 'bound',
+    proof: 'mapped',
+    config: {
+      version: 1,
+      pattern: '*.jsonl',
+      id: 'session',
+      time: 'at',
+      project: 'cwd',
+      title: '',
+      role: 'role',
+      message: 'text',
+      status: 'state',
+      running: 'busy',
+    },
+  });
+  await submit();
+  const writes = vi
+    .mocked(fetch)
+    .mock.calls.filter(([path]) => path === '/api/instances');
+  expect(writes).toHaveLength(2);
+  const retry = JSON.parse(String(writes[1][1]?.body))[1];
+  expect(retry).toMatchObject({ id: assigned.id, harness: assigned.harness });
+  expect(retry).not.toHaveProperty('grant');
+  expect(retry).not.toHaveProperty('proof');
+  expect(el<HTMLDialogElement>('settings-dialog').open).toBe(false);
+});
+
+it('reconnects only saved active profiles and preserves monitor identity when renaming and pausing', async () => {
+  const snapshot = board();
+  const profile = {
+    id: 'monitor',
+    name: 'Team',
+    custom: true,
+    enabled: true,
+    harness: 'cursor' as const,
+    home: '/workspace/profiles/cursor',
+  };
+  snapshot.instances.push(profile);
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-instances');
+  const row = el('profiles').querySelector<HTMLElement>('[data-id=monitor]')!;
+  await act(() =>
+    row.querySelector<HTMLButtonElement>('.instance-name')!.click(),
+  );
+  const reconnect = row.querySelector<HTMLButtonElement>('.instance-action')!;
+  await act(() => reconnect.click());
+  expect(vi.mocked(fetch).mock.calls[0][0]).toBe('/api/agents/reconnect');
+  expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body))).toEqual({
+    id: 'monitor',
+  });
+  const input = row.querySelector<HTMLInputElement>('[name=name]')!;
+  await act(() => {
+    Object.getOwnPropertyDescriptor(
+      HTMLInputElement.prototype,
+      'value',
+    )!.set!.call(input, 'Editor');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    row.querySelector<HTMLInputElement>('.switch')!.click();
+  });
+  expect(reconnect.disabled).toBe(true);
+  expect(row.querySelector('[name=home]')).toBeNull();
+  await submit();
+  const call = vi
+    .mocked(fetch)
+    .mock.calls.find(([path]) => path === '/api/instances');
+  expect(JSON.parse(String(call?.[1]?.body))[1]).toEqual({
+    id: 'monitor',
+    home: profile.home,
+    name: 'Editor',
+    harness: 'cursor',
+    enabled: false,
+  });
+});
+
+it.each(['cursor', 'codex'] as const)(
+  'distinguishes %s metadata from unavailable history in previews',
+  async (harness) => {
+    const profile = {
+      harness,
+      id: '',
+      home: '/workspace/agent',
+      grant: 'bound',
+      enabled: true,
+      name: 'Team',
+    };
+    vi.mocked(fetch).mockImplementation(async (path) => {
+      if (path === '/api/agents/detect')
+        return Response.json({ profiles: [profile] });
+      if (path === '/api/agents/preview')
+        return Response.json({
+          sessions: [
+            {
+              id: 'one',
+              title: 'Review forms',
+              status: 'unknown',
+              messages: [],
+            },
+          ],
+          health: {
+            history: harness === 'cursor' ? 'unsupported' : 'available',
+            state: 'limited',
+          },
+          capabilities: { history: harness === 'codex', list: true },
+          proof: harness === 'cursor' ? 'listed' : undefined,
+        });
+      return Response.json({});
+    });
+    await act(() => root.render(<Harness snapshot={board()} />));
+    await click('tab-instances');
+    await click('add-agent');
+    const setup = el('agent-setup');
+    const button = (name: string) =>
+      Array.from(setup.querySelectorAll('button')).find((b) =>
+        b.textContent?.includes(name),
+      )!;
+    await act(() => button(harness === 'cursor' ? 'Cursor' : 'Codex').click());
+    expect(setup.textContent).toContain(
+      harness === 'cursor' ? 'Titles only' : 'Summary only',
+    );
+    expect(button('Add profile').disabled).toBe(false);
+    await act(() => button('Add profile').click());
+    await submit();
+    const call = vi
+      .mocked(fetch)
+      .mock.calls.find(([path]) => path === '/api/instances');
+    expect(JSON.parse(String(call?.[1]?.body))[1]).toMatchObject({
+      home: profile.home,
+      harness,
+    });
+  },
+);
+
+it('marks only non-Codex agents experimental in the chooser, setup and saved profiles', async () => {
+  const snapshot = board();
+  const names = {
+    codex: 'Codex',
+    claude: 'Claude Code',
+    opencode: 'OpenCode',
+    cursor: 'Cursor',
+    jsonl: 'Custom JSONL',
+    acp: 'ACP agent',
+  };
+  const harnesses = Object.keys(names) as (keyof typeof names)[];
+  snapshot.instances.push(
+    ...harnesses.map((harness) => ({
+      id: harness,
+      harness,
+      name: 'Work',
+      custom: true,
+      enabled: true,
+    })),
+  );
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ profiles: [] }),
+  );
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-instances');
+  const rows = el('profiles');
+  expect(rows.querySelector('[data-id="demo"]')!.textContent).not.toContain(
+    'Experimental',
+  );
+  await click('add-agent');
+  const setup = el('agent-setup');
+  expect(el('agent-title').textContent).toBe('Add agent');
+  for (const harness of harnesses) {
+    const choice = Array.from(
+      setup.querySelectorAll<HTMLButtonElement>('.agent-choice'),
+    ).find((b) => b.textContent?.includes(names[harness]))!;
+    const experimental = harness !== 'codex';
+    const row = rows.querySelector('[data-id="' + harness + '"]')!;
+    for (const element of [choice, row])
+      expect(element.textContent?.includes('Experimental')).toBe(experimental);
+    await act(() => choice.click());
+    expect(el('agent-title').textContent?.includes('Experimental')).toBe(
+      experimental,
+    );
+    await act(() =>
+      setup.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click(),
+    );
+  }
+});

@@ -1,6 +1,37 @@
 # User guide
 
-JAB keeps the board on this computer. On Mac and Windows, closing hides the window when the tray is available. Use the tray to reopen JAB, quit or enable **Open at Login**. On Linux or without a tray, closing quits. Open **Board settings → Codex instances** to check available integrations.
+JAB keeps the board on this computer. On Mac and Windows, closing hides the window when the tray is available. Use the tray to reopen JAB, quit or enable **Open at Login**. On Linux or without a tray, closing quits. Open **Board settings → Agents** to check available integrations.
+
+## Monitor agent conversations
+
+The **Agents** section lists every saved profile, its sync status and the number of chats on the board. Claude Code, OpenCode, Cursor, Custom JSONL and ACP support is experimental.
+
+1. Open **Board settings → Agents → Add agent**. Choose **This device** or an available WSL distribution. Scanning WSL can start the distribution. **Scan again** refreshes detected profiles.
+2. Select **Codex**, **Claude Code**, **OpenCode** or **Cursor**. Select a detected profile or choose its data folder. For example, choose the Claude Code or Cursor folder containing `projects`, or the OpenCode folder containing its database. For WSL, enter an absolute Linux path.
+3. Review the display name and expand a conversation to check the project and messages. Installation, authentication and history are separate checks. Local history can be readable even when sign-in is unknown. **Profile capabilities** shows whether JAB can follow updates and report live activity.
+4. Choose **Add profile**, then **Save settings**. Each card identifies its source. Open details for the environment, session ID and status. Unknown means the source has no reliable status. Stale means the last observation may be out of date. Neither means the task completed.
+
+In **Filters**, choose an environment, harness or individual profile. JAB remembers these choices on reload. Changing environment or harness clears the profile selection. Use **Reset** to clear filters. The same conversation ID in two profiles represents separate tasks. Starting Todos, opening Codex, accessing Terminal from a task, sharing through MCP and generating briefings remain limited to eligible Codex profiles.
+
+### Custom JSONL
+
+Choose **Custom JSONL** and grant access to the folder containing the logs. Start with **Use example**, which sets the file pattern to `*.jsonl` and fills the version 1 field names. For this record, JAB groups messages by `session`, reads time from `at` and treats `busy` as running.
+
+```json
+{"session":"s1","at":"2026-01-02T03:04:05Z","cwd":"/workspace/demo-project","role":"assistant","text":"Checking tests","state":"busy"}
+```
+
+Set **Title** if the log has a title field. Expand **Sample record and schema** to review the mapping. Select **Preview** and check the session ID, timestamp, project, role, message and status before adding the profile. For an empty preview, check the selected folder, pattern and complete newline-terminated records. For a validation error, correct the field names or file format and preview again.
+
+### ACP agents
+
+On **This device**, choose **ACP agent**. Enter the absolute executable path and one literal argument per line. JAB saves this configuration, so keep secrets out of it. **Check access** asks for native confirmation before running the program with your user permissions. Review the entire command before checking the trust box. Editing the command requires renewed trust.
+
+Leave **Allow session/load** off unless you have verified that loading history cannot start work or change sessions. JAB checks listing and message access separately. A listing-only agent shows titles and metadata. An agent without listing cannot be added. Discovery does not send prompts or grant permissions.
+
+### Pause, repair or remove a profile
+
+In **Agents**, switch off sync and save to pause. Select the pencil to rename a profile, inspect its health or **Reconnect** a saved, enabled profile immediately. If sync fails, check folder access, the source format and any reported error, then reconnect. For a changed monitor folder, mapping or ACP command, remove the old profile and add the new configuration through setup. You can undo removal before saving. Pausing or removing a profile keeps local tasks, notes and links.
 
 ### Windows desktop links
 
@@ -10,7 +41,7 @@ For Business, custom homes, WSL and Linux, tasks open in details and projects op
 
 ### Windows Subsystem for Linux
 
-Select **List WSL distributions** and add a distribution. Leave Linux Codex home blank for the distro user's `~/.codex`, or enter an absolute Linux path. Save to start syncing. This can start a stopped distribution. Set up Codex and optional GitHub CLI credentials inside each distribution. Disable Sync to stop polling. If the cached data is stale, check the distro name, Linux permissions and profile path. Restore the bundled helper by reinstalling the matching package. JAB retries automatically. Keep the original instance to retain its task associations.
+In **Board settings → Agents**, select **List WSL distributions** and add a distribution for Codex. Leave Linux Codex home blank for the distro user's `~/.codex`, or enter an absolute Linux path. Save to start syncing. This can start a stopped distribution. Set up Codex and optional GitHub CLI credentials inside each distribution. Disable Sync to stop polling. If the cached data is stale, check the distro name, Linux permissions and profile path. Restore the bundled helper by reinstalling the matching package. JAB retries automatically. Keep the original instance to retain its task associations.
 
 To receive alerts, open **Board settings → General**, turn on **Desktop notifications** and save. Notifications are off by default. They omit conversation titles, paths and messages. If alerts do not appear, check System Settings → Notifications.
 
@@ -24,7 +55,7 @@ A new chat from today appears in **Open** when the board discovers it. When GitH
 3. On macOS or Windows, check the destination and select **Start in Codex**. The card stays in Todo while queued. Codex Desktop runs the prompt without an extra Enter press.
 4. Once JAB sees the first message or turn, the task appears in **Open** with its note. A title you entered takes precedence. For an untitled Todo, JAB uses the first seven words of your prompt as the initial chat name, shortened for long text. It asks the same Codex account for a short title in the background. This can consume Codex usage. JAB tries up to three lightweight models and keeps the initial name if generation fails. Enter your own title to skip generation. JAB links by instance and chat ID, so identical prompts can start separate tasks.
 
-Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** to keep only its count visible. Search, project and instance filters apply to drafts. Switch back to Board view and clear task status, attention, origin or tag filters if the column is hidden.
+Click a draft to edit it or use the trash icon to delete it. Collapse **Todo** to keep only its count visible. Search, project, environment and profile filters apply to drafts. Filtering to a different harness hides Todos. Switch back to Board view and clear task status, attention, origin or tag filters if the column is hidden.
 
 ![New Todo with an instance, project, model and reasoning effort selected and a private note separate from the prompt](images/todo-editor.png)
 
@@ -104,7 +135,7 @@ Hover over a card or tab into it to reveal its action buttons and PR link. The d
 
 In **Board settings**, choose a section in the sidebar. In narrow windows, use the sidebar button beside the section title. **General** previews appearance changes immediately. Dots mark sections with unsaved edits. **Save settings** applies changes across sections, and **Cancel** restores the saved appearance. See [Updating JAB](setup.md#updating-jab) for manual checks and automatic updates.
 
-In **Codex instances**, toggle Sync directly or select the pencil to edit an instance. Expand **Optional connections** to set a desktop profile folder or App Server socket where available. You can undo removal of an existing custom instance before saving.
+In **Agents**, use **Add agent → Codex → Add Codex instance manually** to enter a custom home. Select the pencil to edit an instance. Expand **Optional connections** to set a desktop profile folder or App Server socket where available. You can undo removal of an existing custom instance before saving.
 
 In **Task details**, choose **Copy Codex link** on either tab to copy the chat’s `codex://threads/…` link. The link contains no profile information. Use **Open in Codex** when you need JAB to select the correct profile. If clipboard access is blocked, copy the selected text manually and choose **Done**. Tasks without a valid chat link omit the copy action.
 
@@ -164,7 +195,7 @@ Within each project, cards are ordered by latest status change, newest first, wi
 
 ## Filters, views, and history
 
-The sticky header puts the sidebar toggle, project selector, **Board**, **List**, **Graph**, search, **Filters** and **Display** on one line. Narrow windows use icons. Click the magnifying glass or press **/** to expand search. The attention shortcut is in **Filters**. **Display** contains **Sort by** in all three views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Date**, **Hide older resolved chats**, **Instances**, and the status choices; its badge counts active filter groups.
+The sticky header puts the sidebar toggle, project selector, **Board**, **List**, **Graph**, search, **Filters** and **Display** on one line. Narrow windows use icons. Click the magnifying glass or press **/** to expand search. The attention shortcut is in **Filters**. **Display** contains **Sort by** in all three views, plus **Focus Open**, **Expand all**, and column width in Board view. **Filters** contains **Date**, **Hide older resolved chats**, **Environment**, **Harness**, **Profile**, and the status choices; its badge counts active filter groups.
 
 Use **Filters → Date** in Board, List or Graph. **Last activity** includes activity in attached chats. **Created** uses the chat’s creation date. **Resolved** finds currently resolved tasks with a known resolution date in the loaded chat history. Importing an old chat into Resolved does not count as resolving it today.
 
@@ -249,7 +280,7 @@ explicit overrides keep their own On or Off choice.
 
 Cards show **Rename task** and **Add/Edit note** icons beside the title. The footer contains activity, a linked PR, **Open details**, **Open Terminal**, **Open in Codex** when available, **Move to On Hold/Open**, and **Resolve**. These actions stay visible, and every action keeps its keyboard focus through background updates. The Clock check icon is also available in List and task details.
 
-![Board settings with Auto-resolve selected and separate countdowns for your chats and generated chats](images/settings-rules.png)
+![Auto-resolve in the settings sidebar with separate countdowns for your chats and Codex-generated chats](images/settings-rules.png)
 
 **Restore defaults** resets the three numeric limits. The two switches keep their current values.
 

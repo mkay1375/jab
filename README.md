@@ -5,11 +5,9 @@
 [![MIT license](https://img.shields.io/github/license/mkay1375/jab?color=1572B6)](LICENSE)
 [![Platforms: macOS, Windows and Linux](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-514ED5)](#getting-started)
 
-## Your Codex chats. One live board.
+## Your agent conversations on one board
 
-Start a Codex chat for each task and soon you’re pinning active chats, archiving finished ones, and opening each thread just to check its status.
-
-JAB turns your existing Codex chats into a live board across projects and profiles. See what’s running, what needs your input, and what’s done.
+JAB brings existing Codex, Claude Code, OpenCode and Cursor conversations together across projects and profiles. Read messages, track pull requests and see which tasks need attention. You can also monitor [custom JSONL logs and trusted ACP agents](docs/custom-harnesses.md).
 
 **[Download JAB](https://github.com/mkay1375/jab/releases/latest)** · [Website](https://mkay1375.github.io/jab/?utm_source=github&utm_medium=referral&utm_campaign=readme) · [Watch the demo](https://mkay1375.github.io/jab/?utm_source=github&utm_medium=referral&utm_campaign=readme#board) · [Getting started](#getting-started) · [Documentation](#documentation)
 
@@ -37,7 +35,7 @@ Quit JAB before upgrading and keep your existing data directory.
 
 **macOS users** — These community builds use ad hoc signatures without Apple Developer ID signing or notarization. Gatekeeper may block the app. **Stop if macOS reports damage or malware.** See [Apple’s guidance on opening apps](https://support.apple.com/guide/mac-help/open-a-mac-app-from-an-unknown-developer-mh40616/mac).
 
-Open Codex once, then launch JAB. Your local chats appear on the board automatically. To track pull requests, [set up GitHub CLI](docs/setup.md#github).
+Open Codex once, then launch JAB to discover local Codex chats automatically. For other profiles, open **Board settings → Agents → Add agent** and [preview the conversations](docs/usage.md#monitor-agent-conversations). These profiles support read-only monitoring. Starting Todos remains available on eligible Codex profiles. To track pull requests, [set up GitHub CLI](docs/setup.md#github).
 
 ## More features
 

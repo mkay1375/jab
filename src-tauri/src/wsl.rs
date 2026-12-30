@@ -161,6 +161,55 @@ fn request(p: &Value, operation: Operation) -> Result<Value> {
     run(cmd, move |src, dest| exchange(src, dest, req))
 }
 
+fn selection(p: &Value) -> Value {
+    json!({"id":"selection","enabled":true,"distro":p["distro"]})
+}
+pub(crate) fn candidates(p: &Value) -> Result<Vec<Value>> {
+    let found: Vec<Value> = serde_json::from_value(request(&selection(p), Operation::Candidates)?)?;
+    ensure!(
+        found.len() <= 16
+            && found.iter().all(|v| matches!(
+                crate::harnesses::kind(v),
+                "codex" | "cursor" | "opencode" | "claude"
+            )),
+        "Invalid Linux profiles."
+    );
+    Ok(found)
+}
+pub(crate) fn root(p: &Value) -> Result<Value> {
+    let mut row = selection(p);
+    ensure!(
+        p["home"]
+            .as_str()
+            .is_some_and(|s| s.starts_with('/') && s.len() <= 4096 && !s.contains('\0')),
+        "Choose a Linux directory."
+    );
+    row["home"] = p["home"].clone();
+    request(&row, Operation::SelectRoot)
+}
+pub(crate) fn preview(p: &Value) -> Result<Vec<Value>> {
+    checked_rows(p, request(p, Operation::Preview)?)
+}
+pub(crate) fn indexed_history(p: &Value) -> Result<bool> {
+    Ok(request(p, Operation::IndexedHistory)? == true)
+}
+pub(crate) fn scan(
+    p: &Value,
+    page: Option<&str>,
+    changes: &Value,
+) -> Result<crate::harnesses::Page> {
+    let result = request(
+        p,
+        Operation::Scan {
+            harness: crate::harnesses::kind(p).to_owned(),
+            config: p["config"].clone(),
+            page: page.map(str::to_owned),
+            changes: changes.clone(),
+        },
+    )?;
+    Ok(serde_json::from_value(result)?)
+}
+
 fn checked_rows(p: &Value, result: Value) -> Result<Vec<Value>> {
     let mut rows: Vec<Value> = serde_json::from_value(result)?;
     for row in &mut rows {
