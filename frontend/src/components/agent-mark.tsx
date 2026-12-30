@@ -1,6 +1,7 @@
+import type { ReactNode } from 'react';
 import { FileJson2, SquareTerminal } from 'lucide-react';
 import { Icon } from './icon.tsx';
-import type { Harness } from '../lib/agents.ts';
+import { isCodex, type Harness } from '../lib/agents.ts';
 import './agents.css';
 
 const marks = {
@@ -31,6 +32,22 @@ export function AgentMark({ harness = 'codex' }: { harness?: Harness }) {
   return (
     <span className={'agent-mark ' + harness} aria-hidden="true">
       {marks[harness]}
+    </span>
+  );
+}
+
+export function AgentLabel({
+  harness,
+  children,
+}: {
+  harness?: Harness;
+  children: ReactNode;
+}) {
+  if (isCodex({ harness })) return children;
+  return (
+    <span className="agent-label">
+      {children}
+      <span className="agent-experimental">Experimental</span>
     </span>
   );
 }

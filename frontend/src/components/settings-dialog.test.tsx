@@ -643,6 +643,7 @@ it('renews ACP trust on edits and saves only the checked literal argv and proof'
   expect(fetch).toHaveBeenCalledTimes(1);
   await act(() => trust.click());
   await act(() => button('Check access').click());
+  expect(el('agent-title').textContent).toContain('Experimental');
   expect(setup.textContent).toContain('Titles only');
   const config = {
     version: 1,
@@ -705,6 +706,7 @@ it('keeps invalid mappings editable and binds preview to the selected folder and
   );
   expect(button('Add profile')).toBeUndefined();
   await act(() => button('Preview').click());
+  expect(el('agent-title').textContent).toContain('Experimental');
   expect(setup.textContent).toContain('Valid mapping');
   await act(() => button('Add profile').click());
   await submit();
@@ -835,3 +837,53 @@ it.each(['cursor', 'codex'] as const)(
     });
   },
 );
+
+it('marks only non-Codex agents experimental in the chooser, setup and saved profiles', async () => {
+  const snapshot = board();
+  const names = {
+    codex: 'Codex',
+    claude: 'Claude Code',
+    opencode: 'OpenCode',
+    cursor: 'Cursor',
+    jsonl: 'Custom JSONL',
+    acp: 'ACP agent',
+  };
+  const harnesses = Object.keys(names) as (keyof typeof names)[];
+  snapshot.instances.push(
+    ...harnesses.map((harness) => ({
+      id: harness,
+      harness,
+      name: 'Work',
+      custom: true,
+      enabled: true,
+    })),
+  );
+  vi.mocked(fetch).mockImplementation(async () =>
+    Response.json({ profiles: [] }),
+  );
+  await act(() => root.render(<Harness snapshot={snapshot} />));
+  await click('tab-instances');
+  const rows = el('profiles');
+  expect(rows.querySelector('[data-id="demo"]')!.textContent).not.toContain(
+    'Experimental',
+  );
+  await click('add-agent');
+  const setup = el('agent-setup');
+  expect(el('agent-title').textContent).toBe('Add agent');
+  for (const harness of harnesses) {
+    const choice = Array.from(
+      setup.querySelectorAll<HTMLButtonElement>('.agent-choice'),
+    ).find((b) => b.textContent?.includes(names[harness]))!;
+    const experimental = harness !== 'codex';
+    const row = rows.querySelector('[data-id="' + harness + '"]')!;
+    for (const element of [choice, row])
+      expect(element.textContent?.includes('Experimental')).toBe(experimental);
+    await act(() => choice.click());
+    expect(el('agent-title').textContent?.includes('Experimental')).toBe(
+      experimental,
+    );
+    await act(() =>
+      setup.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click(),
+    );
+  }
+});

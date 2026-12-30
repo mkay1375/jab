@@ -35,7 +35,7 @@ import {
 import { McpPanel, mcpDraft } from './mcp-panel.tsx';
 import '../settings.css';
 import { AgentSetup } from './agent-setup.tsx';
-import { AgentMark } from './agent-mark.tsx';
+import { AgentMark, AgentLabel } from './agent-mark.tsx';
 import {
   Capabilities as ProfileCapabilities,
   Health,
@@ -814,9 +814,11 @@ export function SettingsDialog({
                     <button type="button" className="instance-name" {...toggle}>
                       <AgentMark harness={instance.harness} />
                       <span className="copy">
-                        <strong>
-                          {harnessNames[instance.harness ?? 'codex']} · {name}
-                        </strong>
+                        <AgentLabel harness={instance.harness}>
+                          <strong>
+                            {harnessNames[instance.harness ?? 'codex']} · {name}
+                          </strong>
+                        </AgentLabel>
                         <span className="help">
                           <span>
                             {environmentName(environmentId(instance))}

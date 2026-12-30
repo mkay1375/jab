@@ -1,7 +1,7 @@
 import { Check, ChevronRight, Monitor, RefreshCw } from 'lucide-react';
 import { environmentId, harnessNames, type Harness } from '../lib/agents.ts';
 import type { Instance } from '../lib/types.ts';
-import { AgentMark } from './agent-mark.tsx';
+import { AgentMark, AgentLabel } from './agent-mark.tsx';
 
 export function AgentChooser({
   distro,
@@ -38,7 +38,9 @@ export function AgentChooser({
       >
         <AgentMark harness={harness} />
         <span className="copy">
-          <strong>{harnessNames[harness]}</strong>
+          <AgentLabel harness={harness}>
+            <strong>{harnessNames[harness]}</strong>
+          </AgentLabel>
           <span className="help">
             {description ||
               (busy

@@ -10,7 +10,7 @@ import {
   type Preview,
 } from '../lib/agents.ts';
 import type { Instance } from '../lib/types.ts';
-import { AgentMark } from './agent-mark.tsx';
+import { AgentMark, AgentLabel } from './agent-mark.tsx';
 import { AgentPreview } from './agent-preview.tsx';
 import { AgentChooser } from './agent-chooser.tsx';
 import { CommandFields, MappingFields } from './agent-fields.tsx';
@@ -301,7 +301,7 @@ export function AgentSetup({
         </Button>
         {harness && <AgentMark harness={harness} />}
         <h1 id="agent-title" ref={heading} tabIndex={-1}>
-          {title}
+          <AgentLabel harness={harness}>{title}</AgentLabel>
         </h1>
         <Button
           type="button"
