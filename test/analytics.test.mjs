@@ -7,15 +7,24 @@ const source = readFileSync(new URL('../analytics.js', import.meta.url), 'utf8')
 const site = 'https://mkay1375.github.io/jab/';
 const base = 'https://github.com/mkay1375/jab/releases/latest/download/JAB_';
 
-function visitor({ code = 'fixture', url = site, referrer = '', navigator = {}, blocked = false } = {}) {
+function visitor({
+  code = 'fixture',
+  url = site,
+  referrer = '',
+  navigator = {},
+  blocked = false,
+  status = 200,
+  mime = 'image/gif',
+} = {}) {
   const events = [];
+  const outputs = { '#website-privacy': {}, '#view-result': {}, '#click-result': {} };
   const listeners = new Map();
   const window = {};
   window.top = window;
   const document = {
     currentScript: { dataset: { goatcounterSite: code } },
     referrer,
-    querySelector: () => ({}),
+    querySelector: (selector) => outputs[selector],
     addEventListener(name, fn) {
       // Detect duplicate registration, including after a chooser update.
       assert.equal(listeners.has(name), false);
@@ -33,6 +42,7 @@ function visitor({ code = 'fixture', url = site, referrer = '', navigator = {}, 
       const endpoint = new URL(target);
       events.push({ endpoint, options, params: Object.fromEntries(endpoint.searchParams) });
       if (blocked) throw Error('blocked');
+      return { status, headers: new Headers({ 'Content-Type': mime }) };
     },
   });
   function click(file, panel = '#downloads', changes = {}) {
@@ -46,7 +56,7 @@ function visitor({ code = 'fixture', url = site, referrer = '', navigator = {}, 
     };
     listeners.get(event.type)?.(event);
   }
-  return { events, click, listeners };
+  return { events, click, listeners, outputs };
 }
 
 test('disabled, malformed, private browsing signals and off-site previews make no requests', () => {
@@ -98,11 +108,18 @@ test('one page view and one raw event per installer activation, with identical a
   for (const { endpoint, params, options } of events) {
     assert.equal(endpoint.origin, 'https://fixture.goatcounter.com');
     assert.equal(endpoint.pathname, '/count');
-    assert.equal(params.r, 'github | referral | readme');
+    assert.equal(params.r, 'github/referral/readme');
     assert.equal(params.ns, 'true');
-    assert.deepEqual(Object.keys(params).sort(), ['e', 'ns', 'p', 'r', 'rnd']);
+    const keys = ['e', 'ns', 'p', 'r', 'rnd'];
+    if (params.e === 'false') {
+      keys.push('q');
+      assert.equal(params.q, 'utm_campaign=readme');
+    }
+    assert.deepEqual(Object.keys(params).sort(), keys.sort());
+    assert.equal(options.method, 'POST');
+    assert.equal(options.mode, 'cors');
     assert.equal(options.credentials, 'omit');
-    assert.equal(options.referrerPolicy, 'no-referrer');
+    assert.equal(options.referrerPolicy, 'strict-origin');
     assert.equal(options.keepalive, true);
   }
 });
@@ -121,6 +138,38 @@ test('fallback attribution drops private paths, unknown parameters and internal 
       referrer,
     });
     assert.equal(events[0].params.r, expected);
+    assert.equal(events[0].params.q, undefined);
+  }
+});
+
+test('duplicate campaign tags are discarded and automated visits are marked', () => {
+  const { events, click } = visitor({
+    url: site + '?utm_campaign=demo&utm_campaign=readme&secret=private#analytics-check',
+    navigator: { webdriver: true },
+  });
+  click('aarch64.dmg');
+  for (const { params } of events) {
+    assert.equal(params.b, '153');
+    assert.equal(params.q, undefined);
+    assert.equal(params.r, 'direct-or-unknown');
+  }
+});
+
+test('delivery checks distinguish network, HTTP and privacy outcomes without retries', async () => {
+  for (const [options, expected] of [
+    [{}, 'HTTP 200'],
+    [{ status: 202 }, 'Ignored · HTTP 202'],
+    [{ status: 429 }, 'HTTP 429'],
+    [{ mime: 'text/html' }, 'Unexpected response'],
+    [{ blocked: true }, 'Blocked or offline'],
+    [{ navigator: { globalPrivacyControl: true } }, 'Privacy opt-out'],
+  ]) {
+    const { click, events, outputs } = visitor(options);
+    click('aarch64.dmg');
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(outputs['#view-result'].value, expected);
+    assert.equal(outputs['#click-result'].value, expected);
+    assert.equal(events.length, options.navigator ? 0 : 2);
   }
 });
 

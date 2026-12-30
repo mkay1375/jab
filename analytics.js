@@ -11,7 +11,16 @@
     return;
 
   document.querySelector('#website-privacy').hidden = false;
-  if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true) return;
+  // Status is only visible at #analytics-check. Older cached pages may lack the outputs.
+  function report(selector, message) {
+    const output = document.querySelector(selector);
+    if (output) output.value = message;
+  }
+  if (navigator.doNotTrack === '1' || navigator.globalPrivacyControl === true) {
+    report('#view-result', 'Privacy opt-out');
+    report('#click-result', 'Privacy opt-out');
+    return;
+  }
 
   // Campaign tags are controlled vocabulary, never arbitrary visitor text.
   const tags = new URLSearchParams(location.search);
@@ -51,10 +60,10 @@
     ]) || referringSite();
   const medium = campaignCode('medium', ['referral', 'social', 'community', 'email', 'video']);
   const campaign = campaignCode('campaign', ['readme', 'launch', 'intro', 'demo', 'release']);
-  const attribution = [source, medium, campaign].filter(Boolean).join(' | ');
+  // GoatCounter normalizes referrers as URL paths. Slashes stay readable in reports.
+  const attribution = [source, medium, campaign].filter(Boolean).join('/');
 
-  // The documented tracking pixel lets us omit raw URLs, query strings and screen size.
-  function count(path, event) {
+  async function count(path, event) {
     const params = new URLSearchParams({
       p: path,
       r: attribution,
@@ -62,15 +71,29 @@
       ns: 'true',
       rnd: Math.random().toString(36).slice(2, 8),
     });
+    // Only the validated campaign goes into the pageview's native Campaigns report.
+    // Sending utm_source here would replace the shared attribution above.
+    if (campaign && !event) params.set('q', 'utm_campaign=' + campaign);
     if (navigator.webdriver) params.set('b', '153');
-    fetch('https://' + code + '.goatcounter.com/count?' + params, {
-      method: 'GET',
-      mode: 'no-cors',
-      credentials: 'omit',
-      cache: 'no-store',
-      referrerPolicy: 'no-referrer',
-      keepalive: true,
-    }).catch(() => {});
+    const output = event ? '#click-result' : '#view-result';
+    report(output, 'Sending…');
+    try {
+      // Match the POST transport used by count.js, without sending cookies or the page URL.
+      const response = await fetch('https://' + code + '.goatcounter.com/count?' + params, {
+        method: 'POST',
+        mode: 'cors',
+        credentials: 'omit',
+        referrerPolicy: 'strict-origin',
+        keepalive: true,
+      });
+      if (response.status === 202) report(output, 'Ignored · HTTP 202');
+      else if (response.status === 200 && !response.headers.get('content-type')?.startsWith('image/gif'))
+        report(output, 'Unexpected response');
+      else report(output, 'HTTP ' + response.status);
+    } catch {
+      // Never retry an ambiguous request. It could already have been counted.
+      report(output, 'Blocked or offline');
+    }
   }
 
   function downloadClick(event) {
@@ -97,7 +120,7 @@
     };
     if (
       file !== stem + '.' + extension ||
-      !Object.hasOwn(builds, extension) ||
+      !Array.isArray(builds[extension]) ||
       !builds[extension].includes(stem)
     )
       return;

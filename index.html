@@ -73,9 +73,9 @@
       applyTheme();
       systemTheme.addEventListener('change', applyTheme);
     </script>
-    <link rel="stylesheet" href="site.css" />
+    <link rel="stylesheet" href="site.css?v=2" />
     <script defer src="site.js"></script>
-    <script defer src="analytics.js" data-goatcounter-site="mkay1375"></script>
+    <script defer src="analytics.js?v=2" data-goatcounter-site="mkay1375"></script>
     <noscript
       ><style>
         .preview,
@@ -536,10 +536,18 @@
           >Installation guide <i data-icon="ArrowUpRight"></i
         ></a>
       </div>
-      <div class="chooser" id="downloads">
-        <a class="btn primary" href="https://github.com/mkay1375/jab/releases/latest"
-          >Get the latest release</a
-        >
+      <div class="download-options">
+        <aside id="analytics-check" aria-label="GoatCounter check">
+          <strong>GoatCounter check</strong>
+          <div>Page view <output id="view-result">Script hasn’t started</output></div>
+          <div>Installer click <output id="click-result">Waiting for click</output></div>
+          <small>HTTP 200 confirms delivery. GoatCounter filters traffic before reporting it.</small>
+        </aside>
+        <div class="chooser" id="downloads">
+          <a class="btn primary" href="https://github.com/mkay1375/jab/releases/latest"
+            >Get the latest release</a
+          >
+        </div>
       </div>
     </section>
     <section class="section questions" id="faq">

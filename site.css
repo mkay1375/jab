@@ -826,6 +826,41 @@ details[open] summary:after {
 .download-copy .link {
   margin-top: 22px;
 }
+.download-options {
+  min-width: 0;
+}
+#analytics-check {
+  display: none;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin-bottom: 16px;
+  font-size: 13px;
+}
+#analytics-check:target {
+  display: grid;
+  gap: 8px;
+}
+#analytics-check strong {
+  font-size: 15px;
+}
+#analytics-check div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+#analytics-check output {
+  text-align: right;
+  font-weight: 600;
+  color: var(--accent);
+}
+#analytics-check small {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  color: var(--secondary);
+  font-size: 12px;
+}
 .chooser {
   width: 100%;
   min-width: 0;
